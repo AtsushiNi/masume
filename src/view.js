@@ -79,8 +79,8 @@ class View {
     g.fillStyle = '#e1e3e8';
     for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r, 0).y + ROW_H - 1, width, 1);
     for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c).x + COL_W - 1, HEAD_H, 1, height);
-    for (const [row, col, cell] of sheet.cellsIn({ top: first.row, left: first.col, bottom: last.row, right: last.col })) {
-      this.drawValue(cell.value, this.rect(row, col));
+    for (const [row, col] of sheet.cellsIn({ top: first.row, left: first.col, bottom: last.row, right: last.col })) {
+      this.drawValue(sheet.get(row, col), this.rect(row, col));
     }
     this.drawFrame(range, 2, []);
     if (this.copied) this.drawFrame(this.copied, 1.5, [5, 3]);
@@ -129,16 +129,19 @@ class View {
   drawValue(value, { x, y, w, h }) {
     const { g } = this;
     const isNumber = typeof value === 'number';
-    let text = String(value).replace(/\s*\n\s*/g, ' ');
+    const fits = (text) => g.measureText(text).width <= w - 12;
     // 途中で切れた数字は、別の数字に見えてしまう
-    if (isNumber && g.measureText(text).width > w - 12) text = '#'.repeat(Math.floor((w - 12) / g.measureText('#').width));
+    const text = isNumber
+      ? fitNumber(value, fits) ?? '#'.repeat(Math.floor((w - 12) / g.measureText('#').width))
+      : toText(value).replace(/\s*\n\s*/g, ' ');
+    const align = isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'; // 真偽とエラーは中央
     g.save();
     g.beginPath();
     g.rect(x, y, w - 1, h - 1);
     g.clip();
     g.fillStyle = '#1b1d22';
-    g.textAlign = isNumber ? 'right' : 'left';
-    g.fillText(text, isNumber ? x + w - 7 : x + 6, y + h / 2 + 0.5);
+    g.textAlign = align;
+    g.fillText(text, { right: x + w - 7, left: x + 6, center: x + w / 2 }[align], y + h / 2 + 0.5);
     g.restore();
   }
 

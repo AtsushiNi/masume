@@ -13,17 +13,28 @@ function copyBlock(sheet, range) {
   };
 }
 
-/** タブ区切りの文字にする。タブ、改行、引用符を含むセルは引用符で囲む */
-function blockToText({ height, width, cells }) {
-  const lines = Array.from({ length: height }, () => Array(width).fill(''));
-  for (const [row, col, { value }] of cells) {
-    const s = String(value);
-    lines[row][col] = /[\t\n\r"]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+/** 範囲を、タブ区切りの文字にする。式のセルは答えを書く。タブ、改行、引用符を含むセルは引用符で囲む */
+function blockToText(sheet, range) {
+  const { top, left, bottom, right } = range;
+  const lines = Array.from({ length: bottom - top + 1 }, () => Array(right - left + 1).fill(''));
+  for (const [row, col] of sheet.cellsIn(range)) {
+    const s = toText(sheet.get(row, col));
+    lines[row - top][col - left] = /[\t\n\r"]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   }
   return lines.map((line) => line.join('\t')).join('\n');
 }
 
 const normalizeNewlines = (text) => text.replace(/\r\n?/g, '\n');
+
+/** 貼り付けでは直し方を聞けないので、読めない式は文字として入れる */
+function readPasted(text) {
+  try {
+    return readCell(text);
+  } catch (e) {
+    if (!(e instanceof ReadError)) throw e;
+    return makeCell(text);
+  }
+}
 
 /** タブ区切りの文字を読む @returns {Block|null} */
 function textToBlock(source) {
@@ -41,7 +52,7 @@ function textToBlock(source) {
     const q = text[at] === '"' ? quoted.exec(text) : null;
     const field = q ? q[1].replaceAll('""', '"') : plain.exec(text)[0];
     at = q ? quoted.lastIndex : plain.lastIndex;
-    const cell = makeCell(readInput(field));
+    const cell = readPasted(field);
     if (cell) cells.push([row, col, cell]);
     width = Math.max(width, col + 1);
     if (at >= text.length) return { height: row + 1, width, cells };

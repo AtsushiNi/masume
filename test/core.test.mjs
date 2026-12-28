@@ -197,7 +197,7 @@ test('タブ、改行、引用符を含むセルも、書いて読むと同じ�
   const t = start();
   t.history.run(set([0, 0, 'a\tb'], [0, 1, '1行目\n2行目'], [1, 0, '"引用"'], [1, 1, 5]));
   const block = copyBlock(t.sheet, box(0, 0, 1, 1));
-  assert.deepEqual(JSON.parse(JSON.stringify(textToBlock(blockToText(block)))), JSON.parse(JSON.stringify(block)));
+  assert.deepEqual(JSON.parse(JSON.stringify(textToBlock(blockToText(t.sheet, box(0, 0, 1, 1))))), JSON.parse(JSON.stringify(block)));
   assert.equal(textToBlock('"閉じない\tb').cells[0][2].value, '"閉じない');
   assert.equal(textToBlock(''), null);
 });
@@ -210,7 +210,7 @@ test('選択範囲がちょうど何倍かなら、繰り返して埋める。�
   assert.equal(pasteRange(two, box(0, 99, 0, 99)), null);
   const t = start();
   pasteText(t, '1\t2', box(0, 0, 1, 3));
-  assert.equal(blockToText(copyBlock(t.sheet, box(0, 0, 1, 3))), '1\t2\t1\t2\n1\t2\t1\t2');
+  assert.equal(blockToText(t.sheet, box(0, 0, 1, 3)), '1\t2\t1\t2\n1\t2\t1\t2');
 });
 
 test('完成品は1個のHTMLで、通信を禁止している', () => {

@@ -62,6 +62,17 @@ await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',windowsVirtua
 await send('Input.insertText',{text:'港'});await key('Enter');ok('変換して確定',[await get(9,0),JSON.parse(await st()).a],['港',[10,0]]);
 await click(0,0);await send('Input.imeSetComposition',{text:'あ',selectionStart:1,selectionEnd:1});await send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});ok('変換の取りやめで値が消えない',[JSON.parse(await st()).mode,await get(0,0)],[null,'顧客']);
 await click(9,0);await key('Delete');ok('Delete',await get(9,0),null);
+// 式
+const formula=(r,c)=>ev(`__b.sheets[0].getCell(${r},${c})?.formula??null`),msg=()=>ev(`(()=>{const m=document.getElementById('message');return m.hidden?null:[m.querySelector('mark').textContent,m.lastChild.textContent]})()`);
+await click(12,0);await type('=1+2');await key('Enter');ok('式の答え',[(await get(12,0)),await formula(12,0),JSON.parse(await st()).a],[3,'=1+2',[13,0]]);
+await click(12,0);await key('F2');ok('F2で元の式',await ev('__i.editor.value'),'=1+2');await key('Escape');
+await click(13,0);await type('=(1+2');await key('Enter');ok('読めない式は理由を出して編集を続ける',[await msg(),JSON.parse(await st()).a,JSON.parse(await st()).mode,await get(13,0)],[['(','「(」を閉じる「)」がありません'],[13,0],'edit',null]);
+await shot('message');
+await click(3,1);ok('ほかのセルを押しても、編集を続ける',[JSON.parse(await st()).a,await ev('__i.editor.value')],[[13,0],'=(1+2']);
+await type(')');ok('直し始めると理由が消える',await msg(),null);await type('*3');await key('Enter');ok('直せば確定する',[await get(13,0),await msg()],[9,null]);
+await type('=(1');await key('Enter');await key('Escape');ok('理由が出ていてもEscで取りやめ',[await get(14,0),await msg(),JSON.parse(await st()).mode],[null,null,null]);
+await click(12,0);await key('ArrowDown',8);ok('式のコピーの文字は答え',await clip('copy'),'3\n9');await click(12,2);await clip('paste');ok('式の貼り付け',[await formula(12,2),await get(13,2)],['=1+2',9]);await key('z',4);ok('式の貼り付けの取り消し',[await get(12,2),await get(12,0)],[null,3]);
+await click(14,0);for(const f of['=1/3','=1/0','=1=1','=A1','=200000/3']){await type(f);await key('Enter')}await shot('formula');
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

@@ -112,9 +112,10 @@ function toNumber(value) {
   return m[2] ? n / 100 : n;
 }
 
-/** @param {number|string|boolean|null} value */
+/** 画面に出す文字と同じ @param {Value} value */
 function toText(value) {
   if (value === null) return '';
+  if (value instanceof CellError) return value.code;
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   return typeof value === 'number' ? numberText(value) : value;
 }
@@ -127,6 +128,17 @@ function round15(n) {
 /** 数を文字にする。桁が多すぎるときは、本家のように 1.5E+30 と書く */
 function numberText(n) {
   return String(round15(n)).replace(/e([+-])(\d+)$/, (_, sign, digits) => `E${sign}${digits.padStart(2, '0')}`);
+}
+
+/** 枠に入るまで、小数の桁を減らす @param {(text: string) => boolean} fits @returns {string|null} 整数の部分も入らなければ null */
+function fitNumber(n, fits) {
+  const size = Math.abs(n);
+  const least = size >= 1 && size < 1e21 ? Math.min(15, String(Math.trunc(size)).length) : 1;
+  for (let digits = 15; digits >= least; digits--) {
+    const text = numberText(Number(n.toPrecision(digits)));
+    if (fits(text)) return text;
+  }
+  return null;
 }
 
 const TYPE_ORDER = { number: 0, string: 1, boolean: 2 };

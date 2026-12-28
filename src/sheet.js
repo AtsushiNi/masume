@@ -9,9 +9,9 @@ const MAX_COLS = 100;
  * @typedef {{ top: number, left: number, bottom: number, right: number }} Range
  */
 
-/** @returns {Cell|null} 値がなければ、空のセル（null） */
-function makeCell(value) {
-  return value === null ? null : Object.freeze({ value, formula: null, style: 0 });
+/** 式のセルでは、value は null。答えは Sheet が別に持つ @returns {Cell|null} 値も式もなければ、空のセル（null） */
+function makeCell(value, formula = null) {
+  return value === null && formula === null ? null : Object.freeze({ value, formula, style: 0 });
 }
 
 function sameCell(a, b) {
@@ -30,6 +30,8 @@ class Sheet {
     this.name = name;
     /** @type {Map<number, Map<number, Cell>>} */
     this.rows = new Map();
+    /** 式の答え。読まれたときに計算し、いつ捨ててもよい @type {Map<number, Value>} */
+    this.results = new Map();
   }
 
   /** @returns {Cell|null} */
@@ -37,14 +39,21 @@ class Sheet {
     return this.rows.get(row)?.get(col) ?? null;
   }
 
-  /** @returns {number|string|boolean|null} */
+  /** セルの値。式のセルなら、その答え @returns {Value} */
   get(row, col) {
-    return this.getCell(row, col)?.value ?? null;
+    const cell = this.getCell(row, col);
+    if (!cell) return null;
+    if (cell.formula === null) return cell.value;
+    const key = row * MAX_COLS + col;
+    let result = this.results.get(key);
+    if (result === undefined) this.results.set(key, (result = evaluate(parseFormula(cell.formula))));
+    return result;
   }
 
   /** 命令だけが呼ぶ */
   setCell(row, col, cell) {
     if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
+    this.results.delete(row * MAX_COLS + col);
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));
@@ -90,4 +99,11 @@ function readInput(text) {
     return Number(s.replaceAll(',', ''));
   }
   return text;
+}
+
+/** 打ち込まれた文字を、セルにする。= で始まれば式 @returns {Cell|null} @throws {ReadError} 式が読めないとき */
+function readCell(text) {
+  if (!/^[=＝]/.test(text)) return makeCell(readInput(text));
+  parseFormula(text);
+  return makeCell(null, text);
 }

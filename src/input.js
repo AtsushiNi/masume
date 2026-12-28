@@ -6,15 +6,18 @@ const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowR
  * こうすると、日本語変換の1文字目を取りこぼさない。
  */
 class Input {
-  constructor(editor, { sheet, history, view, selection }) {
-    Object.assign(this, { editor, sheet, history, view, selection });
+  constructor(editor, { message, sheet, history, view, selection }) {
+    Object.assign(this, { editor, message, sheet, history, view, selection });
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
     this.drag = null;
     this.frame = 0;
 
-    editor.addEventListener('input', () => this.begin('type'));
+    editor.addEventListener('input', () => {
+      message.hidden = true;
+      this.begin('type');
+    });
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
       if (this.mode === 'type' && editor.value === '') this.end(); // 変換を取りやめた
@@ -56,26 +59,52 @@ class Input {
     this.mode = null;
     this.editor.value = '';
     this.editor.classList.remove('editing');
+    this.message.hidden = true;
     this.refresh();
   }
 
   editCurrent() {
     if (this.mode) return;
     const { row, col } = this.selection.active;
-    this.editor.value = String(this.sheet.get(row, col) ?? '');
+    const cell = this.sheet.getCell(row, col);
+    this.editor.value = cell?.formula ?? String(cell?.value ?? '');
     this.startText = this.editor.value;
     this.begin('edit');
   }
 
+  /** @returns {boolean} 式が読めず、編集を続けるときは false */
   commit() {
-    if (!this.mode) return;
+    if (!this.mode) return true;
     const text = this.editor.value;
     // 開いて閉じただけなら変えない（文字の "480" が数値になるのを防ぐ）
     if (this.mode === 'type' || text !== this.startText) {
       const { row, col } = this.selection.active;
-      this.setCells([[row, col, makeCell(readInput(text))]]);
+      let cell;
+      try {
+        cell = readCell(text);
+      } catch (e) {
+        if (!(e instanceof ReadError)) throw e;
+        this.explain(text, e);
+        return false;
+      }
+      this.setCells([[row, col, cell]]);
     }
     this.end();
+    return true;
+  }
+
+  /** 読めない所に印を付けて理由を出し、編集を続ける。ここからは、矢印キーで直す所へ動ける */
+  explain(text, { message, start, end }) {
+    if (this.mode === 'type') this.startText = null;
+    this.mode = 'edit';
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(start, end);
+    const formula = document.createElement('code');
+    formula.append(text.slice(0, start), mark, text.slice(end));
+    this.message.replaceChildren(formula, message);
+    this.message.hidden = false;
+    this.view.reveal(this.selection.active);
+    this.refresh();
   }
 
   setCells(cells) {
@@ -91,7 +120,7 @@ class Input {
     const key = e.key.toLowerCase();
 
     if (e.key === 'Enter' || e.key === 'Tab') {
-      this.commit();
+      if (!this.commit()) return e.preventDefault();
       const step = e.shiftKey ? -1 : 1;
       selection.advance(e.key === 'Enter' ? step : 0, e.key === 'Tab' ? step : 0);
       this.view.reveal(selection.active);
@@ -99,7 +128,7 @@ class Input {
       if (this.mode) this.end();
       else this.clip = null;
     } else if (ARROWS[e.key] && this.mode !== 'edit') {
-      this.commit();
+      if (!this.commit()) return e.preventDefault();
       selection.move(sheet, ...ARROWS[e.key], { extend: e.shiftKey, jump: command });
       this.view.reveal(selection.head);
     } else if (this.mode) {
@@ -134,7 +163,7 @@ class Input {
     e.preventDefault(); // 入力欄からフォーカスを外さない
     this.editor.focus({ preventScroll: true });
     if (e.button !== 0 || !this.view.inBody(e.clientX, e.clientY)) return;
-    this.commit();
+    if (!this.commit()) return;
     const { row, col } = this.view.cellAt(e.clientX, e.clientY);
     if (e.shiftKey) this.selection.extendTo(row, col);
     else this.selection.moveTo(row, col);
@@ -174,7 +203,7 @@ class Input {
     e.preventDefault();
     const range = this.selection.range();
     const block = copyBlock(this.sheet, range);
-    const text = blockToText(block);
+    const text = blockToText(this.sheet, range);
     e.clipboardData.setData('text/plain', text);
     this.clip = { text, block, range, cut, version: this.history.version };
     this.refresh();
@@ -228,6 +257,12 @@ class Input {
     Object.assign(this.editor.style, {
       left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
-    this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${this.sheet.get(row, col) ?? ''}`);
+    this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${toText(this.sheet.get(row, col))}`);
+    if (!this.message.hidden) {
+      // セルのすぐ下。下に入らなければ上
+      const { offsetWidth, offsetHeight } = this.message;
+      const top = y + h + 4 + offsetHeight <= clientHeight ? y + h + 4 : y - 4 - offsetHeight;
+      Object.assign(this.message.style, { left: `${Math.max(0, Math.min(x, clientWidth - offsetWidth))}px`, top: `${top}px` });
+    }
   }
 }

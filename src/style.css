@@ -20,3 +20,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
 }
 
 #editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; pointer-events: auto; }
+
+/* 式が読めないときの理由 */
+#message {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: 360px;
+  padding: 8px 12px;
+  border: 1px solid #d2331a;
+  border-radius: 4px;
+  font: 13px/1.6 "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  color: #1b1d22;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(27 29 34 / 18%);
+  pointer-events: none;
+}
+
+#message code { display: block; font: inherit; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
+#message mark { color: #fff; background: #d2331a; }

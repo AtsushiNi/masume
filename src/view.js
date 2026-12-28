@@ -26,6 +26,7 @@ class View {
 
   /** スクロールできる広さを、表の大きさに合わせる */
   layout() {
+    this.top = this.scroller.offsetTop; // 上に数式バーがある
     const width = HEAD_W + this.sheet.colInfo.total;
     const height = HEAD_H + this.sheet.rowInfo.total;
     if (this.width === width && this.height === height) return;
@@ -33,12 +34,22 @@ class View {
     Object.assign(this.space.style, { width: `${width}px`, height: `${height}px` });
   }
 
-  /** セルの位置と大きさ（画面のピクセル） */
+  /** 列の見出しの下。ここからセルが始まる */
+  get bodyTop() {
+    return this.top + HEAD_H;
+  }
+
+  /** 表の見える所の下の端。スクロールバーは入れない */
+  get bottom() {
+    return this.top + this.scroller.clientHeight;
+  }
+
+  /** セルの位置と大きさ。ほかの位置も全部、表ではなく画面の左上から数える */
   rect(row, col) {
     const { rowInfo, colInfo } = this.sheet;
     return {
       x: HEAD_W + colInfo.startOf(col) - this.scroller.scrollLeft,
-      y: HEAD_H + rowInfo.startOf(row) - this.scroller.scrollTop,
+      y: this.bodyTop + rowInfo.startOf(row) - this.scroller.scrollTop,
       w: colInfo.sizeOf(col),
       h: rowInfo.sizeOf(row),
     };
@@ -47,20 +58,20 @@ class View {
   /** 画面の位置にあるセル。表の外なら、はみ出した番号を返す */
   cellAt(x, y) {
     return {
-      row: this.sheet.rowInfo.at(y - HEAD_H + this.scroller.scrollTop),
+      row: this.sheet.rowInfo.at(y - this.bodyTop + this.scroller.scrollTop),
       col: this.sheet.colInfo.at(x - HEAD_W + this.scroller.scrollLeft),
     };
   }
 
   /** 見出しとスクロールバーを除いた、セルの見える所か */
   inBody(x, y) {
-    return x >= HEAD_W && y >= HEAD_H && x < this.scroller.clientWidth && y < this.scroller.clientHeight;
+    return x >= HEAD_W && y >= this.bodyTop && x < this.scroller.clientWidth && y < this.bottom;
   }
 
   /** 画面の位置が見出しなら、行（row）と列（col）のどちらか。左上の角は all、見出しでなければ null */
   headAt(x, y) {
-    if (x >= this.scroller.clientWidth || y >= this.scroller.clientHeight) return null;
-    if (y < HEAD_H) return x < HEAD_W ? 'all' : 'col';
+    if (x >= this.scroller.clientWidth || y < this.top || y >= this.bottom) return null;
+    if (y < this.bodyTop) return x < HEAD_W ? 'all' : 'col';
     return x < HEAD_W ? 'row' : null;
   }
 
@@ -70,7 +81,7 @@ class View {
     if (axis !== 'row' && axis !== 'col') return null;
     const n = axis === 'col'
       ? this.sheet.colInfo.edgeNear(x - HEAD_W + this.scroller.scrollLeft, GRIP)
-      : this.sheet.rowInfo.edgeNear(y - HEAD_H + this.scroller.scrollTop, GRIP);
+      : this.sheet.rowInfo.edgeNear(y - this.bodyTop + this.scroller.scrollTop, GRIP);
     return n === null ? null : { axis, n };
   }
 
@@ -101,9 +112,9 @@ class View {
   }
 
   draw() {
-    const { canvas, g, sheet, selection } = this;
+    const { canvas, g, sheet, selection, top, bodyTop, bottom } = this;
     const width = this.scroller.clientWidth;
-    const height = this.scroller.clientHeight;
+    const height = bottom - top;
     const scale = devicePixelRatio || 1;
     const pw = Math.round(width * scale);
     const ph = Math.round(height * scale);
@@ -113,26 +124,26 @@ class View {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
     }
-    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.setTransform(scale, 0, 0, scale, 0, -top * scale); // 画面の位置のまま描けるように
     g.fillStyle = '#fff';
-    g.fillRect(0, 0, width, height);
+    g.fillRect(0, top, width, height);
     g.font = FONT;
     g.textBaseline = 'middle';
 
-    const first = this.cellAt(HEAD_W, HEAD_H);
-    const end = this.cellAt(width, height);
+    const first = this.cellAt(HEAD_W, bodyTop);
+    const end = this.cellAt(width, bottom);
     const last = { row: Math.min(end.row, MAX_ROWS - 1), col: Math.min(end.col, MAX_COLS - 1) };
     const range = selection.range();
 
     g.save();
     g.beginPath();
-    g.rect(HEAD_W, HEAD_H, width - HEAD_W, height - HEAD_H);
+    g.rect(HEAD_W, bodyTop, width - HEAD_W, bottom - bodyTop);
     g.clip();
     g.fillStyle = '#e1e3e8';
     // 列を細くすると、表の外が見えることがある。そこには線を引かない
     const corner = this.rect(last.row, last.col);
     for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r + 1, 0).y - 1, corner.x + corner.w - HEAD_W, 1);
-    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, HEAD_H, 1, corner.y + corner.h - HEAD_H);
+    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, bodyTop, 1, corner.y + corner.h - bodyTop);
     for (let r = first.row; r <= last.row; r++) {
       for (let c = first.col; c <= last.col; c++) {
         const { fill } = sheet.styleAt(r, c);
@@ -151,10 +162,10 @@ class View {
     if (this.copied) this.drawFrame(this.copied, 1.5, [5, 3]);
     g.restore();
 
-    this.drawHeads(first, last, range, width, height);
+    this.drawHeads(first, last, range, width);
     if (this.guide) {
       g.fillStyle = '#d2331a';
-      if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, 0, 1, height);
+      if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
       else g.fillRect(0, this.guide.at - 1, width, 1);
     }
   }
@@ -169,7 +180,7 @@ class View {
       x,
       y,
       w: Math.min(b.x + b.w, this.scroller.clientWidth + 20) - x,
-      h: Math.min(b.y + b.h, this.scroller.clientHeight + 20) - y,
+      h: Math.min(b.y + b.h, this.bottom + 20) - y,
     };
   }
 
@@ -218,26 +229,27 @@ class View {
     g.restore();
   }
 
-  drawHeads(first, last, range, width, height) {
-    const { g } = this;
+  drawHeads(first, last, range, width) {
+    const { g, top, bodyTop } = this;
+    const height = this.bottom - top;
     g.fillStyle = '#f4f5f7';
-    g.fillRect(0, 0, width, HEAD_H);
-    g.fillRect(0, 0, HEAD_W, height);
+    g.fillRect(0, top, width, HEAD_H);
+    g.fillRect(0, top, HEAD_W, height);
     g.textAlign = 'center';
 
     g.save();
     g.beginPath();
-    g.rect(HEAD_W, 0, width, HEAD_H);
+    g.rect(HEAD_W, top, width, HEAD_H);
     g.clip();
     for (let c = first.col; c <= last.col; c++) {
       const { x, w } = this.rect(0, c);
-      this.drawHead(colName(c), x, 0, w, HEAD_H, c >= range.left && c <= range.right);
+      this.drawHead(colName(c), x, top, w, HEAD_H, c >= range.left && c <= range.right);
     }
     g.restore();
 
     g.save();
     g.beginPath();
-    g.rect(0, HEAD_H, HEAD_W, height);
+    g.rect(0, bodyTop, HEAD_W, height);
     g.clip();
     for (let r = first.row; r <= last.row; r++) {
       const { y, h } = this.rect(r, 0);
@@ -246,8 +258,8 @@ class View {
     g.restore();
 
     g.fillStyle = '#c3c7d0';
-    g.fillRect(HEAD_W - 1, 0, 1, height);
-    g.fillRect(0, HEAD_H - 1, width, 1);
+    g.fillRect(HEAD_W - 1, top, 1, height);
+    g.fillRect(0, bodyTop - 1, width, 1);
   }
 
   drawHead(text, x, y, w, h, selected) {

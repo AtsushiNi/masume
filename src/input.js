@@ -15,10 +15,12 @@ function spliceKey(e) {
  * キー操作、マウス、文字の入力。
  * 入力欄は常に選んだセルの上にあり、打ち始めたときだけ見える。
  * こうすると、日本語変換の1文字目を取りこぼさない。
+ * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { message, tree, menu, sheet, history, view, selection }) {
-    Object.assign(this, { editor, message, tree, menu, sheet, history, view, selection });
+  constructor(editor, { bar, address, message, tree, menu, sheet, history, view, selection }) {
+    Object.assign(this, { editor, bar, address, message, tree, menu, sheet, history, view, selection });
+    this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
@@ -27,19 +29,34 @@ class Input {
     this.frame = 0;
     this.told = {}; // いま説明を出しているセル
 
-    editor.addEventListener('input', () => {
-      message.hidden = true;
-      this.begin('type');
+    for (const [field, other] of [[editor, bar], [bar, editor]]) {
+      field.addEventListener('input', () => {
+        if (field !== this.field) return; // 終えたあとに届いた、変換の残り
+        message.hidden = true;
+        this.begin('type');
+        other.value = field.value;
+      });
+      field.addEventListener('blur', (e) => {
+        if (e.relatedTarget === other) return; // もう一方の欄で、編集を続ける
+        this.commit();
+        setTimeout(() => document.hasFocus() && this.field.focus({ preventScroll: true }));
+      });
+      field.addEventListener('keydown', (e) => this.onKey(e));
+    }
+    editor.addEventListener('focus', () => (this.field = editor));
+    bar.addEventListener('focus', () => {
+      this.field = bar;
+      if (this.mode) this.toEdit();
+      else this.editCurrent();
+    });
+    bar.parentElement.addEventListener('mousedown', (e) => {
+      menu.close();
+      if (e.target !== bar) e.preventDefault(); // 入力欄からフォーカスを外さない
     });
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
       if (this.mode === 'type' && editor.value === '') this.end(); // 変換を取りやめた
     });
-    editor.addEventListener('blur', () => {
-      this.commit();
-      setTimeout(() => document.hasFocus() && editor.focus({ preventScroll: true }));
-    });
-    editor.addEventListener('keydown', (e) => this.onKey(e));
     editor.addEventListener('copy', (e) => this.onCopy(e, false));
     editor.addEventListener('cut', (e) => this.onCopy(e, true));
     editor.addEventListener('paste', (e) => this.onPaste(e));
@@ -58,7 +75,7 @@ class Input {
       this.endDrag();
       menu.close();
     });
-    addEventListener('focus', () => editor.focus({ preventScroll: true }));
+    addEventListener('focus', () => this.field.focus({ preventScroll: true }));
     addEventListener('resize', () => this.refresh());
 
     this.refresh();
@@ -78,6 +95,10 @@ class Input {
 
   end() {
     this.mode = null;
+    if (this.field === this.bar) {
+      this.field = this.editor;
+      this.editor.focus({ preventScroll: true }); // 変換が残っていても、ここで終わる
+    }
     this.editor.value = '';
     this.editor.classList.remove('editing');
     this.message.hidden = true;
@@ -88,14 +109,21 @@ class Input {
     if (this.mode) return;
     const { row, col } = this.selection.active;
     this.editor.value = editText(this.sheet, row, col);
+    this.bar.value = this.editor.value;
     this.startText = this.editor.value;
     this.begin('edit');
+  }
+
+  /** 打ち始めた入力を、矢印キーで文字の中を動ける編集に変える */
+  toEdit() {
+    if (this.mode === 'type') this.startText = null;
+    this.mode = 'edit';
   }
 
   /** @returns {boolean} 式が読めず、編集を続けるときは false */
   commit() {
     if (!this.mode) return true;
-    const text = this.editor.value;
+    const text = this.field.value;
     // 開いて閉じただけなら変えない（文字の "480" が数値になるのを防ぐ）
     if (this.mode === 'type' || text !== this.startText) {
       const { row, col } = this.selection.active;
@@ -115,8 +143,7 @@ class Input {
 
   /** 読めない所に印を付けて理由を出し、編集を続ける。ここからは、矢印キーで直す所へ動ける */
   explain(text, error) {
-    if (this.mode === 'type') this.startText = null;
-    this.mode = 'edit';
+    this.toEdit();
     this.say(text, error);
     this.view.reveal(this.selection.active);
     this.refresh();
@@ -134,7 +161,7 @@ class Input {
     this.message.hidden = false;
   }
 
-  /** 選んだセルの式の、エラーの説明と木を出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
+  /** 選んだセルの番地と式を数式バーに、エラーの説明と木をそれぞれの場所に出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
   tell() {
     const { mode, told, history } = this;
     if (mode) return (this.told = {});
@@ -144,6 +171,8 @@ class Input {
     const single = top === bottom && left === right;
     if (told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
     this.told = { row, col, cell, single, version: history.version };
+    this.address.textContent = colName(col) + (row + 1);
+    this.bar.value = editText(this.sheet, row, col);
     const report = cell?.formula ? inspectFormula(cell.formula, (r, c) => this.sheet.get(r, c), this.sheet.answers.loopOf(row, col)) : null;
     const reason = report && single ? explainError(report) : null;
     if (reason) this.say(report.text, reason);
@@ -211,10 +240,10 @@ class Input {
 
   onDown(e) {
     const { scroller } = this.view;
-    if (e.clientX >= scroller.clientWidth || e.clientY >= scroller.clientHeight) return; // スクロールバー
+    if (e.clientX >= scroller.clientWidth || e.clientY >= this.view.bottom) return; // スクロールバー
     e.preventDefault(); // 入力欄からフォーカスを外さない
     this.menu.close();
-    this.editor.focus({ preventScroll: true });
+    this.field.focus({ preventScroll: true });
     // Mac の Ctrl + クリックは、右クリックと同じ
     if (e.button !== 0 || (IS_MAC && e.ctrlKey && this.view.headAt(e.clientX, e.clientY)) || !this.commit()) return;
     const grip = this.view.gripAt(e.clientX, e.clientY);
@@ -262,7 +291,7 @@ class Input {
   /** ドラッグが、セルの見える所の外に出たか。見出しのドラッグでは、その並びの向きだけを見る */
   isOutside() {
     const { x, y, head } = this.drag;
-    return !this.view.inBody(head === 'row' ? HEAD_W : x, head === 'col' ? HEAD_H : y);
+    return !this.view.inBody(head === 'row' ? HEAD_W : x, head === 'col' ? this.view.bodyTop : y);
   }
 
   dragTo() {
@@ -443,8 +472,9 @@ class Input {
     // 細い行や列でも、打っている間は読める大きさにする
     const w = this.mode ? Math.max(cell.w, COL_W) : cell.w;
     const h = this.mode ? Math.max(cell.h, ROW_H) : cell.h;
-    const { clientWidth, clientHeight } = this.view.scroller;
-    const inset = [HEAD_H - y, x + w - clientWidth, y + h - clientHeight, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
+    const { clientWidth } = this.view.scroller;
+    const { bodyTop, bottom } = this.view;
+    const inset = [bodyTop - y, x + w - clientWidth, y + h - bottom, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
     Object.assign(this.editor.style, {
       left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
@@ -453,7 +483,7 @@ class Input {
     if (!this.message.hidden) {
       // セルのすぐ下。下に入らなければ上
       const { offsetWidth, offsetHeight } = this.message;
-      const top = y + h + 4 + offsetHeight <= clientHeight ? y + h + 4 : y - 4 - offsetHeight;
+      const top = y + h + 4 + offsetHeight <= bottom ? y + h + 4 : y - 4 - offsetHeight;
       Object.assign(this.message.style, { left: `${Math.max(0, Math.min(x, clientWidth - offsetWidth))}px`, top: `${top}px` });
       // 選んだセルが画面の外なら、説明も出さない
       this.message.style.visibility = this.mode || this.view.inBody(x + w / 2, y + h / 2) ? '' : 'hidden';

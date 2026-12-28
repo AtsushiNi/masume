@@ -4,4 +4,4 @@ const bookHistory = new History(book);
 const selection = new Selection();
 const view = new View({ scroller: $('scroller'), space: $('space'), canvas: $('grid') }, book.sheets[0], selection);
 const tree = new TreePanel($('tree'));
-new Input($('editor'), { message: $('message'), tree, menu: new Menu($('menu')), sheet: book.sheets[0], history: bookHistory, view, selection });
+new Input($('editor'), { bar: $('formula'), address: $('address'), message: $('message'), tree, menu: new Menu($('menu')), sheet: book.sheets[0], history: bookHistory, view, selection });

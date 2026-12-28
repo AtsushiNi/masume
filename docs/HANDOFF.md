@@ -23,13 +23,14 @@
 - 24-4 済。幅と高さは、行と列の情報の `size`。命令は `setRowInfo` と `setColInfo`（`sizes: [[番号, 大きさ]]`、null でふつうに戻す）。位置は `Lines`（`lines.js`）が数える。見出しで行や列をまるごと選べる
 - 24-5 済。命令は `insertRows`、`deleteRows`、`insertCols`、`deleteCols`（`at` と `count`）。中身は `spliceLines`（`splice.js`）と `spliceFormula`（`refs.js`）。はみ出すかは `overflows` で先に調べられる
 - 24-6 済。見出しの右クリックとキーで、選んだ数だけ足したり消したりできる。メニューは `Menu`（`view.js`）、操作は `Input.splice`。`Menu` はほかのメニューにも使える
+- 24-7 済。表の上に数式バー（`#bar`。番地は `#address`、入力欄は `#formula`）。編集は1つだけで、セルの欄とバーの文字をそろえる。いま打っているほうは `Input.field`
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
 
 ## 次にやること
 
-`TASKS.md` の 24-7（数式バー）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
+`TASKS.md` の 24-8（書式の道具の並び）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
 24-9（見た目）は本人と一緒に決めるので、自動の作業では始めない。24-8 まで終わったら、できるタスクはない。
 
 式の部品を使うときの注意：
@@ -56,19 +57,20 @@
 - 式の中の `#REF!` などのエラーの記号は読む（`error` の字句）。`#循環!` は読まない。`売上!B2` の `!` はまだ読まない（30日目に要る）
 - `cell.style` は、番号か null。null は「行か列の書式に従う」。0 は「書式なし」と決めたもので、意味が違う。`cell.style` をじかに見た目に使わない
 - 値を書き換えるときは `withStyle(新しいセル, 元のセルのstyle)` で書式を引き継ぐ。`null` を書くと書式も消える
-- 打ち込みは `enterCell`（書式と表示形式も決める）、編集欄に出す文字は `editText` を使う。24-7 の数式バーも同じものを使う。`readCell` は書式のないセルを作るだけ
+- 打ち込みは `enterCell`（書式と表示形式も決める）、編集欄に出す文字は `editText` を使う。数式バーも同じものを使う。`readCell` は書式のないセルを作るだけ
 - 画面やほかのソフトに出す文字は `textAt`。`toText` は、式の中で文字につなぐときの形（日付は通し番号）
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
-- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。マウスの位置を画面の左上から数えているので、24-7 で上に数式バーを置くときは、表の始まりの分を引く
+- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset` を変えれば、ほかはそろう。`getImageData` だけは、`view.top` を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
 - 行や列を足すか消すと、`sheet.answers` は新しいものに替わる。`answers` を変数に取っておかない
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす。シートをまたぐ番地を足す30日目には、全シートの式を直すように広げる
+- 編集を始めたり終えたりするのは `editCurrent`、`commit`、`end`。フォーカスを戻すときは `editor` ではなく `field` へ。バーにフォーカスがあるのは、バーで編集している間だけ
 - メニューは、開いてもフォーカスを入力欄に残す。`refresh` を呼ぶと閉じるので、開くのは `refresh` のあと
 
 ## 気づいたこと
 
-- 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか
+- 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
 
 ## 環境の用意

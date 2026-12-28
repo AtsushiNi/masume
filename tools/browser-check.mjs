@@ -22,7 +22,7 @@ sid=(await send('Target.attachToTarget',{targetId:t.targetId,flatten:true})).ses
 await send('Page.enable');await send('Runtime.enable');
 await send('Page.navigate',{url:'file://'+D+'/probe.html'});await new Promise(r=>setTimeout(r,800));
 const ev=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value};
-const VK={Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89};
+const VK={End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89};
 const key=async(k,mod=0,commands)=>{const o={key:k,code:k,windowsVirtualKeyCode:VK[k],modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o,...(commands?{commands}:{})});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
 const type=async s=>{for(const ch of s)await send('Input.dispatchKeyEvent',{type:'keyDown',text:ch,key:ch})};
 const mouse=(type,x,y,o={})=>send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...o});
@@ -36,7 +36,7 @@ ok('表の打ち込み',[await get(6,0),await get(6,2),JSON.parse(await st()).a]
 await shot('table');
 await key('ArrowUp',4);ok('Cmd+↑',JSON.parse(await st()).a,[6,0]);
 await key('ArrowUp',4+8);ok('Cmd+Shift+↑',JSON.parse(await st()).r,[0,0,6,0]);
-await mouse('mousePressed',100,40);await mouse('mouseMoved',300,120);await mouse('mouseReleased',300,120);
+await mouse('mousePressed',100,74);await mouse('mouseMoved',300,154);await mouse('mouseReleased',300,154);
 ok('ドラッグ',JSON.parse(await st()).r,[0,0,3,2]);
 await shot('range');
 // 実際のコピーのキーで copy が届くか。中継前に止めるので、本物のクリップボードには書かない
@@ -83,7 +83,7 @@ await click(16,0);ok('エラーでなければ説明は消える',[await msg(),a
 await click(15,0);await key('ArrowDown',8);ok('範囲を選んでいる間は説明を出さない',await msg(),null);
 await click(15,0);await key('F2');ok('編集を始めると説明は消える',await msg(),null);await key('Escape');ok('取りやめると、また出る',(await msg())?.[0],'0');
 await ev(`__i.view.scroller.scrollTo(0,2000)`);await shot('scrolled');ok('セルが画面の外なら、説明も隠れる',await ev(`getComputedStyle(document.getElementById('message')).visibility`),'hidden');await ev(`__i.view.scroller.scrollTo(0,0)`);
-await click(0,0);await click(14,7);await type('=(1+2)*3-10/4');await key('Enter');await key('ArrowUp');{const q=await box('tree'),c=JSON.parse(await ev(`JSON.stringify(__i.view.rect(14,7))`));ok('木は、選んだセルに重ならない',[q[2]<=c.x,await panel()],[true,['-= 6.5','*= 9','+= 3','1','2','3','/= 2.5','10','4']])}await shot('tree');
+await click(0,0);await click(12,7);await type('=(1+2)*3-10/4');await key('Enter');await key('ArrowUp');{const q=await box('tree'),c=JSON.parse(await ev(`JSON.stringify(__i.view.rect(12,7))`));ok('木は、選んだセルに重ならない',[q[2]<=c.x,await panel()],[true,['-= 6.5','*= 9','+= 3','1','2','3','/= 2.5','10','4']])}await shot('tree');
 await key('Delete');ok('式を消すとパネルも消える',await panel(),null);await key('z',4);ok('取り消すとパネルも戻る',(await panel())?.length,9);
 await type('=1'+'+1'.repeat(150));await key('Enter');await key('ArrowUp');ok('大きすぎる木は描かない',await ev(`document.querySelector('#tree>div').textContent`),'式が大きいので、木を描けません（200個まで）');await key('z',4);
 // 本人の確認と同じ手順
@@ -124,7 +124,7 @@ await key('z',4);ok('場面：取り消すと戻る',(await amounts()).at(-1),34
 {const style=(top,left,bottom,right,style)=>ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:${top},left:${left},bottom:${bottom},right:${right}},style:${JSON.stringify(style)}});__i.refresh()})()`);
 const at=(r,c)=>ev(`JSON.stringify(__b.sheets[0].styleAt(${r},${c}))`).then(JSON.parse);
 // 画面に描いた色。セルの左上の、文字のない所
-const ink=(r,c)=>ev(`(()=>{const q=__i.view.rect(${r},${c}),s=devicePixelRatio;__i.view.draw();return[...__i.view.g.getImageData((q.x+3)*s,(q.y+4)*s,1,1).data].slice(0,3)})()`);
+const ink=(r,c)=>ev(`(()=>{const q=__i.view.rect(${r},${c}),s=devicePixelRatio;__i.view.draw();return[...__i.view.g.getImageData((q.x+3)*s,(q.y-__i.view.top+4)*s,1,1).data].slice(0,3)})()`);
 await click(9,1);const base=JSON.parse(await st()).n;
 await style(0,0,0,3,{bold:true,fill:'#ffe08a',align:'center'});await style(0,5,9999,5,{fill:'#cfe8ff'});await style(1,1,1,1,{color:'#c00000'});
 ok('塗りが描かれる',[await ink(0,0),await ink(12,5),await ink(12,6)],[[255,224,138],[207,232,255],[255,255,255]]);await shot('style');
@@ -141,36 +141,37 @@ await ev(`(()=>{for(const [r,c,b,f] of [[1,3,7,'#,##0'],[16,1,16,'yyyy/m/d']])__
 ok('桁区切りの合計',await shown(7,3),'346,400');await shot('format');
 await click(9,1);await key('F2');ok('日付の編集',await ev('__i.editor.value'),'2027/1/4');await key('Enter');ok('開いて閉じても日付のまま',await shown(9,1),'2027/1/4');
 while(JSON.parse(await st()).n>n0)await key('z',4)}
+const HY=await ev(`__i.view.top+10`); // 列の見出しの高さ
 // 列幅と行の高さ
 {const n0=JSON.parse(await st()).n,rect=(r,c)=>ev(`JSON.stringify(__i.view.rect(${r},${c}))`).then(JSON.parse),widths=(...c)=>ev(`${JSON.stringify(c)}.map(c=>__b.sheets[0].colInfo.sizeOf(c))`),heights=(...r)=>ev(`${JSON.stringify(r)}.map(r=>__b.sheets[0].rowInfo.sizeOf(r))`);
 const drag=async(x,y,dx,dy,drop=true)=>{await mouse('mousePressed',x,y);await mouse('mouseMoved',x+dx/2,y+dy/2);await mouse('mouseMoved',x+dx,y+dy);if(drop)await mouse('mouseReleased',x+dx,y+dy)};
 const twice=async(x,y)=>{for(const c of[1,2]){await mouse('mousePressed',x,y,{clickCount:c});await mouse('mouseReleased',x,y,{clickCount:c})}};
 const press=async(x,y,o)=>{await mouse('mousePressed',x,y,o);await mouse('mouseReleased',x,y,o)};
 const cursor=async(x,y)=>{await mouse('mouseMoved',x,y,{button:'none',buttons:0});return ev(`__i.view.scroller.style.cursor`)};
-let q=await rect(0,1);ok('境目でマウスの形が変わる',[await cursor(q.x+2,10),await cursor(q.x+50,10),await cursor(20,(await rect(3,0)).y-1),await cursor(q.x+50,60)],['col-resize','default','row-resize','']);
-await drag(q.x-2,10,60,0,false);await shot('width-drag');ok('動かしている間は変えない',await widths(0),[104]);await mouse('mouseReleased',q.x+58,10);
+let q=await rect(0,1);ok('境目でマウスの形が変わる',[await cursor(q.x+2,HY),await cursor(q.x+50,HY),await cursor(20,(await rect(3,0)).y-1),await cursor(q.x+50,94)],['col-resize','default','row-resize','']);
+await drag(q.x-2,HY,60,0,false);await shot('width-drag');ok('動かしている間は変えない',await widths(0),[104]);await mouse('mouseReleased',q.x+58,HY);
 ok('ドラッグで列幅が変わる',[await widths(0,1),JSON.parse(await st()).n-n0],[[164,104],1]);
 q=await rect(3,0);await drag(20,q.y-1,5,34);ok('ドラッグで行の高さが変わる',await heights(1,2,3),[26,60,26]);
 // 幅が違っても、描いた所、押した所、入力欄がそろう
 await click(4,2);ok('押した所のセル',JSON.parse(await st()).a,[4,2]);
 ok('入力欄がセルに重なる',await ev(`(()=>{const e=__i.editor.getBoundingClientRect(),q=__i.view.rect(4,2);return[e.x-q.x,e.y-q.y,q.w-e.width,q.h-e.height]})()`),[0,0,1,1]);
 await ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:4,left:2,bottom:4,right:2},style:{fill:'#ffe08a'}});__i.refresh()})()`);
-ok('描いた所',await ev(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(4,2),at=(x,y)=>v.g.getImageData(x*s,y*s,1,1).data[2];v.draw();return[at(q.x+4,q.y+5),at(q.x+q.w-6,q.y+5),at(q.x+q.w+3,q.y+5),at(q.x+4,q.y+q.h+4)]})()`),[138,138,255,255]);
+ok('描いた所',await ev(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(4,2),at=(x,y)=>v.g.getImageData(x*s,(y-v.top)*s,1,1).data[2];v.draw();return[at(q.x+4,q.y+5),at(q.x+q.w-6,q.y+5),at(q.x+q.w+3,q.y+5),at(q.x+4,q.y+q.h+4)]})()`),[138,138,255,255]);
 await shot('sizes');
-q=await rect(0,1);await drag(q.x-1,10,-400,0);ok('細くしすぎない',await widths(0),[10]);await click(1,1);await press((await rect(1,0)).x+5,(await rect(1,0)).y+10);await key('F2');ok('細い列でも読める大きさで編集する',await ev(`__i.editor.offsetWidth`),103);await shot('narrow');await key('Escape');
-q=await rect(0,1);await twice(q.x-1,10);{const w=(await widths(0))[0];ok('ダブルクリックで中身に合う',w>70&&w<110,true)}await shot('fit');
-q=await rect(0,1);n=JSON.parse(await st()).n;await press(q.x-1,10);await drag(q.x-1,10,80,0,false);await key('Escape');await mouse('mouseReleased',q.x+79,10);ok('押しただけや、Escでは変わらない',JSON.parse(await st()).n,n);
+q=await rect(0,1);await drag(q.x-1,HY,-400,0);ok('細くしすぎない',await widths(0),[10]);await click(1,1);await press((await rect(1,0)).x+5,(await rect(1,0)).y+10);await key('F2');ok('細い列でも読める大きさで編集する',await ev(`__i.editor.offsetWidth`),103);await shot('narrow');await key('Escape');
+q=await rect(0,1);await twice(q.x-1,HY);{const w=(await widths(0))[0];ok('ダブルクリックで中身に合う',w>70&&w<110,true)}await shot('fit');
+q=await rect(0,1);n=JSON.parse(await st()).n;await press(q.x-1,HY);await drag(q.x-1,HY,80,0,false);await key('Escape');await mouse('mouseReleased',q.x+79,HY);ok('押しただけや、Escでは変わらない',JSON.parse(await st()).n,n);
 q=await rect(3,0);await twice(20,q.y-1);ok('行のダブルクリックでふつうの高さ',await heights(2),[26]);
 // 見出しでまるごと選ぶ
 const center=async(r,c)=>{const q=await rect(r,c);return[q.x+q.w/2,q.y+q.h/2]};
-await ev(`__i.view.scroller.scrollTo(0,3000)`);await press((await center(0,1))[0],10);ok('列をまるごと選ぶ。画面は動かない',[JSON.parse(await st()).r,await ev(`__i.view.scroller.scrollTop`)],[[0,1,9999,1],3000]);
+await ev(`__i.view.scroller.scrollTo(0,3000)`);await press((await center(0,1))[0],HY);ok('列をまるごと選ぶ。画面は動かない',[JSON.parse(await st()).r,await ev(`__i.view.scroller.scrollTop`)],[[0,1,9999,1],3000]);
 await key('ArrowRight',8);ok('Shift+→で列を足す',[JSON.parse(await st()).r,await ev(`__i.view.scroller.scrollTop`)],[[0,1,9999,2],3000]);await ev(`__i.view.scroller.scrollTo(0,0)`);await shot('columns');
-await drag((await rect(0,2)).x-1,10,30,0);ok('選んだ列が全部同じ幅になる',await widths(1,2,3),[134,134,104]);
-await twice((await rect(0,3)).x-1,10);{const[a,b]=await widths(1,2);ok('選んだ列が、それぞれ中身に合う',a<134&&b<134&&a>20&&b>20,true)}
+await drag((await rect(0,2)).x-1,HY,30,0);ok('選んだ列が全部同じ幅になる',await widths(1,2,3),[134,134,104]);
+await twice((await rect(0,3)).x-1,HY);{const[a,b]=await widths(1,2);ok('選んだ列が、それぞれ中身に合う',a<134&&b<134&&a>20&&b>20,true)}
 await mouse('mousePressed',20,(await center(2,0))[1]);await mouse('mouseMoved',300,(await center(4,0))[1]);await mouse('mouseReleased',300,(await center(4,0))[1]);ok('行の見出しのドラッグ',JSON.parse(await st()).r,[2,0,4,99]);await shot('rows');
 await press(20,(await center(6,0))[1],{modifiers:8});ok('Shiftで行を広げる',JSON.parse(await st()).r,[2,0,6,99]);
-await press(20,10);ok('左上の角で全部',JSON.parse(await st()).r,[0,0,9999,99]);
-await click(8,0);await type('=(1');await press((await center(0,2))[0],10);ok('読めない式を打っていたら、選ばせない',[JSON.parse(await st()).mode,JSON.parse(await st()).a],['edit',[8,0]]);await key('Escape');
+await press(20,HY);ok('左上の角で全部',JSON.parse(await st()).r,[0,0,9999,99]);
+await click(8,0);await type('=(1');await press((await center(0,2))[0],HY);ok('読めない式を打っていたら、選ばせない',[JSON.parse(await st()).mode,JSON.parse(await st()).a],['edit',[8,0]]);await key('Escape');
 // 最後の列を広げても、端まで見える
 await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:[[99,600],[50,1500]]});__s.moveTo(0,99);__i.view.reveal(__s.active);__i.refresh()})()`);ok('広げた最後の列が見える',await ev(`(()=>{const q=__i.view.rect(0,99);return q.x+q.w-__i.view.scroller.clientWidth})()`),0);
 await ev(`(()=>{__s.moveTo(0,50);__i.view.reveal(__s.active);__i.refresh()})()`);ok('画面より広い列は、左の端を見せる',(await rect(0,50)).x,56);await ev(`__i.view.scroller.scrollTo(0,0)`);
@@ -179,7 +180,7 @@ await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100}
 await key('z',4);while(JSON.parse(await st()).n>n0)await key('z',4);ok('幅と高さも全部取り消せる',[await widths(0,1,2,99),await heights(2)],[[104,104,104,104],[26]]);await ev(`__i.view.scroller.scrollTo(0,0)`)}
 // 行と列の追加と削除
 {const n0=JSON.parse(await st()).n,rect=(r,c)=>ev(`JSON.stringify(__i.view.rect(${r},${c}))`).then(JSON.parse);
-const head=async(axis,n,o={})=>{const q=await rect(axis==='row'?n:0,axis==='col'?n:0),x=axis==='col'?q.x+q.w/2:20,y=axis==='row'?q.y+q.h/2:10;await mouse('mousePressed',x,y,o);await mouse('mouseReleased',x,y,o)};
+const head=async(axis,n,o={})=>{const q=await rect(axis==='row'?n:0,axis==='col'?n:0),x=axis==='col'?q.x+q.w/2:20,y=axis==='row'?q.y+q.h/2:HY;await mouse('mousePressed',x,y,o);await mouse('mouseReleased',x,y,o)};
 const right={button:'right',buttons:2},menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden?null:[...m.children].map(x=>x.textContent)})()`);
 const pick=async i=>{const q=await ev(`(()=>{const q=document.getElementById('menu').children[${i}].getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
 // 記号のキーは、配列ごとに届き方が違う
@@ -203,6 +204,32 @@ await click(8,0);await type('=(1');await head('row',3,right);ok('読めない式
 await click(9,0);await type('あ');await sign('-','Minus',189,4);ok('打っている間は、行を消さない',[JSON.parse(await st()).mode,await menu()],['type',null]);await key('Escape');
 while(await count()>0)await key('z',4)}
 await click(9,1); // 表の下の、何もない所から始める
+// 数式バー
+{const n0=JSON.parse(await st()).n,bar=()=>ev(`[document.getElementById('address').textContent,document.getElementById('formula').value]`),both=()=>ev(`[__i.editor.value,__i.bar.value,document.activeElement.id]`);
+const pressAt=async(id,x=20)=>{const q=await box(id);await mouse('mousePressed',q[0]+x,q[1]+12);await mouse('mouseReleased',q[0]+x,q[1]+12)};
+await click(7,3);ok('番地と式が出る',await bar(),['D8','=SUM(D2:D7)']);await shot('bar');await click(1,1);ok('値が出る',await bar(),['B2','480']);await click(9,6);ok('空のセル',await bar(),['G10','']);
+await type('=1+');ok('セルに打つと、バーにも出る',await both(),['=1+','=1+','editor']);
+await pressAt('formula',200);ok('打ちかけのままバーへ移れる',[await both(),JSON.parse(await st()).mode,await get(9,6)],[['=1+','=1+','formula'],'edit',null]);
+await key('End');await type('2');ok('バーに打つと、セルにも出る',await both(),['=1+2','=1+2','formula']);await shot('bar-edit');
+await pressAt('editor',60);await key('End');await type('0');ok('セルへ戻って続けられる',await both(),['=1+20','=1+20','editor']);
+await pressAt('formula',200);await key('Enter');ok('バーで確定すると、下へ進む',[await get(9,6),JSON.parse(await st()).a,await both()],[21,[10,6],['','','editor']]);
+await click(1,1);n=JSON.parse(await st()).n;await pressAt('formula',300);ok('バーを押すと編集が始まる',[await both(),JSON.parse(await st()).mode],[['480','480','formula'],'edit']);await key('Enter');ok('開いて閉じただけなら変えない',[await get(1,1),JSON.parse(await st()).n],[480,n]);
+await click(1,1);await pressAt('formula',300);await type('9');await key('ArrowLeft');ok('バーの矢印は文字の中を動く',JSON.parse(await st()).a,[1,1]);await key('Escape');ok('バーのEsc',[await get(1,1),await bar(),await both()],[480,['B2','480'],['','480','editor']]);
+await pressAt('formula',300);await type('0');await key('Tab');ok('バーのTab',[await get(1,1),JSON.parse(await st()).a,await bar()],[4800,[1,2],['C2','120']]);await key('z',4);ok('取り消すとバーも戻る',await bar(),['B2','480']);
+await pressAt('formula',300);await type('1');await click(5,5);ok('ほかのセルを押すと確定する',[await get(1,1),JSON.parse(await st()).a,await both()],[4801,[5,5],['','','editor']]);await key('z',4);
+// 読めない式
+await click(9,6);await key('Delete');await pressAt('formula',300);await type('=(1+2');await key('Enter');ok('読めない式の説明は、バーでも同じ',[await msg(),await both(),JSON.parse(await st()).a],[['(','「(」を閉じる「)」がありません'],['=(1+2','=(1+2','formula'],[9,6]]);await shot('bar-message');
+await click(3,3);ok('読めない間は、バーの編集を続ける',[await both(),JSON.parse(await st()).a],[['=(1+2','=(1+2','formula'],[9,6]]);await key('End');await type(')');ok('直し始めると説明が消える',await msg(),null);await key('Enter');ok('直せば確定する',await get(9,6),3);
+// 日本語変換
+await click(10,6);await pressAt('formula',300);await send('Input.imeSetComposition',{text:'みな',selectionStart:2,selectionEnd:2});ok('変換中の文字もそろう',await both(),['みな','みな','formula']);await shot('bar-ime');
+await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',windowsVirtualKeyCode:229});ok('変換中のEnterで動かない',JSON.parse(await st()).a,[10,6]);
+await send('Input.insertText',{text:'港'});ok('変換の確定',await both(),['港','港','formula']);await key('Enter');ok('続くEnterで入る',[await get(10,6),JSON.parse(await st()).a],['港',[11,6]]);
+await pressAt('formula',300);await send('Input.imeSetComposition',{text:'かわ',selectionStart:2,selectionEnd:2});await click(12,6);ok('変換の途中でほかのセルを押しても、残らない',[await get(11,6),await get(12,6),await both(),JSON.parse(await st()).mode],['かわ',null,['','','editor'],null]);
+await click(6,1);await pressAt('formula',300);await send('Input.imeSetComposition',{text:'かわ',selectionStart:2,selectionEnd:2});await click(6,2);ok('変換の残りが、次のセルのバーに入らない',[await get(6,1),await bar(),await both(),JSON.parse(await st()).mode],['650かわ',['C7','40'],['','40','editor'],null]);await key('z',4);
+await click(1,3);await pressAt('formula',300);await send('Input.imeSetComposition',{text:'（か',selectionStart:2,selectionEnd:2});await click(5,5);ok('変換の途中で読めない式になったら、編集を続ける',[await both(),JSON.parse(await st()).mode,JSON.parse(await st()).a,(await msg())!==null],[['=B2*C2（か','=B2*C2（か','formula'],'edit',[1,3],true]);await send('Input.insertText',{text:'（か'});await key('Escape');ok('Escで元の式に戻る',[await bar(),await both()],[['D2','=B2*C2'],['','=B2*C2','editor']]);
+await click(13,6);await send('Input.imeSetComposition',{text:'にし',selectionStart:2,selectionEnd:2});ok('セルの変換中も、バーにそろう',await both(),['にし','にし','editor']);await send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});ok('変換の取りやめ',[JSON.parse(await st()).mode,await bar()],[null,['G14','']]);
+await click(6,1);await pressAt('address');ok('番地を押しても、何も起きない',[await both(),JSON.parse(await st()).mode],[['','650','editor'],null]);
+while(JSON.parse(await st()).n>n0)await key('z',4)}
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

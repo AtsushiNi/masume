@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
   pointer-events: none;
 }
 
-#editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; pointer-events: auto; }
+#editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; pointer-events: auto; box-shadow: inset 0 0 0 1px #d2331a; }
 
 /* 式が読めないときの理由 */
 #message {

@@ -86,6 +86,10 @@ await ev(`__i.view.scroller.scrollTo(0,2000)`);await shot('scrolled');ok('セル
 await click(0,0);await click(14,7);await type('=(1+2)*3-10/4');await key('Enter');await key('ArrowUp');{const q=await box('tree'),c=JSON.parse(await ev(`JSON.stringify(__i.view.rect(14,7))`));ok('木は、選んだセルに重ならない',[q[2]<=c.x,await panel()],[true,['-= 6.5','*= 9','+= 3','1','2','3','/= 2.5','10','4']])}await shot('tree');
 await key('Delete');ok('式を消すとパネルも消える',await panel(),null);await key('z',4);ok('取り消すとパネルも戻る',(await panel())?.length,9);
 await type('=1'+'+1'.repeat(150));await key('Enter');await key('ArrowUp');ok('大きすぎる木は描かない',await ev(`document.querySelector('#tree>div').textContent`),'式が大きいので、木を描けません（200個まで）');await key('z',4);
+// 本人の確認と同じ手順
+await ev(`__i.view.scroller.scrollTo(0,0)`);await click(0,4);await type('=(1+2)*3');await key('Enter');await type('=1/0');await key('Enter');await type('=(1+2');await key('Enter');
+ok('本人の確認：読めない式の直し方',await msg(),['(','「(」を閉じる「)」がありません']);await shot('confirm');await key('Escape');
+await key('ArrowUp');ok('本人の確認：9 と、エラーの説明',[await get(0,4),(await msg())?.[1]],[9,'0で割っています。割る数を、0でない数にしてください']);
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

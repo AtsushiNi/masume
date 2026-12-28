@@ -2,6 +2,7 @@
 
 /** よく使う表示形式。null は、値のまま */
 const FORMATS = {
+  number: '0',
   comma: '#,##0',
   percent: '0%',
   yen: '"¥"#,##0',
@@ -9,6 +10,19 @@ const FORMATS = {
   monthDay: 'm"月"d"日"',
   longDate: 'yyyy"年"m"月"d"日"',
 };
+
+/** 選べる表示形式 */
+const FORMAT_CHOICES = [
+  { name: '標準', code: null },
+  { name: '数値', code: FORMATS.number },
+  { name: '桁区切り', code: FORMATS.comma },
+  { name: '円', code: FORMATS.yen },
+  { name: 'パーセント', code: FORMATS.percent },
+  { name: '日付', code: FORMATS.date },
+  { name: '日付（1月4日）', code: FORMATS.monthDay },
+  { name: '日付（2027年1月4日）', code: FORMATS.longDate },
+];
+const MAX_DIGITS = 30;
 
 const LAST_DAY = 2958465; // 9999/12/31
 const DAY_MS = 86400000;
@@ -57,6 +71,27 @@ function fixedText(n, digits, shift) {
   if (keep >= 0 && keep < all.length && all[keep] >= '5') kept += 1n;
   const text = String(kept).padStart(digits + 1, '0');
   return digits ? `${text.slice(0, -digits)}.${text.slice(-digits)}` : text;
+}
+
+/** 小数の桁だけを差し替えた書き方 @param {(digits: number) => number} change */
+function withDigits(code, change) {
+  return code.replace(NUMBER_FORMAT, (_, before, comma = '', zeros = '', percent, after) => {
+    const digits = change(zeros.length);
+    return `${before}${comma}0${digits ? `.${'0'.repeat(digits)}` : ''}${percent}${after}`;
+  });
+}
+
+/** 小数の桁を1つ増やすか（1）減らした（-1）表示形式。日付は変えない。標準なら、いま見えている桁から数える */
+function shiftDigits(code, value, step) {
+  const shown = code === null && typeof value === 'number' ? /\.(\d+)$/.exec(numberText(value))?.[1].length ?? 0 : 0;
+  if (code === null && shown + step < 0) return null;
+  return withDigits(code ?? FORMATS.number, (digits) => Math.max(0, Math.min(MAX_DIGITS, digits + shown + step)));
+}
+
+/** いまの表示形式が、選べるもののどれか。小数の桁の違いは見ない。どれでもなければ undefined */
+function formatChoice(code) {
+  const base = code === null ? null : withDigits(code, () => 0);
+  return FORMAT_CHOICES.find((choice) => choice.code === base);
 }
 
 // ---- 日付 ----

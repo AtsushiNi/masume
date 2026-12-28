@@ -1,4 +1,5 @@
 const IS_MAC = /Mac/.test(navigator.platform);
+const ALIGNS = ['left', 'center', 'right'];
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 /**
@@ -11,6 +12,13 @@ function spliceKey(e) {
   return plus ? 1 : 0;
 }
 
+/** 表示形式を変えるキー（Ctrl + Shift + 数字など）。違うキーなら undefined。記号は配列で変わるので、数字のキーの場所で見る */
+function formatKey(e) {
+  if (!e.shiftKey) return undefined;
+  if (e.key === '~') return null;
+  return { Digit1: FORMATS.comma, Digit3: FORMATS.date, Digit4: FORMATS.yen, Digit5: FORMATS.percent }[e.code];
+}
+
 /**
  * キー操作、マウス、文字の入力。
  * 入力欄は常に選んだセルの上にあり、打ち始めたときだけ見える。
@@ -18,8 +26,8 @@ function spliceKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { bar, address, message, tree, menu, sheet, history, view, selection }) {
-    Object.assign(this, { editor, bar, address, message, tree, menu, sheet, history, view, selection });
+  constructor(editor, { tools, bar, address, message, tree, menu, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, bar, address, message, tree, menu, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -27,6 +35,8 @@ class Input {
     this.drag = null; // 範囲を選んでいるときの、マウスの場所
     this.sizing = null; // 幅や高さを変えているときの、行や列
     this.frame = 0;
+    this.openTool = null; // 最後にメニューを開いた道具
+    this.pressedOpen = null;
     this.told = {}; // いま説明を出しているセル
 
     for (const [field, other] of [[editor, bar], [bar, editor]]) {
@@ -52,6 +62,14 @@ class Input {
     bar.parentElement.addEventListener('mousedown', (e) => {
       menu.close();
       if (e.target !== bar) e.preventDefault(); // 入力欄からフォーカスを外さない
+    });
+    tools.element.addEventListener('mousedown', (e) => {
+      this.pressedOpen = menu.isOpen ? this.openTool : null; // 開いているメニューの道具をもう一度押したら、閉じるだけにする
+      menu.close();
+      e.preventDefault();
+    });
+    tools.onPress((tool, x, y) => {
+      if (tool !== this.pressedOpen) this.useTool(tool, x, y);
     });
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
@@ -161,7 +179,7 @@ class Input {
     this.message.hidden = false;
   }
 
-  /** 選んだセルの番地と式を数式バーに、エラーの説明と木をそれぞれの場所に出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
+  /** 選んだセルの書式を道具に、番地と式を数式バーに、エラーの説明と木をそれぞれの場所に出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
   tell() {
     const { mode, told, history } = this;
     if (mode) return (this.told = {});
@@ -171,6 +189,7 @@ class Input {
     const single = top === bottom && left === right;
     if (told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
     this.told = { row, col, cell, single, version: history.version };
+    this.tools.show(this.sheet.styleAt(row, col));
     this.address.textContent = colName(col) + (row + 1);
     this.bar.value = editText(this.sheet, row, col);
     const report = cell?.formula ? inspectFormula(cell.formula, (r, c) => this.sheet.get(r, c), this.sheet.answers.loopOf(row, col)) : null;
@@ -218,6 +237,13 @@ class Input {
       this.show(e.shiftKey ? this.history.redo() : this.history.undo());
     } else if (e.ctrlKey && key === 'y') {
       this.show(this.history.redo());
+    } else if (command && key === 'b' && !e.shiftKey && !e.altKey) {
+      this.useTool('bold');
+    } else if (command && !e.altKey && !e.shiftKey && key === '1') {
+      e.preventDefault(); // ブラウザのタブの切り替えを止める
+      return this.openStyleMenu();
+    } else if (command && !e.altKey && formatKey(e) !== undefined) {
+      this.setStyle({ format: formatKey(e) });
     } else if (command && !e.altKey && spliceKey(e)) {
       e.preventDefault(); // ブラウザの拡大と縮小を止める
       return this.spliceByKey(spliceKey(e));
@@ -369,7 +395,7 @@ class Input {
     const inside = head === 'row' ? isWholeRows(range) && n >= range.top && n <= range.bottom : isWholeCols(range) && n >= range.left && n <= range.right;
     if (!inside) this.selection.selectLines(head, n);
     this.refresh();
-    this.menu.open([this.spliceItem(head, 1), this.spliceItem(head, -1)], e.clientX, e.clientY);
+    this.menu.open('行と列', [this.spliceItem(head, 1), this.spliceItem(head, -1)], e.clientX, e.clientY);
   }
 
   /** @param {number} sign 足すなら 1、消すなら -1 */
@@ -378,10 +404,7 @@ class Input {
     if (isWholeRows(range)) return this.splice('row', sign);
     if (isWholeCols(range)) return this.splice('col', sign);
     // セルを選んでいるときは、行か列かを聞く
-    this.view.reveal(this.selection.active);
-    this.refresh();
-    const { x, y, h } = this.view.rect(this.selection.active.row, this.selection.active.col);
-    this.menu.open([this.spliceItem('row', sign), this.spliceItem('col', sign)], x, y + h + 4, 0);
+    this.openAtCell('行と列', () => [this.spliceItem('row', sign), this.spliceItem('col', sign)]);
   }
 
   /** 選んだ範囲の、最初の番号と数 */
@@ -406,6 +429,56 @@ class Input {
     this.history.run({ name: verb + (axis === 'row' ? 'Rows' : 'Cols'), sheet: this.sheet.id, at, count });
     this.selection.select(bandOf(axis, at, count));
     this.refresh();
+  }
+
+  // ---- 書式 ----
+
+  /** @param {Partial<Style>} style 変える項目だけ */
+  setStyle(style) {
+    this.history.run({ name: 'setStyle', sheet: this.sheet.id, range: this.selection.range(), style });
+    this.refresh();
+  }
+
+  /** 書式の道具を使う。いまの状態は、入力するセルで決める。x と y は、メニューを出す場所 */
+  useTool(tool, x, y) {
+    if (!this.commit()) return;
+    const { row, col } = this.selection.active;
+    const style = this.sheet.styleAt(row, col);
+    if (tool === 'bold') this.setStyle({ bold: !style.bold });
+    else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
+    else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
+    else {
+      const { name, items } = this.styleChoices(tool, style);
+      this.openTool = tool;
+      this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
+    }
+  }
+
+  /** 文字の色（color）、塗り（fill）、表示形式（format）の選択肢 */
+  styleChoices(tool, style) {
+    if (tool === 'format') {
+      const now = formatChoice(style.format);
+      const items = FORMAT_CHOICES.map((choice) => ({ label: choice.name, checked: choice === now, run: () => this.setStyle({ format: choice.code }) }));
+      return { name: '表示形式', items };
+    }
+    const [name, none, colors] = tool === 'color' ? ['文字の色', '自動', THEME.inks] : ['塗り', 'なし', THEME.fills];
+    const items = [{ label: none, color: null }, ...colors].map(({ label, color }) => ({ label, color, checked: color === style[tool], run: () => this.setStyle({ [tool]: color }) }));
+    return { name, items };
+  }
+
+  /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
+  openStyleMenu() {
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす' };
+    this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
+  }
+
+  /** 入力するセルのすぐ下にメニューを出す。最初の項目を選んでおく @param {(x: number, y: number) => object[]} itemsAt */
+  openAtCell(name, itemsAt) {
+    this.view.reveal(this.selection.active);
+    this.refresh();
+    const { x, y, h } = this.view.rect(this.selection.active.row, this.selection.active.col);
+    this.openTool = null;
+    this.menu.open(name, itemsAt(x, y + h + 4), x, y + h + 4, 0);
   }
 
   // ---- コピー、切り取り、貼り付け ----

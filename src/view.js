@@ -1,8 +1,25 @@
-const HEAD_W = 56;
-const HEAD_H = 26;
+/** 見た目の値。style.css の :root に書いたものを読む */
+const THEME = readTheme();
+
+function readTheme() {
+  const styles = getComputedStyle(document.documentElement);
+  const read = (name) => styles.getPropertyValue(`--${name}`).trim();
+  const colors = (name) => read(name).split(',').map((item) => item.trim().split(/\s+/)).map(([label, color]) => ({ label, color }));
+  return {
+    ink: read('ink'), inkSoft: read('ink-soft'), paper: read('paper'), grid: read('grid'), line: read('line'),
+    head: read('head'), headLine: read('head-line'),
+    accent: read('accent'), accentInk: read('accent-ink'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
+    inks: colors('inks'), fills: colors('fills'),
+    font: `${read('size')} ${read('font')}`,
+    pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
+  };
+}
+
+const HEAD_W = THEME.headW;
+const HEAD_H = THEME.headH;
+const FONT = THEME.font;
+const PADDING = THEME.pad * 2; // 文字の左右のすき間を足したもの
 const GRIP = 4; // 見出しの境目を、つかめる近さ
-const FONT = '14px "Hiragino Sans", "Yu Gothic UI", sans-serif';
-const PADDING = 12; // 文字の左右のすき間を足したもの
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
 
@@ -125,7 +142,7 @@ class View {
       canvas.style.height = `${height}px`;
     }
     g.setTransform(scale, 0, 0, scale, 0, -top * scale); // 画面の位置のまま描けるように
-    g.fillStyle = '#fff';
+    g.fillStyle = THEME.paper;
     g.fillRect(0, top, width, height);
     g.font = FONT;
     g.textBaseline = 'middle';
@@ -139,7 +156,7 @@ class View {
     g.beginPath();
     g.rect(HEAD_W, bodyTop, width - HEAD_W, bottom - bodyTop);
     g.clip();
-    g.fillStyle = '#e1e3e8';
+    g.fillStyle = THEME.grid;
     // 列を細くすると、表の外が見えることがある。そこには線を引かない
     const corner = this.rect(last.row, last.col);
     for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r + 1, 0).y - 1, corner.x + corner.w - HEAD_W, 1);
@@ -164,7 +181,7 @@ class View {
 
     this.drawHeads(first, last, range, width);
     if (this.guide) {
-      g.fillStyle = '#d2331a';
+      g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
       else g.fillRect(0, this.guide.at - 1, width, 1);
     }
@@ -191,7 +208,7 @@ class View {
     if (all.w <= 0 || all.h <= 0) return;
     // 塗ったセルの色が見えるように、薄く重ねる。入力するセルは抜く
     const a = this.rect(this.selection.active.row, this.selection.active.col);
-    g.fillStyle = 'rgb(210 51 26 / 10%)';
+    g.fillStyle = THEME.accentTint;
     g.beginPath();
     g.rect(all.x, all.y, all.w, all.h);
     g.rect(a.x, a.y, a.w, a.h);
@@ -202,7 +219,7 @@ class View {
     const { g } = this;
     const { x, y, w, h } = this.box(range);
     if (w <= 0 || h <= 0) return;
-    g.strokeStyle = '#d2331a';
+    g.strokeStyle = THEME.accent;
     g.lineWidth = line;
     g.setLineDash(dash);
     g.strokeRect(x, y, w - 1, h - 1);
@@ -223,16 +240,16 @@ class View {
     g.beginPath();
     g.rect(x, y, w - 1, h - 1);
     g.clip();
-    g.fillStyle = style.color ?? '#1b1d22';
+    g.fillStyle = style.color ?? THEME.ink;
     g.textAlign = align;
-    g.fillText(text, { right: x + w - 7, left: x + 6, center: x + w / 2 }[align], y + h / 2 + 0.5);
+    g.fillText(text, { right: x + w - THEME.pad - 1, left: x + THEME.pad, center: x + w / 2 }[align], y + h / 2 + 0.5);
     g.restore();
   }
 
   drawHeads(first, last, range, width) {
     const { g, top, bodyTop } = this;
     const height = this.bottom - top;
-    g.fillStyle = '#f4f5f7';
+    g.fillStyle = THEME.head;
     g.fillRect(0, top, width, HEAD_H);
     g.fillRect(0, top, HEAD_W, height);
     g.textAlign = 'center';
@@ -257,7 +274,7 @@ class View {
     }
     g.restore();
 
-    g.fillStyle = '#c3c7d0';
+    g.fillStyle = THEME.line;
     g.fillRect(HEAD_W - 1, top, 1, height);
     g.fillRect(0, bodyTop - 1, width, 1);
   }
@@ -265,19 +282,55 @@ class View {
   drawHead(text, x, y, w, h, selected) {
     const { g } = this;
     if (selected) {
-      g.fillStyle = '#f6d3cb';
+      g.fillStyle = THEME.accentSoft;
       g.fillRect(x, y, w, h);
     }
-    g.fillStyle = '#d3d6dd';
+    g.fillStyle = THEME.headLine;
     g.fillRect(x + w - 1, y, 1, h);
     g.fillRect(x, y + h - 1, w, 1);
-    g.fillStyle = selected ? '#a32613' : '#5c6270';
+    g.fillStyle = selected ? THEME.accentInk : THEME.inkSoft;
     g.save();
     g.beginPath();
     g.rect(x, y, w, h);
     g.clip(); // 細い行や列で、隣の見出しにかぶらないように
     g.fillText(text, x + w / 2, y + h / 2 + 0.5);
     g.restore();
+  }
+}
+
+/** 色の見本。null は、色を決めていない */
+function swatch(color) {
+  const box = document.createElement('span');
+  box.className = 'swatch';
+  box.style.background = color ?? '';
+  return box;
+}
+
+/** 書式の道具の並び。押されたことを伝え、選んだセルの書式を見せるだけ。書式を変えるのは Input */
+class Toolbar {
+  constructor(element) {
+    this.element = element;
+    this.buttons = Object.fromEntries(Array.from(element.querySelectorAll('button'), (button) => [button.dataset.tool, button]));
+  }
+
+  /** @param {(tool: string, x: number, y: number) => void} press メニューを出す場所も渡す */
+  onPress(press) {
+    for (const [tool, button] of Object.entries(this.buttons)) {
+      button.addEventListener('click', () => {
+        const { left, bottom } = button.getBoundingClientRect();
+        press(tool, left, bottom + 2);
+      });
+    }
+  }
+
+  /** @param {Style} style */
+  show({ bold, color, fill, align, format }) {
+    const { buttons } = this;
+    const pressed = { bold, left: align === 'left', center: align === 'center', right: align === 'right' };
+    for (const [tool, on] of Object.entries(pressed)) buttons[tool].setAttribute('aria-pressed', String(on));
+    buttons.color.firstChild.style.background = color ?? THEME.ink;
+    buttons.fill.firstChild.style.background = fill ?? '';
+    buttons.format.textContent = formatChoice(format)?.name ?? 'そのほか';
   }
 }
 
@@ -299,12 +352,18 @@ class Menu {
     return !this.element.hidden;
   }
 
-  /** @param {{ label: string, run: () => void }[]} items */
-  open(items, x, y, at = -1) {
+  /**
+   * checked は、いま選ばれている項目か。color は、色の見本。どちらも、要る項目だけに付ける
+   * @param {string} name @param {{ label: string, run: () => void, checked?: boolean, color?: string|null }[]} items
+   */
+  open(name, items, x, y, at = -1) {
+    this.element.setAttribute('aria-label', name);
     this.items = items.map((item) => {
       const line = document.createElement('div');
-      line.setAttribute('role', 'menuitem');
-      line.textContent = item.label;
+      line.setAttribute('role', 'checked' in item ? 'menuitemradio' : 'menuitem');
+      if ('checked' in item) line.setAttribute('aria-checked', String(item.checked));
+      if ('color' in item) line.append(swatch(item.color));
+      line.append(item.label);
       return { ...item, line };
     });
     this.element.replaceChildren(...this.items.map(({ line }) => line));

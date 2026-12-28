@@ -8,11 +8,24 @@
 <style>/*CSS*/</style>
 </head>
 <body>
+<div id="tools" role="toolbar" aria-label="書式">
+<button type="button" tabindex="-1" data-tool="bold" title="太字（Ctrl / Cmd + B）" aria-pressed="false">太字</button>
+<button type="button" tabindex="-1" data-tool="color" title="文字の色" aria-haspopup="menu"><span class="swatch"></span>文字</button>
+<button type="button" tabindex="-1" data-tool="fill" title="塗りつぶしの色" aria-haspopup="menu"><span class="swatch"></span>塗り</button>
+<hr>
+<button type="button" tabindex="-1" data-tool="left" title="左に寄せる" aria-pressed="false">左</button>
+<button type="button" tabindex="-1" data-tool="center" title="中央に寄せる" aria-pressed="false">中央</button>
+<button type="button" tabindex="-1" data-tool="right" title="右に寄せる" aria-pressed="false">右</button>
+<hr>
+<button type="button" tabindex="-1" data-tool="format" title="表示形式" aria-haspopup="menu">標準</button>
+<button type="button" tabindex="-1" data-tool="less" title="小数の桁を減らす">小数 −</button>
+<button type="button" tabindex="-1" data-tool="more" title="小数の桁を増やす">小数 ＋</button>
+</div>
 <div id="bar"><div id="address"></div><input id="formula" aria-label="数式バー" autocomplete="off" spellcheck="false"></div>
 <div id="scroller" tabindex="-1"><div id="space"><canvas id="grid" aria-hidden="true"></canvas></div></div>
 <input id="editor" aria-label="セル A1" autocomplete="off" spellcheck="false">
 <div id="message" role="alert" hidden></div>
-<div id="menu" role="menu" aria-label="行と列" hidden></div>
+<div id="menu" role="menu" hidden></div>
 <section id="tree" aria-label="式の木" hidden>
 <button type="button" aria-expanded="false">式の木</button>
 <div hidden></div>

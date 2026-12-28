@@ -12,7 +12,7 @@ const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
 writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.__i=new Input($('));
-const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,640','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
+const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,720','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},60000);
 let id=0,buf='',sid;const wait=new Map();
 p.stdio[4].on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\0'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(m.method==='Runtime.exceptionThrown')console.log('EXC',JSON.stringify(m.params.exceptionDetails).slice(0,400));if(m.method==='Page.javascriptDialogOpening'){console.log('DIALOG',m.params.message);send('Page.handleJavaScriptDialog',{accept:true})}const w=wait.get(m.id);if(w){wait.delete(m.id);m.error?w[1](new Error(JSON.stringify(m.error))):w[0](m.result)}}});
@@ -36,7 +36,7 @@ ok('表の打ち込み',[await get(6,0),await get(6,2),JSON.parse(await st()).a]
 await shot('table');
 await key('ArrowUp',4);ok('Cmd+↑',JSON.parse(await st()).a,[6,0]);
 await key('ArrowUp',4+8);ok('Cmd+Shift+↑',JSON.parse(await st()).r,[0,0,6,0]);
-await mouse('mousePressed',100,74);await mouse('mouseMoved',300,154);await mouse('mouseReleased',300,154);
+await mouse('mousePressed',100,110);await mouse('mouseMoved',300,190);await mouse('mouseReleased',300,190);
 ok('ドラッグ',JSON.parse(await st()).r,[0,0,3,2]);
 await shot('range');
 // 実際のコピーのキーで copy が届くか。中継前に止めるので、本物のクリップボードには書かない
@@ -148,7 +148,7 @@ const drag=async(x,y,dx,dy,drop=true)=>{await mouse('mousePressed',x,y);await mo
 const twice=async(x,y)=>{for(const c of[1,2]){await mouse('mousePressed',x,y,{clickCount:c});await mouse('mouseReleased',x,y,{clickCount:c})}};
 const press=async(x,y,o)=>{await mouse('mousePressed',x,y,o);await mouse('mouseReleased',x,y,o)};
 const cursor=async(x,y)=>{await mouse('mouseMoved',x,y,{button:'none',buttons:0});return ev(`__i.view.scroller.style.cursor`)};
-let q=await rect(0,1);ok('境目でマウスの形が変わる',[await cursor(q.x+2,HY),await cursor(q.x+50,HY),await cursor(20,(await rect(3,0)).y-1),await cursor(q.x+50,94)],['col-resize','default','row-resize','']);
+let q=await rect(0,1);ok('境目でマウスの形が変わる',[await cursor(q.x+2,HY),await cursor(q.x+50,HY),await cursor(20,(await rect(3,0)).y-1),await cursor(q.x+50,130)],['col-resize','default','row-resize','']);
 await drag(q.x-2,HY,60,0,false);await shot('width-drag');ok('動かしている間は変えない',await widths(0),[104]);await mouse('mouseReleased',q.x+58,HY);
 ok('ドラッグで列幅が変わる',[await widths(0,1),JSON.parse(await st()).n-n0],[[164,104],1]);
 q=await rect(3,0);await drag(20,q.y-1,5,34);ok('ドラッグで行の高さが変わる',await heights(1,2,3),[26,60,26]);
@@ -203,6 +203,35 @@ await head('row',3,right);await click(9,1);ok('ほかの所を押すと閉じる
 await click(8,0);await type('=(1');await head('row',3,right);ok('読めない式を打っていたら、メニューを出さない',[await menu(),JSON.parse(await st()).mode],[null,'edit']);await key('Escape');
 await click(9,0);await type('あ');await sign('-','Minus',189,4);ok('打っている間は、行を消さない',[JSON.parse(await st()).mode,await menu()],['type',null]);await key('Escape');
 while(await count()>0)await key('z',4)}
+// 書式の道具の並び
+{const n0=JSON.parse(await st()).n,count=async()=>JSON.parse(await st()).n-n0,at=(r,c)=>ev(`JSON.stringify(__b.sheets[0].styleAt(${r},${c}))`).then(JSON.parse),shown=(r,c)=>ev(`__b.sheets[0].textAt(${r},${c})`);
+const tool=async(name,o)=>{const q=await ev(`(()=>{const q=document.querySelector('[data-tool=${name}]').getBoundingClientRect();return[q.x+10,q.y+10]})()`);await mouse('mousePressed',...q,o);await mouse('mouseReleased',...q,o)};
+const tools=()=>ev(`(()=>{const t=n=>document.querySelector('[data-tool='+n+']');return[...['bold','left','center','right'].filter(n=>t(n).getAttribute('aria-pressed')==='true'),t('format').textContent]})()`);
+const menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden?null:[m.getAttribute('aria-label'),m.children.length,m.querySelector('[aria-checked=true]')?.textContent??null]})()`);
+const pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(x=>x.textContent===${JSON.stringify(label)}).getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
+const chord=async(k,code,vk,mod)=>{const o={key:k,code,windowsVirtualKeyCode:vk,modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
+await click(0,0);await key('ArrowRight',8);await key('ArrowRight',8);await key('ArrowRight',8);
+await tool('bold');ok('太字のボタン',[(await at(0,0)).bold,(await at(0,3)).bold,await tools(),await count(),JSON.parse(await st()).r,await ev('document.activeElement.id')],[true,true,['bold','標準'],1,[0,0,0,3],'editor']);
+await tool('center');ok('中央のボタン',[(await at(0,2)).align,await tools()],['center',['bold','center','標準']]);await tool('right');await tool('right');ok('もう一度押すと、寄せが戻る',[(await at(0,2)).align,await tools()],[null,['bold','標準']]);await tool('center');
+await tool('fill');ok('塗りのメニュー',await menu(),['塗り',9,'なし']);await shot('tools-fill');await tool('fill');ok('同じ道具をもう一度押すと閉じる',await menu(),null);
+await tool('fill');await tool('color');ok('ほかの道具を押すと、そのメニューに替わる',await menu(),['文字の色',8,'自動']);await pick('青');await tool('fill');await pick('黄');ok('色と塗り',[(await at(0,1)).color,(await at(0,1)).fill,await menu()],['#1d5fb4','#ffe9a8',null]);
+await tool('fill');ok('いまの色に印が付く',await menu(),['塗り',9,'黄']);await key('Escape');
+await click(1,1);ok('選んだセルの状態が出る',await tools(),['標準']);await click(0,0);ok('戻ると、また出る',await tools(),['bold','center','標準']);
+await click(1,3);for(let i=0;i<6;i++)await key('ArrowDown',8);await tool('format');await pick('桁区切り');ok('桁区切りの合計',[await shown(7,3),await tools()],['346,400',['桁区切り']]);await click(9,1);await shot('tools');
+await click(7,3);await tool('more');await tool('more');ok('小数の桁を増やす',[await shown(7,3),await tools()],['346,400.00',['桁区切り']]);await tool('less');ok('減らす',await shown(7,3),'346,400.0');
+await click(9,1);await type('12.345');await key('Enter');await key('ArrowUp');await tool('less');ok('標準のまま減らすと、見えている桁から',await shown(9,1),'12.35');
+await type('5');await tool('bold');ok('打っている途中で押すと、確定してから付く',[await get(9,1),(await at(9,1)).bold,JSON.parse(await st()).mode],[5,true,null]);
+await type('=(1');const before=await count();await tool('bold');ok('読めない式なら、付けずに編集を続ける',[await count()-before,JSON.parse(await st()).mode,(await at(9,1)).bold,(await msg())!==null],[0,'edit',true,true]);await tool('fill');ok('メニューも出さない',await menu(),null);await key('Escape');
+// キー
+await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
+const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',9,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#ffe9a8',null]);
+await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
+// 選べるものが、全部書式として通る
+ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
+// 列をまるごと塗る
+{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,5))`));await mouse('mousePressed',q.x+40,HY);await mouse('mouseReleased',q.x+40,HY)}n=await count();const cells=()=>ev(`[...__b.sheets[0].cellsIn({top:0,left:5,bottom:9999,right:5})].length`);await tool('fill');await pick('緑');ok('列をまるごと塗っても、セルは増えない',[(await at(9000,5)).fill,await cells(),await count()-n],['#cdebcf',0,1]);await shot('tools-column');
+while(await count()>0)await key('z',4);ok('全部取り消せる',[await at(0,0),await shown(7,3),await tools()],[{bold:false,color:null,fill:null,align:null,format:null},'346400',['標準']])}
 await click(9,1); // 表の下の、何もない所から始める
 // 数式バー
 {const n0=JSON.parse(await st()).n,bar=()=>ev(`[document.getElementById('address').textContent,document.getElementById('formula').value]`),both=()=>ev(`[__i.editor.value,__i.bar.value,document.activeElement.id]`);

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 
-const { Book, History, formatValue, readFormat, readTyped, readDate, serialOf, dateOf, enterCell, editText, ERRORS, copyBlock, blockToText, textToBlock, pasteCells } = load(
-  'Book', 'History', 'formatValue', 'readFormat', 'readTyped', 'readDate', 'serialOf', 'dateOf', 'enterCell', 'editText', 'ERRORS', 'copyBlock', 'blockToText', 'textToBlock', 'pasteCells',
+const { Book, History, formatValue, readFormat, readTyped, readDate, serialOf, dateOf, enterCell, editText, ERRORS, copyBlock, blockToText, textToBlock, pasteCells, shiftDigits, formatChoice } = load(
+  'Book', 'History', 'formatValue', 'readFormat', 'readTyped', 'readDate', 'serialOf', 'dateOf', 'enterCell', 'editText', 'ERRORS', 'copyBlock', 'blockToText', 'textToBlock', 'pasteCells', 'shiftDigits', 'formatChoice',
 );
 
 const box = (top, left, bottom = top, right = left) => ({ top, left, bottom, right });
@@ -141,4 +141,33 @@ test('ほかのソフトとのやり取り：見たままの文字を渡し、�
   assert.equal(blockToText(t.sheet, box(0, 0, 1, 1)), '2027/1/4\t1,234\n2027/2/29\t10%');
   t.history.run({ name: 'setCells', sheet: 1, cells: pasteCells(t.sheet, copyBlock(t.sheet, box(0, 0)), box(5, 5), box(0, 0)) });
   assert.equal(t.text(5, 5), '2027/1/4');
+});
+
+test('小数の桁を増やす、減らす', () => {
+  assert.equal(shiftDigits('#,##0', 1, 1), '#,##0.0');
+  assert.equal(shiftDigits('#,##0.0', 1, 1), '#,##0.00');
+  assert.equal(shiftDigits('#,##0.0', 1, -1), '#,##0');
+  assert.equal(shiftDigits('#,##0', 1, -1), '#,##0', 'これ以上は減らない');
+  assert.equal(shiftDigits('0%', 0.1, 1), '0.0%');
+  assert.equal(shiftDigits('"¥"#,##0', 1, 1), '"¥"#,##0.0');
+  assert.equal(shiftDigits(`0.${'0'.repeat(30)}`, 1, 1), `0.${'0'.repeat(30)}`, '30桁まで');
+  // 標準のときは、いま見えている桁から数える
+  assert.equal(shiftDigits(null, 12.345, -1), '0.00');
+  assert.equal(shiftDigits(null, 12.345, 1), '0.0000');
+  assert.equal(shiftDigits(null, 0.1 + 0.2, 1), '0.00');
+  assert.equal(shiftDigits(null, 5, 1), '0.0');
+  assert.equal(shiftDigits(null, null, 1), '0.0');
+  assert.equal(shiftDigits(null, 5, -1), null, '変えるものがない');
+  assert.equal(shiftDigits('yyyy/m/d', 40000, 1), 'yyyy/m/d', '日付は変えない');
+});
+
+test('表示形式の名前は、小数の桁が違っても同じ', () => {
+  const name = (code) => formatChoice(code)?.name ?? null;
+  assert.equal(name(null), '標準');
+  assert.equal(name('#,##0.00'), '桁区切り');
+  assert.equal(name('"¥"#,##0'), '円');
+  assert.equal(name('0.00%'), 'パーセント');
+  assert.equal(name('0.0'), '数値');
+  assert.equal(name('yyyy/m/d'), '日付');
+  assert.equal(name('yy-mm-dd'), null, '一覧にない');
 });

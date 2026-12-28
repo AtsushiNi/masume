@@ -24,14 +24,18 @@
 - 24-5 済。命令は `insertRows`、`deleteRows`、`insertCols`、`deleteCols`（`at` と `count`）。中身は `spliceLines`（`splice.js`）と `spliceFormula`（`refs.js`）。はみ出すかは `overflows` で先に調べられる
 - 24-6 済。見出しの右クリックとキーで、選んだ数だけ足したり消したりできる。メニューは `Menu`（`view.js`）、操作は `Input.splice`。`Menu` はほかのメニューにも使える
 - 24-7 済。表の上に数式バー（`#bar`。番地は `#address`、入力欄は `#formula`）。編集は1つだけで、セルの欄とバーの文字をそろえる。いま打っているほうは `Input.field`
+- 24-8 済。書式の道具は `Toolbar`（`view.js`、`#tools`）。操作は `Input.useTool(道具の名前)` に集め、ボタンもキーも同じものを通る。選択肢は `Input.styleChoices`、表示形式の一覧は `FORMAT_CHOICES`（`format.js`）
+- 色、文字、余白の値は、`style.css` の先頭の `:root` に集めた。Canvasも `THEME`（`view.js`）でここから読む。24-9 では、まずここを差し替える
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
 
 ## 次にやること
 
-`TASKS.md` の 24-8（書式の道具の並び）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
-24-9（見た目）は本人と一緒に決めるので、自動の作業では始めない。24-8 まで終わったら、できるタスクはない。
+自動でできるタスクは、もうない。本人の判断を待っている。ブランチは `day-24`。
+
+1. 24-9（見た目）を、本人と一緒に決める。決まったら 24-10（仕上げ）
+2. 30日目の前に、`TASKS.md` の「30日目より先」の4つを本人に聞き、タスクを足す
 
 式の部品を使うときの注意：
 
@@ -61,7 +65,7 @@
 - 画面やほかのソフトに出す文字は `textAt`。`toText` は、式の中で文字につなぐときの形（日付は通し番号）
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
-- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset` を変えれば、ほかはそろう。`getImageData` だけは、`view.top` を引く
+- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--tools-h` と `--bar-h` の和）を変えれば、ほかはそろう。`getImageData` だけは、`view.top` を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
 - 行や列を足すか消すと、`sheet.answers` は新しいものに替わる。`answers` を変数に取っておかない
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす。シートをまたぐ番地を足す30日目には、全シートの式を直すように広げる
@@ -70,7 +74,7 @@
 
 ## 気づいたこと
 
-- 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）
+- 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
 
 ## 環境の用意

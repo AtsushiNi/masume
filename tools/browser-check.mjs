@@ -110,7 +110,17 @@ n=JSON.parse(await st()).n;await clip('paste');ok('式のコピーで番地が�
 await click(1,1);await clip('cut');await click(1,6);await key('ArrowDown',8);n=JSON.parse(await st()).n;await clip('paste');ok('切り取ると、読んでいた式が追う',[await formula(1,3),await get(1,3),await get(1,1),await get(1,6),await get(2,6),JSON.parse(await st()).r,JSON.parse(await st()).n-n],['=G2*C2',57600,null,480,null,[1,6,1,6],1]);await shot('cut-formula');
 await key('z',4);ok('切り取りは1回で戻る',[await formula(1,3),await get(1,1),await get(1,6)],['=B2*C2',480,null]);
 await click(1,3);await clip('copy');await click(0,3);await clip('paste');await click(1,3);await clip('copy');await click(1,0);const was=await get(1,0);await clip('paste');ok('表の外へずれた番地の説明',[await formula(1,0),(await msg())?.[0]],['=#REF!*#REF!','#REF!']);await shot('ref-error');await key('z',4);ok('戻る',await get(1,0),was);
-await click(9,1); // 前の試験の位置に戻す
+// 18日目の場面。まわりを片付けて、本人の確認と同じ手順で作る
+const sweep=async(r1,c1,r2,c2)=>{await ev(`(()=>{__s.select({top:${r1},left:${c1},bottom:${r2},right:${c2}});__i.refresh()})()`);await key('Delete')};
+await sweep(0,3,40,12);await sweep(7,0,40,12);
+await click(0,3);await type('金額');await key('Enter');await type('=B2*C2');await key('Enter');
+await click(1,3);await clip('copy');await click(2,3);for(let i=0;i<4;i++)await key('ArrowDown',8);await clip('paste');
+await click(7,0);await type('合計');await key('Enter');await click(7,3);await type('=SUM(D2:D7)');await key('Enter');
+const amounts=()=>ev(`Array.from({length:7},(_,i)=>__b.sheets[0].get(i+1,3))`);
+ok('場面：金額と合計',await amounts(),[57600,70000,30800,120000,42000,26000,346400]);await click(7,3);await shot('scene18-before');
+await click(1,1);await type('500');await key('Enter');ok('場面：単価を変えると、金額と合計が変わる',await amounts(),[60000,70000,30800,120000,42000,26000,348800]);await click(7,3);await shot('scene18-after');
+await key('z',4);ok('場面：取り消すと戻る',(await amounts()).at(-1),346400);
+await click(9,1); // 表の下の、何もない所から始める
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

@@ -16,13 +16,14 @@
 - 18-3 済。輪の中のセルは「#循環!」になり、選ぶと `A1 → B1 → A1` のように輪の道が出る。輪は `Answers.compute` が計算の順番を決めながら見つける。道は `Answers.loopOf` が探す
 - 18-4 済。SUM、AVERAGE、COUNT、COUNTA、MIN、MAX、IF、ROUND が使える（`functions.js`）。足すときは `FUNCTIONS` に1つ書く。数が合うかは、読むときに `parser.js` が確かめる
 - 18-5 済。式をコピーすると番地がずれ（`shiftFormula`）、切り取ると、読んでいた式が追いかける（`followFormula`、どちらも `refs.js`）。動かすのは `runMove`（`clipboard.js`）で、取り消しは1回分。1万個でも約0.05秒
+- 18-6 済。18日目「セルがつながった」のタスクは全部済で、**本人の確認待ち**（手順は `TASKS.md` の18日目の下）。場面は `test/scene.test.mjs` と画面の試験で、346400 になることまで確かめた
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 7日目の版は `releases/2026-12-29_07.html`
 
 ## 次にやること
 
-`docs/TASKS.md` の 18-6（仕上げ）から。ブランチは `day-18`。12日目と18日目に必要な判断は済んでいる。
+できるタスクはない。12日目と18日目の本人の確認と、`TASKS.md` の「判断待ち」の3つの答えを待つ。答えが出たら、24日目のタスクを `TASKS.md` に足し、`day-18` から `day-24` を切って始める。
 
 式の部品を使うときの注意：
 

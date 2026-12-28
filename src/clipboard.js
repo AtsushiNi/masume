@@ -2,7 +2,8 @@
  * コピーした四角。行と列は、左上を0として数える。値も書式もないセルは入れない。
  * styled なら書式も持つ。セルの style は、行と列の書式も合わせた、見たままの番号。
  * 列をまるごとコピーしたときだけ cols を、行なら rows を持ち、そのときのセルの style は元のまま
- * @typedef {{ height: number, width: number, cells: [number, number, Cell][], styled: boolean, rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
+ * styled でないとき、4つ目に、文字の書き方から分かる表示形式が入ることがある
+ * @typedef {{ height: number, width: number, cells: [number, number, Cell, string?][], styled: boolean, rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
  */
 
 const isWholeCols = ({ top, bottom }) => top === 0 && bottom === MAX_ROWS - 1;
@@ -25,12 +26,12 @@ function copyBlock(sheet, range) {
   return block;
 }
 
-/** 範囲を、タブ区切りの文字にする。式のセルは答えを書く。タブ、改行、引用符を含むセルは引用符で囲む */
+/** 範囲を、タブ区切りの文字にする。式のセルは答えを、表示形式のとおりに書く。タブ、改行、引用符を含むセルは引用符で囲む */
 function blockToText(sheet, range) {
   const { top, left, bottom, right } = range;
   const lines = Array.from({ length: bottom - top + 1 }, () => Array(right - left + 1).fill(''));
   for (const [row, col] of sheet.cellsIn(range)) {
-    const s = toText(sheet.get(row, col));
+    const s = sheet.textAt(row, col);
     lines[row - top][col - left] = /[\t\n\r"]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   }
   return lines.map((line) => line.join('\t')).join('\n');
@@ -38,13 +39,17 @@ function blockToText(sheet, range) {
 
 const normalizeNewlines = (text) => text.replace(/\r\n?/g, '\n');
 
-/** 貼り付けでは直し方を聞けないので、読めない式は文字として入れる */
+/** 貼り付けでは直し方を聞けないので、読めない式は文字として入れる @returns {[Cell|null, string|null]} セルと、書き方から分かる表示形式 */
 function readPasted(text) {
+  if (!/^[=＝]/.test(text)) {
+    const { value, format } = readTyped(text);
+    return [makeCell(value), format];
+  }
   try {
-    return readCell(text);
+    return [readCell(text), null];
   } catch (e) {
     if (!(e instanceof ReadError)) throw e;
-    return makeCell(text);
+    return [makeCell(text), null];
   }
 }
 
@@ -64,8 +69,8 @@ function textToBlock(source) {
     const q = text[at] === '"' ? quoted.exec(text) : null;
     const field = q ? q[1].replaceAll('""', '"') : plain.exec(text)[0];
     at = q ? quoted.lastIndex : plain.lastIndex;
-    const cell = readPasted(field);
-    if (cell) cells.push([row, col, cell]);
+    const [cell, format] = readPasted(field);
+    if (cell) cells.push(format ? [row, col, cell, format] : [row, col, cell]);
     width = Math.max(width, col + 1);
     if (at >= text.length) return { height: row + 1, width, cells, styled: false };
     if (text[at] === '\t') col++;
@@ -95,8 +100,8 @@ function emptied(sheet, row, col, styled) {
 }
 
 /** 四角の中のセルを、貼り付け先のセルにする */
-function placed(sheet, block, row, col, cell) {
-  if (!block.styled) return withStyle(cell, sheet.getCell(row, col)?.style ?? null);
+function placed(sheet, block, row, col, cell, format = null) {
+  if (!block.styled) return withFormat(sheet, row, col, cell, chooseFormat(sheet.styleAt(row, col).format, format));
   return block.rows || block.cols ? cell : withStyle(cell, cell.style ?? 0, sheet.lineStyle(row, col));
 }
 
@@ -112,9 +117,9 @@ function pasteCells(sheet, block, range, source = null) {
   const { top, left, bottom, right } = range;
   for (let r = top; r <= bottom; r += block.height) {
     for (let c = left; c <= right; c += block.width) {
-      for (const [row, col, cell] of block.cells) {
+      for (const [row, col, cell, format] of block.cells) {
         const pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r - source.top, c - source.left)) : cell;
-        out.set(keyOf(r + row, c + col), [r + row, c + col, placed(sheet, block, r + row, c + col, pasted)]);
+        out.set(keyOf(r + row, c + col), [r + row, c + col, placed(sheet, block, r + row, c + col, pasted, format)]);
       }
     }
   }

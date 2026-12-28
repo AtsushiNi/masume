@@ -2,7 +2,8 @@
 
 /**
  * align が null なら、値の種類に合わせる（数は右、文字は左）
- * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null }} Style
+ * format は表示形式の書き方（format.js）。null なら値のまま
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null }} Style
  */
 
 const isColor = (v) => v === null || (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v));
@@ -13,6 +14,7 @@ const STYLE_ITEMS = {
   color: { normal: null, allows: isColor },
   fill: { normal: null, allows: isColor },
   align: { normal: null, allows: (v) => [null, 'left', 'center', 'right'].includes(v) },
+  format: { normal: null, allows: (v) => v === null || readFormat(v) !== null },
 };
 
 /** 書式の一覧。0番は、何も決めていない書式。増えるだけで、取り消しても消さない */

@@ -68,8 +68,7 @@ class Input {
   editCurrent() {
     if (this.mode) return;
     const { row, col } = this.selection.active;
-    const cell = this.sheet.getCell(row, col);
-    this.editor.value = cell?.formula ?? String(cell?.value ?? '');
+    this.editor.value = editText(this.sheet, row, col);
     this.startText = this.editor.value;
     this.begin('edit');
   }
@@ -83,13 +82,13 @@ class Input {
       const { row, col } = this.selection.active;
       let cell;
       try {
-        cell = readCell(text);
+        cell = enterCell(this.sheet, row, col, text);
       } catch (e) {
         if (!(e instanceof ReadError)) throw e;
         this.explain(text, e);
         return false;
       }
-      this.setCells([[row, col, withStyle(cell, this.sheet.getCell(row, col)?.style ?? null)]]);
+      this.setCells([[row, col, cell]]);
     }
     this.end();
     return true;
@@ -285,7 +284,7 @@ class Input {
     Object.assign(this.editor.style, {
       left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
-    this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${toText(this.sheet.get(row, col))}`);
+    this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${this.sheet.textAt(row, col)}`);
     this.tree.avoid(x + w / 2, clientWidth);
     if (!this.message.hidden) {
       // セルのすぐ下。下に入らなければ上

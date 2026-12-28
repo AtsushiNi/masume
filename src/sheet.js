@@ -109,6 +109,12 @@ class Sheet {
     return this.styles.list[this.styleId(row, col)];
   }
 
+  /** 表示形式のとおりの文字。日付にできない数は、数のまま */
+  textAt(row, col) {
+    const value = this.get(row, col);
+    return formatValue(value, this.styleAt(row, col).format) ?? toText(value);
+  }
+
   /** 範囲の中の、行か列から書式が来る所 @returns {Generator<[number, number]>} */
   *lineStyled({ top, left, bottom, right }) {
     const cols = [...this.colInfo].filter(([col, { style }]) => style && col >= left && col <= right).map(([col]) => col);
@@ -149,15 +155,10 @@ function colIndex(name) {
 
 /** 打ち込まれた文字を、セルの値にする */
 function readInput(text) {
-  if (text.trim() === '') return null;
-  const s = text.normalize('NFKC').trim();
-  if (/^[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(s) || /^[+-]?\.\d+$/.test(s)) {
-    return Number(s.replaceAll(',', ''));
-  }
-  return text;
+  return readTyped(text).value;
 }
 
-/** 打ち込まれた文字を、セルにする。= で始まれば式 @returns {Cell|null} @throws {ReadError} 式が読めないとき */
+/** 打ち込まれた文字を、書式のないセルにする。= で始まれば式。書式も決めるときは enterCell @returns {Cell|null} @throws {ReadError} 式が読めないとき */
 function readCell(text) {
   if (!/^[=＝]/.test(text)) return makeCell(readInput(text));
   parseFormula(text);

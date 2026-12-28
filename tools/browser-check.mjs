@@ -133,6 +133,14 @@ await click(1,1);await key('Delete');ok('Deleteでは書式が残る',[await get
 await click(0,0);await clip('copy');await click(9,1);await clip('paste');ok('コピーで書式も付く',[await get(9,1),(await at(9,1)).bold],['顧客',true]);
 await click(9,1);await clip('cut');await click(10,1);await clip('paste');ok('切り取りで書式も動く',[(await at(9,1)).bold,(await at(10,1)).bold],[false,true]);
 while(JSON.parse(await st()).n>base)await key('z',4);ok('書式も全部取り消せる',[(await at(0,0)).fill,(await at(20,5)).fill,await get(1,1)],[null,null,480])}
+// 表示形式と日付
+{const n0=JSON.parse(await st()).n,shown=(r,c)=>ev(`__b.sheets[0].textAt(${r},${c})`);
+await click(9,1);for(const f of['2027/1/4','=B10+30','=B11-B10','1/4','2027/2/29','12.3%','¥1,000','=-1']){await type(f);await key('Enter')}
+ok('打った日付と、足し算',[await shown(9,1),await shown(10,1),await shown(11,1),await shown(12,1),await shown(13,1),await shown(14,1),await shown(15,1)],['2027/1/4','2027/2/3','30','1月4日','2027/2/29','12.30%','¥1,000']);
+await ev(`(()=>{for(const [r,c,b,f] of [[1,3,7,'#,##0'],[16,1,16,'yyyy/m/d']])__h.run({name:'setStyle',sheet:1,range:{top:r,left:c,bottom:b,right:c},style:{format:f}});__i.refresh()})()`);
+ok('桁区切りの合計',await shown(7,3),'346,400');await shot('format');
+await click(9,1);await key('F2');ok('日付の編集',await ev('__i.editor.value'),'2027/1/4');await key('Enter');ok('開いて閉じても日付のまま',await shown(9,1),'2027/1/4');
+while(JSON.parse(await st()).n>n0)await key('z',4)}
 await click(9,1); // 表の下の、何もない所から始める
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');

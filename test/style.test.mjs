@@ -53,8 +53,8 @@ test('項目ごとに変えられて、ほかの項目と中身は残る', () =>
   undoable(t, () => t.style(box(0, 0, 1, 1), { bold: true }));
   undoable(t, () => t.style(box(0, 0), { fill: YELLOW, align: 'center' }));
   undoable(t, () => t.style(box(0, 0), { color: RED }));
-  assert.deepEqual({ ...t.at(0, 0) }, { bold: true, color: RED, fill: YELLOW, align: 'center' });
-  assert.deepEqual({ ...t.at(1, 1) }, { bold: true, color: null, fill: null, align: null }, '値のないセルにも付く');
+  assert.deepEqual({ ...t.at(0, 0) }, { bold: true, color: RED, fill: YELLOW, align: 'center', format: null });
+  assert.deepEqual({ ...t.at(1, 1) }, { bold: true, color: null, fill: null, align: null, format: null }, '値のないセルにも付く');
   assert.equal(t.sheet.get(0, 0), 480);
   assert.equal(t.sheet.get(1, 1), null);
 });
@@ -120,7 +120,7 @@ test('でたらめな順に塗っても、1つずつ塗ったときと同じに�
   const spots = [0, 1, 2, 3, 4, 60];
   for (let round = 0; round < 40; round++) {
     const t = start();
-    const plain = new Map(spots.flatMap((r) => spots.map((c) => [`${r},${c}`, { bold: false, color: null, fill: null, align: null }])));
+    const plain = new Map(spots.flatMap((r) => spots.map((c) => [`${r},${c}`, { bold: false, color: null, fill: null, align: null, format: null }])));
     for (let i = 0; i < 12; i++) {
       const a = random(SIZE);
       const b = a + random(SIZE - a);

@@ -4,6 +4,13 @@ const COL_W = 104;
 const ROW_H = 26;
 const FONT = '14px "Hiragino Sans", "Yu Gothic UI", sans-serif';
 
+/** 枠に入る、数の文字。入らないか、日付にできない数なら null */
+function numberIn(value, format, fits) {
+  if (!format) return fitNumber(value, fits);
+  const text = formatValue(value, format);
+  return text !== null && fits(text) ? text : null;
+}
+
 /** 表をCanvasに描く。見えているセルだけを描く */
 class View {
   constructor({ scroller, space, canvas }, sheet, selection) {
@@ -146,7 +153,7 @@ class View {
     const fits = (text) => g.measureText(text).width <= w - 12;
     // 途中で切れた数字は、別の数字に見えてしまう
     const text = isNumber
-      ? fitNumber(value, fits) ?? '#'.repeat(Math.floor((w - 12) / g.measureText('#').width))
+      ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.floor((w - 12) / g.measureText('#').width))
       : toText(value).replace(/\s*\n\s*/g, ' ');
     const align = style.align ?? (isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'); // 真偽とエラーは中央
     g.beginPath();

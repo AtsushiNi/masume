@@ -143,7 +143,7 @@ function toNumber(value) {
   if (typeof value !== 'string') return value instanceof CellError ? value : Number(value);
   const s = value.normalize('NFKC').trim();
   const m = /^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d*)?(?:E[+-]?\d+)?)(%?)$/i.exec(s);
-  if (!m || !/^[+-]?\.?\d/.test(s)) return ERRORS.VALUE;
+  if (!m || !/^[+-]?\.?\d/.test(s)) return readDate(s)?.value ?? ERRORS.VALUE;
   const n = Number(m[1].replaceAll(',', ''));
   if (!Number.isFinite(n)) return ERRORS.VALUE;
   return m[2] ? n / 100 : n;

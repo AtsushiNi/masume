@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test",
-    "check": "node build.mjs && node --test",
+    "check": "node build.mjs && node --test --test-reporter=dot",
     "release": "node build.mjs --release"
   }
 }

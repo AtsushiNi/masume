@@ -75,6 +75,13 @@ function colName(col) {
   return name;
 }
 
+/** 列の記号を番号にする。A → 0、AA → 26 */
+function colIndex(name) {
+  let n = 0;
+  for (const c of name.toUpperCase()) n = n * 26 + c.charCodeAt(0) - 64;
+  return n - 1;
+}
+
 /** 打ち込まれた文字を、セルの値にする */
 function readInput(text) {
   if (text.trim() === '') return null;

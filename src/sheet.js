@@ -1,29 +1,78 @@
 const MAX_ROWS = 10000;
 const MAX_COLS = 100;
 
-/** 表の中身。値のあるセルだけを持つ。行と列は0から数える */
+/**
+ * セル。ユーザーが決めたことだけを持つ。作ったあとは書き換えず、新しいものに差し替える
+ * @typedef {{ value: number|string|boolean|null, formula: string|null, style: number }} Cell
+ *
+ * 範囲。両端を含む
+ * @typedef {{ top: number, left: number, bottom: number, right: number }} Range
+ */
+
+/** @returns {Cell|null} 値がなければ、空のセル（null） */
+function makeCell(value) {
+  return value === null ? null : Object.freeze({ value, formula: null, style: 0 });
+}
+
+function sameCell(a, b) {
+  if (a === b) return true;
+  return !!a && !!b && a.value === b.value && a.formula === b.formula && a.style === b.style;
+}
+
+function inTable(row, col) {
+  return Number.isInteger(row) && Number.isInteger(col) && row >= 0 && row < MAX_ROWS && col >= 0 && col < MAX_COLS;
+}
+
+/** 表1枚の中身。中身のあるセルだけを、行ごとに分けて持つ。行と列は0から数える */
 class Sheet {
-  constructor() {
-    this.cells = new Map();
+  constructor(id, name) {
+    this.id = id;
+    this.name = name;
+    /** @type {Map<number, Map<number, Cell>>} */
+    this.rows = new Map();
   }
 
-  key(row, col) {
-    if (!(row >= 0 && row < MAX_ROWS && col >= 0 && col < MAX_COLS)) {
-      throw new RangeError(`表の外です：${row}, ${col}`);
-    }
-    return row * MAX_COLS + col;
+  /** @returns {Cell|null} */
+  getCell(row, col) {
+    return this.rows.get(row)?.get(col) ?? null;
   }
 
-  /** @returns {number|string|null} */
+  /** @returns {number|string|boolean|null} */
   get(row, col) {
-    return this.cells.get(this.key(row, col)) ?? null;
+    return this.getCell(row, col)?.value ?? null;
   }
 
-  set(row, col, value) {
-    const key = this.key(row, col);
-    if (value === null) this.cells.delete(key);
-    else this.cells.set(key, value);
+  /** 命令だけが呼ぶ */
+  setCell(row, col, cell) {
+    if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
+    let line = this.rows.get(row);
+    if (cell) {
+      if (!line) this.rows.set(row, (line = new Map()));
+      line.set(col, cell);
+    } else if (line) {
+      line.delete(col);
+      if (!line.size) this.rows.delete(row);
+    }
   }
+
+  /** 範囲の中の、中身のあるセルを順に返す @returns {Generator<[number, number, Cell]>} */
+  *cellsIn({ top, left, bottom, right }) {
+    for (let row = top; row <= bottom; row++) {
+      const line = this.rows.get(row);
+      if (!line) continue;
+      for (let col = left; col <= right; col++) {
+        const cell = line.get(col);
+        if (cell) yield [row, col, cell];
+      }
+    }
+  }
+}
+
+/** 列の番号を記号にする。0 → A、26 → AA */
+function colName(col) {
+  let name = '';
+  for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
 }
 
 /** 打ち込まれた文字を、セルの値にする */

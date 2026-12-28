@@ -1,20 +1,22 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
 
-#grid { display: block; width: 100vw; height: 100vh; }
+/* スクロールはブラウザに任せる。#space が表全体の大きさを持ち、Canvasは画面に貼り付いたまま描き直す */
+#scroller { position: fixed; inset: 0; overflow: scroll; outline: 0; cursor: cell; overscroll-behavior: none; }
+#grid { position: sticky; top: 0; left: 0; display: block; }
 
 #editor {
-  position: absolute;
+  position: fixed;
   box-sizing: border-box;
   margin: 0;
   border: 0;
   border-radius: 0;
-  padding: 0 10px;
+  padding: 0 6px;
   outline: 0;
-  font: 20px "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  font: 14px "Hiragino Sans", "Yu Gothic UI", sans-serif;
   color: transparent;
   caret-color: transparent;
   background: transparent;
-  cursor: cell;
+  pointer-events: none;
 }
 
-#editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; cursor: text; }
+#editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; pointer-events: auto; }

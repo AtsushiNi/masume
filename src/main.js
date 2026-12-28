@@ -1,4 +1,6 @@
-const sheet = new Sheet();
-const sheetHistory = new History(sheet);
-const view = new View(document.getElementById('grid'), sheet);
-new Input(document.getElementById('editor'), { sheet, history: sheetHistory, view });
+const $ = (id) => document.getElementById(id);
+const book = new Book();
+const bookHistory = new History(book);
+const selection = new Selection();
+const view = new View({ scroller: $('scroller'), space: $('space'), canvas: $('grid') }, book.sheets[0], selection);
+new Input($('editor'), { sheet: book.sheets[0], history: bookHistory, view, selection });

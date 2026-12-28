@@ -7,7 +7,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const read = (name) => readFileSync(join(root, 'src', name), 'utf8');
 
 // 読み込む順番。画面に触らないものを先に並べる
-export const CORE = ['sheet.js', 'book.js', 'commands.js', 'selection.js', 'clipboard.js', 'lexer.js'];
+export const CORE = ['sheet.js', 'book.js', 'commands.js', 'selection.js', 'clipboard.js', 'lexer.js', 'parser.js'];
 export const FILES = [...CORE, 'view.js', 'input.js', 'main.js'];
 
 // 使ってはいけないもの。見つけたらビルドを止める

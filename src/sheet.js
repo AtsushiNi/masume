@@ -30,8 +30,8 @@ class Sheet {
     this.name = name;
     /** @type {Map<number, Map<number, Cell>>} */
     this.rows = new Map();
-    /** 式の答え。読まれたときに計算し、いつ捨ててもよい @type {Map<number, Value>} */
-    this.results = new Map();
+    /** 式の答え。いつ捨てても作り直せる */
+    this.answers = new Answers(this);
   }
 
   /** @returns {Cell|null} */
@@ -42,22 +42,13 @@ class Sheet {
   /** セルの値。式のセルなら、その答え @returns {Value} */
   get(row, col) {
     const cell = this.getCell(row, col);
-    if (!cell) return null;
-    if (cell.formula === null) return cell.value;
-    const key = row * MAX_COLS + col;
-    let result = this.results.get(key);
-    if (result === undefined) {
-      this.results.set(key, ERRORS.NOT_YET); // 番地が輪になっていても、回り続けない。説明は18-3で作る
-      result = answerOf(parseFormula(cell.formula), (r, c) => this.get(r, c));
-      this.results.set(key, result);
-    }
-    return result;
+    return cell?.formula ? this.answers.get(row, col) : cell?.value ?? null;
   }
 
   /** 命令だけが呼ぶ */
   setCell(row, col, cell) {
     if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
-    this.results.clear(); // つながったセルだけを捨てるのは、18-2で作る
+    this.answers.mark(row, col, cell);
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));

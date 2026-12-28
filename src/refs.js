@@ -36,10 +36,47 @@ function shiftFormula(text, rows, cols) {
   return rewriteRefs(text, () => move);
 }
 
-/** セルを切り取って動かしたとき、それを読む式を直す。まるごと動いた番地と範囲だけが追い、$ は関係ない @param {Range} source */
+/**
+ * 並び [first, last] の片方の端だけが、動く並び [from, to] に入っているとき、by だけ動いたあとの両端。
+ * 端は動いた先まで伸び縮みする。反対の端を通り越すなら、変えない
+ * @returns {[number, number]}
+ */
+function pullEdge([first, last], [from, to], by) {
+  const hasFirst = from <= first && first <= to;
+  const hasLast = from <= last && last <= to;
+  if (hasFirst === hasLast) return [first, last];
+  if (hasFirst) {
+    // 上の端は、裏返して下の端として解く
+    const [a, b] = pullEdge([-last, -first], [-to, -from], -by);
+    return [-b, -a];
+  }
+  if (to + by < first) return [first, last];
+  if (from + by > first) return [first, last + by];
+  // 動いた先が反対の端にかぶるときは、残ったセルと動いたセルの両方を囲む
+  return [Math.min(first, from + by), Math.max(last + by, from - 1)];
+}
+
+/**
+ * セルを切り取って動かしたとき、それを読む式を直す。$ は関係ない。
+ * まるごと動いた番地と範囲は追う。範囲の端の行か列だけが、範囲の向きに沿って動いたら、範囲が伸び縮みする
+ * @param {Range} source
+ */
 function followFormula(text, source, rows, cols) {
   const stay = (cell) => cell;
   const move = ({ row, col }) => ({ row: row + rows, col: col + cols });
   const inside = ({ row, col }) => row >= source.top && row <= source.bottom && col >= source.left && col <= source.right;
-  return rewriteRefs(text, (ref) => ((ref.type === 'range' ? inside(ref.from) && inside(ref.to) : inside(ref)) ? move : stay));
+  return rewriteRefs(text, (ref) => {
+    if (ref.type !== 'range') return inside(ref) ? move : stay;
+    const { from, to } = ref;
+    if (inside(from) && inside(to)) return move;
+    if (rows && cols) return stay;
+    const axis = rows ? 'row' : 'col';
+    const cross = rows ? 'col' : 'row';
+    const moving = { row: [source.top, source.bottom], col: [source.left, source.right] };
+    const ends = [Math.min(from[axis], to[axis]), Math.max(from[axis], to[axis])];
+    // 端の一部だけが動いても、範囲は四角のままにできないので変えない
+    if ([from[cross], to[cross]].some((n) => n < moving[cross][0] || n > moving[cross][1])) return stay;
+    const [first, last] = pullEdge(ends, moving[axis], rows || cols);
+    return (cell) => ({ row: cell.row, col: cell.col, [axis]: cell[axis] === ends[0] ? first : last });
+  });
 }

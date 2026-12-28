@@ -92,11 +92,43 @@ test('ほかのソフトから貼った式の文字は、ずれない', () => {
   assert.deepEqual([t.formula('C5'), t.formula('D5')], ['=A1', '=B1']);
 });
 
-test('切り取りの追いかけ：まるごと動いた番地と範囲だけが追う', () => {
+test('切り取りの追いかけ：まるごと動いた番地と範囲が追う。横へ抜けた端は追わない', () => {
   // A2:A3 を C2 へ。正解は LibreOffice 24.2
   for (const [formula, want] of [
     ['=A2', '=C2'], ['=$A$2', '=$C$2'], ['=SUM(A2:A3)', '=SUM(C2:C3)'], ['=SUM(A3:A2)', '=SUM(C3:C2)'], ['=SUM(A1:A5)', '=SUM(A1:A5)'], ['=C2', '=C2'], ['=A4+a1', '=A4+a1'], ['=CW1', '=CW1'],
   ]) assert.equal(followFormula(formula, at('A2:A3'), 0, 2), want, formula);
+});
+
+test('範囲の端の切り取り：動いた端まで、範囲が伸び縮みする', () => {
+  for (const [formula, source, rows, cols, want, why] of [
+    ['=SUM(A1:A5)', 'A5', 2, 0, '=SUM(A1:A7)', '下の端を下へ'],
+    ['=SUM(A1:A5)', 'A5', -2, 0, '=SUM(A1:A3)', '下の端を上へ'],
+    ['=SUM(A3:A5)', 'A3', -2, 0, '=SUM(A1:A5)', '上の端を上へ'],
+    ['=SUM(A1:A5)', 'A1', 2, 0, '=SUM(A3:A5)', '上の端を下へ'],
+    ['=SUM(A1:E1)', 'E1', 0, 2, '=SUM(A1:G1)', '右の端を右へ'],
+    ['=SUM(C1:E1)', 'C1', 0, -2, '=SUM(A1:E1)', '左の端を左へ'],
+    ['=SUM(A1:A5)', 'A3', 9, 0, '=SUM(A1:A5)', '中ほどのセル'],
+    ['=SUM(A1:A5)', 'A5', 0, 2, '=SUM(A1:A5)', '横へ抜ける'],
+    ['=SUM(A1:A5)', 'A5', 2, 2, '=SUM(A1:A5)', '斜め'],
+    ['=SUM(A3:A5)', 'A5', -4, 0, '=SUM(A3:A5)', '反対の端を通り越す'],
+    ['=SUM(A3:A5)', 'A3', 4, 0, '=SUM(A3:A5)', '反対の端を通り越す'],
+    ['=SUM(A1:A5)', 'A4:A6', 2, 0, '=SUM(A1:A7)', '範囲の外までまとめて'],
+    ['=SUM(A1:A5)', 'A4:A5', -3, 0, '=SUM(A1:A3)', '反対の端にかぶせる。A3は残る'],
+    ['=SUM(A1:B5)', 'A5:B5', 2, 0, '=SUM(A1:B7)', '2列とも'],
+    ['=SUM(A1:B5)', 'B5', 2, 0, '=SUM(A1:B5)', '角だけ'],
+    ['=SUM(A1:B5)', 'B1:B5', 0, 1, '=SUM(A1:C5)', '右の列'],
+    ['=SUM($A$5:$A$1)', 'A5', 2, 0, '=SUM($A$7:$A$1)', '逆に書いた範囲と $'],
+    ['=SUM(A5:B1)', 'A5:B5', 2, 0, '=SUM(A7:B1)', '角が逆の範囲'],
+    ['=SUM(A1:A5)+A5', 'A5', 2, 0, '=SUM(A1:A7)+A7', '1つのセルの番地も'],
+  ]) assert.equal(followFormula(formula, at(source), rows, cols), want, `${why} ${formula}`);
+});
+
+test('範囲の端の切り取り：答えも合い、1回で取り消せる', () => {
+  const t = start({ A1: '1', A2: '2', A3: '3', A4: '4', A5: '5', C1: '=SUM(A1:A5)' });
+  undoable(t, () => t.move('A5', 'A7'));
+  assert.deepEqual([t.formula('C1'), t.get('C1')], ['=SUM(A1:A7)', '15']);
+  undoable(t, () => t.move('A3', 'E9'));
+  assert.deepEqual([t.formula('C1'), t.get('C1')], ['=SUM(A1:A7)', '12']);
 });
 
 test('切り取り：式はそのままで、読んでいた式が移動先を追う。1回で取り消せる', () => {
@@ -118,7 +150,7 @@ test('切り取り：元と先が重なっても崩れない', () => {
   const t = start({ A1: '1', A2: '2', H1: '=A1', H2: '=A2', H3: '=A3', H4: '=SUM(A1:A3)' });
   undoable(t, () => t.move('A1:A2', 'A2'));
   assert.deepEqual(['A1', 'A2', 'A3'].map(t.get), ['', '1', '2']);
-  assert.deepEqual(['H1', 'H2', 'H3', 'H4'].map(t.formula), ['=A2', '=A3', '=A3', '=SUM(A1:A3)']);
+  assert.deepEqual(['H1', 'H2', 'H3', 'H4'].map(t.formula), ['=A2', '=A3', '=A3', '=SUM(A2:A3)']);
 });
 
 test('切り取り：同じ所へ貼れば、何も変わらない', () => {

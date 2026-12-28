@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自作Excelの成長記録</title>
+<meta name="claude:search" content="自作の表計算ソフトが、起動してセルが1つ出るところから数式、グラフ、日本語マクロまで育ち、最後に使った材料を示す約1分のアニメーション。再生、停止、場面の選択ができる。藍色の背景に白い表。Growth timelapse, making-of animation, launch teaser storyboard.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;900&display=swap">
+<style>
+:root{color-scheme:dark;--shu:#ff8a70}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:#1f4474;color:#fff;font:500 16px/1.5 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+canvas{display:block;width:100%;max-width:1280px;margin:auto;cursor:pointer}
+#ctl{background:#17345a;padding:12px max(3vw,16px) 16px;display:grid;gap:10px}
+#row{display:flex;gap:12px;align-items:center}
+button{font:inherit;color:#fff;background:none;border:1px solid #ffffff55;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+#play{background:#fff;color:#17345a;font-weight:900;min-width:92px;flex:none}
+#pos{flex:1;height:44px;accent-color:var(--shu)}
+#ch{display:flex;flex-wrap:wrap;gap:8px}#ch button[aria-current=true]{background:var(--shu);border-color:var(--shu);color:#2a0d06;font-weight:900}
+p{margin:0;font-size:14px;color:#c9d6e8}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style></head><body>
+<canvas id="cv" role="img" aria-label="自作Excelの成長アニメーション"></canvas>
+<div id="ctl"><div id="row"><button id="play">再生</button><input id="pos" type="range" min="0" max="58" step="0.05" value="0" aria-label="再生位置"></div>
+<div id="ch"></div><p>マイルストーンに沿った構成のイメージです。日数は予定で、画面は絵です。「?日目」には、本当に壊れた日を差し込みます。</p></div>
+<script>{
+const $=i=>document.getElementById(i),cv=$('cv'),g=cv.getContext('2d'),F='"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif';
+const SC=[[0,null,'Excelを、\n1から\n作りました','完成'],[3.5,1,'起動したら\nセルが1つ','1日目'],[7,7,'表に\nなった','7日目'],[10.5,12,'式が\n読めた','12日目'],[15.5,18,'セルが\nつながった','18日目'],[19.5,24,'それらしく\nなった','24日目'],[22.5,'?','全部\nこわれた','?日目'],[24.5,30,'xlsxが\n開いた','30日目'],[28,37,'あれも\nこれも動く','37日目'],[34,44,'日本語で\nマクロが\n動いた','44日目'],[38,51,'自分で\n書いても\n動いた','51日目'],[48,null,'材料は\nこれだけ','材料'],[54,60,'HTML 1個\nWi-Fiを\n切っても動く','60日目']];
+const D=[['あおば商店',480,120],['港デザイン',35,2000],['北山工務店',2200,14],['ひなた書房',160,750],['川辺印刷',28,1500],['みどり園芸',650,40]].map(r=>[...r,r[1]*r[2]]);
+const H=['顧客','単価','数量','金額'];
+const ORD=[3,1,0,4,2,5],END=58,CW=104,RH=34,X0=38;let t=0,on=false,lastT=0,W,HH,nar;
+const cl=x=>Math.max(0,Math.min(1,x)),P=(a,b,x=t)=>{const p=cl((x-a)/(b-a));return p*p*(3-2*p)};
+const nf=v=>v.toLocaleString('ja-JP');
+const T=(s,x,y,z,c,al='left',w=500)=>{g.font=`${w} ${z}px ${F}`;g.fillStyle=c;g.textAlign=al;g.textBaseline='middle';g.fillText(s,x,y)};
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)},B=(x,y,w,h,c,l=1)=>{g.strokeStyle=c;g.lineWidth=l;g.strokeRect(x,y,w,h)};
+const type=(s,a,b)=>s.slice(0,Math.floor(s.length*cl((t-a)/(b-a))));
+function sheet(){
+ const fin=t<3.5;
+ if(!fin&&t<7){
+  const o=P(4.25,4.6);
+  if(o<1){g.save();g.globalAlpha=P(3.5,3.7)*(1-o);g.translate(400,250);const k=t>4.12&&t<4.25?1.12:1.2;g.scale(k,k);R(-70,-92,140,184,'#fff');for(let r=0;r<3;r++)for(let c=0;c<3;c++)B(-45+c*30,-62+r*24,30,24,'#b9c9df',2);R(-70,34,140,36,'#ff8a70');T('HTML',0,53,24,'#2a0d06','center',900);g.restore()}
+  if(o){g.save();g.globalAlpha=o;g.translate(400,260);g.scale(.3+.7*o,.3+.7*o);g.translate(-400,-260);R(0,0,800,520,'#fff');
+   g.globalAlpha=o*(1-P(6.5,6.95));R(0,0,800,44,'#dfe5ee');['#d2331a','#e5b93c','#5f9e6e'].forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.arc(24+i*24,22,7,0,7);g.fill()});R(110,9,560,26,'#fff');T('excel.html',124,23,16,'#5d616b');g.globalAlpha=o;
+   const c=P(4.8,5);if(c){const m=P(6.4,6.95),z=2.4-1.4*m,x=400-CW*1.2+(X0+CW-400+CW*1.2)*m,y=270-RH*1.2+(60-270+RH*1.2)*m;g.globalAlpha=c;g.translate(x,y);g.scale(z,z);B(0,0,CW,RH,'#d2331a',2);const v=type('480',5.4,6);T(v,CW-8,RH/2+1,16,'#1b1d22','right');if(t<6.4&&Math.floor(t*4)%2===0)R(CW-6,8,1.5,18,'#1b1d22')}
+   g.restore()}
+  if(t<4.6){const m=P(3.6,4.08);g.save();g.globalAlpha=1-P(4.35,4.6);g.translate(620-190*m,470-180*m);g.beginPath();[[0,0],[0,44],[10,35],[17,51],[25,47],[18,32],[31,31]].forEach(q=>g.lineTo(...q));g.closePath();g.fillStyle='#1b1d22';g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke();if(t>4.12&&t<4.35){g.strokeStyle='#ff8a70';g.lineWidth=5;g.beginPath();g.arc(0,0,10+130*(t-4.12),0,7);g.stroke()}g.restore()}
+  return}
+ const op=1,Q=fin?60:t,look=P(19.6,20.6,Q),ty=44*look,gy=ty+26,cell=(c,r)=>[X0+c*CW,gy+r*RH],A=(a,f)=>{g.save();g.globalAlpha*=a;f();g.restore()};
+ const broke=t>=22.7&&t<24.5,sh=broke?i=>Math.sin(t*38+i*7)*4*(1-P(23.8,24.4)):()=>0;
+ const srt=P(28.5,29.2,Q),ps=r=>r+(ORD.indexOf(r)-r)*srt+1,c2=Q<17.7?100:120,amt=r=>r?D[r][3]:480*c2,tot=D.reduce((a,_,r)=>a+amt(r),0);
+ const flt=fin?0:P(29.6,29.9)-P(30.5,30.8),bars=P(31,31.6,Q);
+ g.save();R(0,0,800,520,'#fff');g.beginPath();g.rect(0,0,800,520);g.clip();
+ const wave=fin?99:(t-7)*9;
+ for(let c=0;c<8;c++)for(let r=0;r<14;r++){if(c+r>wave)continue;const[x,y]=cell(c,r);B(x+.5,y+.5,CW,RH,'#dcdfe5')}
+ R(0,ty,800,26,'#eef2f8');for(let c=0;c<8;c++)T('ABCDEFGH'[c],X0+c*CW+CW/2,ty+14,14,'#5d616b','center');
+ R(0,ty,X0,520,'#eef2f8');for(let r=0;r<13;r++)T(r+1,X0/2,gy+r*RH+18,13,'#5d616b','center');
+ if(look)A(look,()=>{R(0,0,800,44,'#eef2f8');[['太字'],['色'],['罫線'],['並べ替え',28.3,29.5],['フィルター',29.5,30.9],['条件書式',30.9,32],['グラフ',32,34],['マクロ',34.2,48]].forEach(([s,a,b],i)=>{if(a&&Q<a)return;const hot=!fin&&a&&t<b;R(10+i*97,8,90,28,hot?'#d2331a':'#fff');T(s,55+i*97,23,15,hot?'#fff':'#234a7d','center',900)})});
+ const txt=(s,c,r,o={})=>{const[x,y]=cell(c,r),i=c*3+r;T(broke?'#ERROR':s,(o.n&&!broke?x+CW-8:x+8)+sh(i),y+RH/2+1+sh(i+2),16,broke?'#d2331a':o.c||'#1b1d22',o.n&&!broke?'right':'left',o.w||500)};
+ H.forEach((h,c)=>{if(c===3&&Q<15.6)return;if(look)A(look,()=>R(...cell(c,0),CW,RH,'#234a7d'));if(Q>7.5+c*.15)txt(h,c,0,{c:look>.5?'#fff':'#1b1d22',w:900})});
+ const hiT=r=>43.9+ORD.indexOf(r)*.42;
+ D.forEach((d,r)=>{const y=ps(r),big=d[3]>=50000,one=fin?0:ORD.indexOf(r)===2?P(36.4,36.7)-P(38,38.3):0,hi=Math.max(one,big?P(hiT(r),hiT(r)+.3,Q):0);A(1-.9*flt*(d[2]>=500?0:1),()=>{
+  if(hi)A(hi,()=>{const[x,yy]=cell(0,y);R(x+1,yy+1,CW*4-1,RH-1,'#ffe36e')});
+  if(bars){const[x,yy]=cell(2,y);R(x+2,yy+5,(CW-4)*Math.min(1,d[2]/2000)*bars,RH-10,'#a9c9ee')}
+  d.forEach((v,c)=>{if(!r&&c===2)v=c2;if(c===3)v=amt(r);if(c<3&&(!r&&c===1||Q>7.9+r*.2+c*.1)||c===3&&Q>16.6+r*.08)txt(c&&look>.5?nf(v):v,c,y,{n:c>0,w:c===3?900:500})})});
+  if(!fin&&t>=hiT(r)&&t<hiT(r)+.42)B(...cell(0,y),CW*4,RH,'#d2331a',3)});
+ if(Q>17.1){txt('合計',0,7,{w:900});txt(look>.5?nf(tot):tot,3,7,{n:1,w:900})}
+ if(!fin&&t<7.9)B(...cell(1,1),CW,RH,'#d2331a',2);
+ if(!fin&&t>15.7&&t<16.7){const[x,y]=cell(3,1);R(x,y,CW,RH,'#fff');B(x,y,CW,RH,'#d2331a',3);T(type('=B2*C2',15.8,16.4),x+8,y+18,16,'#d2331a','left',900)}
+ if(!fin&&t>17.4&&t<19.3){const a=P(17.4,17.6)-P(19,19.3),hop=(c1,r1,c2_,r2,p)=>{if(!p)return;const[x1,y1]=cell(c1,r1),[x2,y2]=cell(c2_,r2),e=c1===c2_?CW+6:CW/2,X=x1+e,Y=y1+RH/2,XX=x2+e,YY=y2+RH/2;g.strokeStyle='#d2331a';g.lineWidth=4;g.beginPath();g.moveTo(X,Y+14);g.lineTo(X+(XX-X)*p,Y+14+(YY-Y-(r1===r2?0:14))*p);g.stroke();if(p>.95)B(x2,y2,CW,RH,'#d2331a',3)};
+  A(a,()=>{B(...cell(2,1),CW,RH,'#d2331a',3);hop(2,1,3,1,P(17.8,18.2));hop(3,1,3,7,P(18.2,18.8))})}
+ if(!fin&&t>10.6&&t<15.4)A(P(10.6,10.9)-P(15,15.4),()=>{A(.93,()=>R(0,0,800,520,'#fff'));
+  const m=P(11.8,12.7),j=P(13.3,13.8),k=P(14,14.5),e=P(12.6,12.9),N={p:[400,130],a:[290,255],s:[510,255],b:[430,380],c:[590,380]};
+  const L=(p,q,a)=>{if(a<=0)return;A(a,()=>{g.strokeStyle='#9db4d4';g.lineWidth=5;g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()})};
+  L(N.p,N.a,e*(1-k));L(N.p,N.s,e*(1-k));L(N.s,N.b,e*(1-j));L(N.s,N.c,e*(1-j));
+  const node=(s,i,to,col,out)=>{if(t<11+i*.12||out>=1)return;const x=190+i*84+(to[0]-190-i*84)*m,y=240+(to[1]-240)*m;A(1-out,()=>{if(m){g.globalAlpha*=m;g.fillStyle=col;g.beginPath();g.arc(x,y,40,0,7);g.fill();g.globalAlpha/=m}T(s,x,y+3,58,m>.5?'#fff':'#1b1d22','center',900)})};
+  const mv=(a,b,p)=>[a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p];
+  if(t>11&&m<1)A(1-m,()=>T('=',190,243,58,'#5d616b','center',900));
+  node('1',1,mv(N.a,N.p,k),'#234a7d',k);node('+',2,N.p,'#d2331a',k>.6?1:0);node('2',3,mv(N.b,N.s,j),'#234a7d',j);
+  node(j>.6?'6':'×',4,mv(N.s,N.p,k),j>.6?'#234a7d':'#d2331a',k>.6?1:0);node('3',5,mv(N.c,N.s,j),'#234a7d',j);
+  if(k>.6){const z=1+.6*P(14.3,14.8);g.fillStyle='#234a7d';g.beginPath();g.arc(400,130+110*P(14.3,14.8),40*z,0,7);g.fill();T('7',400,133+110*P(14.3,14.8),58*z,'#fff','center',900)}});
+ const tb=P(26.3,26.7,Q);if(tb)A(tb,()=>{R(0,490,800,30,'#eef2f8');['売上','在庫','名簿'].forEach((s,i)=>{R(8+i*88,490,82,26,i?'#dfe5ee':'#fff');T(s,49+i*88,504,15,'#234a7d','center',900)})});
+ const ch=P(32.1,32.6,Q);if(ch)A(ch,()=>{const x=478,y=ty+36,w=306,h=236;R(x,y,w,h,'#fff');B(x,y,w,h,'#234a7d',2);T('顧客ごとの金額',x+14,y+20,16,'#1b1d22','left',900);
+  ORD.map(i=>D[i]).forEach((d,i)=>{const k=P(32.4+i*.18,32.75+i*.18,Q),by=y+42+i*31;T(d[0].slice(0,5),x+14,by+12,14,'#5d616b');R(x+92,by,150*d[3]/120000*k,22,i?'#234a7d':'#d2331a');if(k>.9)T(nf(d[3]),x+98+150*d[3]/120000,by+12,14,'#1b1d22')})});
+ if(!fin&&t>28.3&&t<34.2)A(1-P(33.8,34.2),()=>['並べ替え','フィルター','条件付き書式','グラフ'].forEach((s,i)=>{const a=P([28.4,29.6,31,32.1][i],[28.7,29.9,31.3,32.4][i]);if(a)A(a,()=>{R(14+i*195,380,186,60,'#d2331a');T(s,107+i*195,412,25,'#fff','center',900)})}));
+ if(!fin&&t>24.8&&t<26.6){const p=P(24.8,26),s=1-P(26,26.5);g.save();g.translate(690-290*p,-70+330*p);g.scale(s,s);R(-52,-66,104,132,'#fff');B(-52,-66,104,132,'#234a7d',4);R(-52,16,104,34,'#234a7d');T('xlsx',0,34,22,'#fff','center',900);[-40,-24,-8].forEach(y=>R(-34,y,68,6,'#c4d0e0'));g.restore()}
+ const mp=fin?0:P(34.3,34.9);if(mp){const y=520-174*mp,ln=(s,i,ind,c)=>T(s,30+ind*16,y+58+i*42,25,c||'#fff','left',900),btn=(s,x,yy,w)=>{R(x,yy,w,34,'#ff8a70');T(s,x+w/2,yy+18,18,'#2a0d06','center',900)};R(0,y,800,174,'#1b2c47');T('マクロ',18,y+20,15,'#9db4d4','left',900);
+  if(t<38){ln(type('4行目 を 黄色に する',35,36),0,0);if(t>36.2)btn('実行',690,y+8,96)}
+  else{const run=t>43.9&&t<46.45,cur=Math.min(5,Math.max(0,Math.floor((t-43.9)/.42))),two=D[ORD[cur]][3]>=50000&&((t-43.9)/.42)%1>.5;
+   if(run)R(0,y+38+(two?2:1)*42,800,40,'#8a2c1a');
+   ln(type('各行 について',38.3,38.9),0,0);const fx=t>41.5;ln(type(`もし 金${fx?'額':'学'} が 5万 以上 なら`,39,40.1),1,2);
+   if(t>40.3&&!fx){g.font=`900 25px ${F}`;const x0=62+g.measureText('もし ').width,w=g.measureText('金学').width;R(x0,y+115,w,4,'#ff8a70');A(P(40.4,40.6),()=>{R(x0-10,y+126,452,42,'#fff');T('「金学」はありません。「金額」？',x0+4,y+148,20,'#1b1d22','left',900);R(x0+340,y+131,92,32,t>41.25?'#d2331a':'#ff8a70');T('直す',x0+386,y+148,18,t>41.25?'#fff':'#2a0d06','center',900)})}
+   ln(type('行 を 黄色に する',41.9,42.9),2,4);if(t>43.4)btn(t<46.5?'実行':'完了',690,y+4,96)}}
+ g.restore()}
+function draw(){const s=[...SC].reverse().find(s=>t>=s[0]),i=SC.indexOf(s);g.setTransform(cv.width/W,0,0,cv.width/W,0,0);R(0,0,W,HH,'#1f4474');
+ const fin=P(48,48.5),li=P(48.3,48.7)-P(53.5,53.9),k0=nar?.85:.98,sx=nar?20:462,sy=nar?390:106;
+ if(fin<1){g.save();const k=k0;g.globalAlpha=1-fin;g.translate(sx+400*k0,sy+260*k0);g.scale(k,k);g.translate(-400,-260);sheet();g.restore()}
+ if(li>0){g.save();g.globalAlpha=li;g.translate(sx,sy);g.scale(k0,k0);const it=(a,f)=>{const q=P(a,a+.3);if(q){g.save();g.globalAlpha*=q;g.translate(0,14*(1-q));f();g.restore()}};
+  it(48.5,()=>T('使ったもの',0,24,26,'#ff8a70','left',900));['HTML','CSS','JavaScript'].forEach((m,j)=>it(48.8+j*.25,()=>{R(0,58+j*92,290,78,'#fff');T(m,24,99+j*92,38,'#1f4474','left',900)}));
+  it(49.9,()=>T('使っていないもの',340,24,26,'#ff8a70','left',900));['表計算のライブラリ','グラフのライブラリ','Excel本体','外部のAPI'].forEach((m,j)=>it(50.2+j*.35,()=>{const y=58+j*69;B(341,y+1,456,55,'#ffffff66',2);g.strokeStyle='#ff8a70';g.lineWidth=5;g.beginPath();g.moveTo(360,y+18);g.lineTo(380,y+38);g.moveTo(380,y+18);g.lineTo(360,y+38);g.stroke();T(m,400,y+30,29,'#fff','left',900)}));
+  it(51.9,()=>{R(0,366,797,124,'#ff8a70');T('数式も、グラフも、マクロ言語も、',398,406,36,'#2a0d06','center',900);T('全部このために書きました',398,456,36,'#2a0d06','center',900)});g.restore()}
+ if(t>53.7){g.save();g.globalAlpha=P(53.8,54.3);const k=.9+.1*P(53.8,54.5);g.translate(sx+400*k0,sy+250*k0);g.scale(k*1.25,k*1.25);g.beginPath();g.moveTo(-95,-130);g.lineTo(50,-130);g.lineTo(95,-85);g.lineTo(95,130);g.lineTo(-95,130);g.closePath();g.fillStyle='#fff';g.fill();g.beginPath();g.moveTo(50,-130);g.lineTo(50,-85);g.lineTo(95,-85);g.closePath();g.fillStyle='#b9c9df';g.fill();for(let c=0;c<4;c++)for(let r=0;r<4;r++)B(-70+c*35,-62+r*24,35,24,'#b9c9df',2);R(-70,-62,140,24,'#234a7d');R(-95,60,190,46,'#ff8a70');T('HTML',0,84,30,'#2a0d06','center',900);g.restore()}
+ const cx=nar?28:52,L=s[2].split('\n'),z=nar?56:58,a=P(s[0]+(i?.1:0),s[0]+.45);let y=nar?70:180;
+ if(s[1]!=null){const pr=+SC[i-1][1]||(i>9?51:i>6?24:0),n=s[1]==='?'?'?':Math.round(pr+(s[1]-pr)*P(s[0],s[0]+.6));g.font=`900 ${nar?92:120}px ${F}`;const w=g.measureText(n).width;T(n,cx-4,y,nar?92:120,'#ff8a70','left',900);T('日目',cx+w+8,y+(nar?20:28),34,'#ff8a70','left',900);y+=nar?90:122}else y+=nar?20:40;
+ g.globalAlpha=i?a:1;L.forEach((l,j)=>T(l,cx,y+j*z*1.2,l.length>6?z*.98*6/l.length+(nar?14:4):z,'#fff','left',900));g.globalAlpha=1;
+ const by=HH-14;R(0,by,W,14,'#17345a');R(0,by,W*t/END,14,'#ff8a70');
+ $('pos').value=t;document.querySelectorAll('#ch button').forEach((b,j)=>b.setAttribute('aria-current',j===i));
+ const lb=(s[1]?s[1]+'日目：':'')+s[2].replace(/\n/g,'');if(cv.ariaLabel!==lb)cv.setAttribute('aria-label',lb)}
+function size(){const w=cv.clientWidth;nar=w<640;W=nar?720:1280;HH=nar?880:720;const r=Math.min(2,devicePixelRatio||1);cv.width=Math.round(w*r);cv.height=Math.round(w*r*HH/W);cv.style.aspectRatio=W+'/'+HH;draw()}
+function loop(n){if(!on)return;t=Math.min(END,t+cl((n-lastT)/1000)*(t>=3.5&&t<7?.62:1));lastT=n;draw();if(t>=END)return set(false);requestAnimationFrame(loop)}
+function set(v){on=v;$('play').textContent=v?'止める':t>=END?'もう一度':'再生';if(v){if(t>=END)t=0;lastT=performance.now();requestAnimationFrame(loop)}}
+$('ch').innerHTML=SC.map((s,i)=>`<button data-i="${i}">${s[3]}</button>`).join('');
+$('ch').onclick=e=>{const b=e.target.closest('button');if(!b)return;const o=on;t=SC[b.dataset.i][0]+.001;draw();if(!o)set(true)};
+$('play').onclick=cv.onclick=()=>set(!on);$('pos').oninput=e=>{const v=+e.target.value;set(false);t=v;draw();$('play').textContent='再生'};
+const ro=new ResizeObserver(size);ro.observe(cv.parentElement);size();document.fonts?.load('900 40px "Zen Kaku Gothic New"','成長').then(()=>draw()).catch(()=>{});
+const go=d=>{if(d?.t){t=d.t;draw()}else if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&!document.documentElement.hasAttribute('data-reduce-motion'))set(true)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({t}));hot?.ready?hot.ready(go):go(hot?.data);
+}</script></body></html>

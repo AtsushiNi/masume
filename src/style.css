@@ -1,0 +1,20 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+
+#grid { display: block; width: 100vw; height: 100vh; }
+
+#editor {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0 10px;
+  outline: 0;
+  font: 20px "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  cursor: cell;
+}
+
+#editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; cursor: text; }

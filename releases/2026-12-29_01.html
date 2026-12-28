@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表計算</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+
+#grid { display: block; width: 100vw; height: 100vh; }
+
+#editor {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0 10px;
+  outline: 0;
+  font: 20px "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  cursor: cell;
+}
+
+#editor.editing { color: #1b1d22; caret-color: #1b1d22; background: #fff; cursor: text; }
+</style>
+</head>
+<body>
+<canvas id="grid" aria-hidden="true"></canvas>
+<input id="editor" aria-label="セル A1" autocomplete="off" spellcheck="false">
+<script>'use strict';{
+// ---- sheet.js ----
+const MAX_ROWS = 10000;
+const MAX_COLS = 100;
+
+/** 表の中身。値のあるセルだけを持つ。行と列は0から数える */
+class Sheet {
+  constructor() {
+    this.cells = new Map();
+  }
+
+  key(row, col) {
+    if (!(row >= 0 && row < MAX_ROWS && col >= 0 && col < MAX_COLS)) {
+      throw new RangeError(`表の外です：${row}, ${col}`);
+    }
+    return row * MAX_COLS + col;
+  }
+
+  /** @returns {number|string|null} */
+  get(row, col) {
+    return this.cells.get(this.key(row, col)) ?? null;
+  }
+
+  set(row, col, value) {
+    const key = this.key(row, col);
+    if (value === null) this.cells.delete(key);
+    else this.cells.set(key, value);
+  }
+}
+
+/** 打ち込まれた文字を、セルの値にする */
+function readInput(text) {
+  if (text.trim() === '') return null;
+  const s = text.normalize('NFKC').trim();
+  if (/^[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(s) || /^[+-]?\.\d+$/.test(s)) {
+    return Number(s.replaceAll(',', ''));
+  }
+  return text;
+}
+
+// ---- commands.js ----
+/**
+ * 表を変える操作の一覧。どの命令も、実行すると「元に戻す命令」を返す。
+ * ボタン、キー操作、マクロは、すべてここを通る。
+ */
+const COMMANDS = {
+  setCell(sheet, { row, col, value }) {
+    const before = sheet.get(row, col);
+    sheet.set(row, col, value);
+    return { name: 'setCell', row, col, value: before };
+  },
+};
+
+class History {
+  constructor(sheet) {
+    this.sheet = sheet;
+    this.undos = [];
+    this.redos = [];
+  }
+
+  apply(command) {
+    const run = COMMANDS[command.name];
+    if (!run) throw new Error(`知らない命令です：${command.name}`);
+    return run(this.sheet, command);
+  }
+
+  run(command) {
+    this.undos.push(this.apply(command));
+    this.redos = [];
+  }
+
+  undo() {
+    if (!this.undos.length) return false;
+    this.redos.push(this.apply(this.undos.pop()));
+    return true;
+  }
+
+  redo() {
+    if (!this.redos.length) return false;
+    this.undos.push(this.apply(this.redos.pop()));
+    return true;
+  }
+}
+
+// ---- view.js ----
+/** 表をCanvasに描く。1日目は、画面の真ん中にセルを1つだけ */
+class View {
+  constructor(canvas, sheet) {
+    this.canvas = canvas;
+    this.sheet = sheet;
+    this.g = canvas.getContext('2d');
+  }
+
+  /** セルの位置と大きさ（画面のピクセル） */
+  rect() {
+    const w = 220;
+    const h = 56;
+    return { x: Math.round((innerWidth - w) / 2), y: Math.round((innerHeight - h) / 2), w, h };
+  }
+
+  draw() {
+    const { canvas, g } = this;
+    const scale = devicePixelRatio || 1;
+    canvas.width = Math.round(innerWidth * scale);
+    canvas.height = Math.round(innerHeight * scale);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.clearRect(0, 0, innerWidth, innerHeight);
+
+    const { x, y, w, h } = this.rect();
+    const value = this.sheet.get(0, 0);
+    if (value !== null) {
+      const isNumber = typeof value === 'number';
+      g.save();
+      g.beginPath();
+      g.rect(x, y, w, h);
+      g.clip();
+      g.font = '20px "Hiragino Sans", "Yu Gothic UI", sans-serif';
+      g.fillStyle = '#1b1d22';
+      g.textBaseline = 'middle';
+      g.textAlign = isNumber ? 'right' : 'left';
+      g.fillText(String(value), isNumber ? x + w - 10 : x + 10, y + h / 2 + 1);
+      g.restore();
+    }
+    g.strokeStyle = '#d2331a';
+    g.lineWidth = 2;
+    g.strokeRect(x - 1, y - 1, w + 2, h + 2);
+  }
+}
+
+// ---- input.js ----
+/**
+ * キー操作と文字の入力。
+ * 入力欄は常にセルの上にあり、打ち始めたときだけ見える。
+ * こうすると、日本語変換の1文字目を取りこぼさない。
+ */
+class Input {
+  constructor(editor, { sheet, history, view }) {
+    Object.assign(this, { editor, sheet, history, view, editing: false });
+
+    editor.addEventListener('input', () => this.begin());
+    editor.addEventListener('compositionstart', () => this.begin());
+    editor.addEventListener('dblclick', () => this.editCurrent());
+    editor.addEventListener('blur', () => this.commit());
+    editor.addEventListener('keydown', (e) => this.onKey(e));
+    addEventListener('pointerup', () => editor.focus());
+    addEventListener('resize', () => this.refresh());
+
+    this.refresh();
+    editor.focus();
+  }
+
+  begin() {
+    this.editing = true;
+    this.editor.classList.add('editing');
+  }
+
+  end() {
+    this.editing = false;
+    this.editor.value = '';
+    this.editor.classList.remove('editing');
+    this.refresh();
+  }
+
+  editCurrent() {
+    if (this.editing) return;
+    this.editor.value = String(this.sheet.get(0, 0) ?? '');
+    this.begin();
+  }
+
+  commit() {
+    if (!this.editing) return;
+    const value = readInput(this.editor.value);
+    if (value !== this.sheet.get(0, 0)) this.history.run({ name: 'setCell', row: 0, col: 0, value });
+    this.end();
+  }
+
+  onKey(e) {
+    if (e.isComposing || e.keyCode === 229) return; // 変換中のEnterは、確定に使う
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      this.commit();
+    } else if (e.key === 'Escape') {
+      this.end();
+    } else if (this.editing) {
+      return;
+    } else if (e.key === 'F2') {
+      e.preventDefault();
+      this.editCurrent();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      if (this.sheet.get(0, 0) !== null) this.history.run({ name: 'setCell', row: 0, col: 0, value: null });
+      this.refresh();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) this.history.redo();
+      else this.history.undo();
+      this.refresh();
+    } else if (e.ctrlKey && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      this.history.redo();
+      this.refresh();
+    }
+  }
+
+  refresh() {
+    const { x, y, w, h } = this.view.rect();
+    Object.assign(this.editor.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    this.view.draw();
+  }
+}
+
+// ---- main.js ----
+const sheet = new Sheet();
+const sheetHistory = new History(sheet);
+const view = new View(document.getElementById('grid'), sheet);
+new Input(document.getElementById('editor'), { sheet, history: sheetHistory, view });
+
+}</script>
+</body>
+</html>

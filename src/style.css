@@ -40,6 +40,24 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
 #message code { max-height: 8em; overflow: hidden; }
 #message mark { color: #fff; background: #d2331a; }
 
+/* 行と列のメニュー */
+#menu {
+  position: fixed;
+  box-sizing: border-box;
+  min-width: 160px;
+  padding: 4px 0;
+  border: 1px solid #c3c7d0;
+  border-radius: 6px;
+  font: 13px/1.6 "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  color: #1b1d22;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(27 29 34 / 18%);
+  cursor: default;
+}
+
+#menu div { padding: 4px 14px; white-space: nowrap; }
+#menu .chosen { background: #f6d3cb; }
+
 /* 式の木のパネル。式のセルを選んでいる間だけ、画面の下の角に出る */
 #tree {
   position: fixed;

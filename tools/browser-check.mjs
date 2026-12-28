@@ -177,6 +177,31 @@ await ev(`(()=>{__s.moveTo(0,50);__i.view.reveal(__s.active);__i.refresh()})()`)
 // 全部の列を細くすると、表の右に余白が出る
 await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,10])});__i.refresh()})()`);await shot('all-narrow');
 await key('z',4);while(JSON.parse(await st()).n>n0)await key('z',4);ok('幅と高さも全部取り消せる',[await widths(0,1,2,99),await heights(2)],[[104,104,104,104],[26]]);await ev(`__i.view.scroller.scrollTo(0,0)`)}
+// 行と列の追加と削除
+{const n0=JSON.parse(await st()).n,rect=(r,c)=>ev(`JSON.stringify(__i.view.rect(${r},${c}))`).then(JSON.parse);
+const head=async(axis,n,o={})=>{const q=await rect(axis==='row'?n:0,axis==='col'?n:0),x=axis==='col'?q.x+q.w/2:20,y=axis==='row'?q.y+q.h/2:10;await mouse('mousePressed',x,y,o);await mouse('mouseReleased',x,y,o)};
+const right={button:'right',buttons:2},menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden?null:[...m.children].map(x=>x.textContent)})()`);
+const pick=async i=>{const q=await ev(`(()=>{const q=document.getElementById('menu').children[${i}].getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
+// 記号のキーは、配列ごとに届き方が違う
+const sign=async(k,code,vk,mod)=>{const o={key:k,code,windowsVirtualKeyCode:vk,modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
+const count=async()=>JSON.parse(await st()).n-n0;
+await ev(`__i.view.scroller.scrollTo(0,0)`);await click(0,0);await head('row',3,right);ok('見出しの右クリックで選び、メニューが出る',[await menu(),JSON.parse(await st()).r,await ev('document.activeElement.id')],[['上に1行追加','1行を削除'],[3,0,3,99],'editor']);await shot('menu');
+await pick(0);ok('行を足すと、合計の範囲が広がる',[await formula(8,3),await get(8,3),await get(3,0),await get(4,0),await menu(),JSON.parse(await st()).r,await count()],['=SUM(D2:D8)',346400,null,'北山工務店',null,[3,0,3,99],1]);
+await click(3,1);await type('100');await key('Tab');await type('3');await key('Tab');await type('=B4*C4');await key('Enter');ok('足した行も合計に入る',await get(8,3),346700);await shot('inserted');
+while(await count()>0)await key('z',4);ok('取り消し',[await formula(7,3),await get(3,0)],['=SUM(D2:D7)','北山工務店']);
+await head('row',2);await head('row',4,{modifiers:8});await head('row',3,right);ok('選んだ中を右クリックすると、選んだ数だけ',await menu(),['上に3行追加','3行を削除']);await key('ArrowDown');await key('ArrowDown');await key('Enter');
+ok('メニューをキーで選んで3行を消す',[await formula(4,3),await get(4,3),await get(2,0),await count()],['=SUM(D2:D4)',125600,'川辺印刷',1]);await key('z',4);ok('消した行が戻る',[await get(2,0),await get(7,3)],['港デザイン',346400]);
+await head('col',1);await sign('+','Equal',187,2+8);ok('Ctrl+Shift++ で列を足す',[await formula(1,4),await get(1,1),await get(1,2)],['=C2*D2',null,480]);
+await sign('-','Minus',189,2);ok('Ctrl+- で列を消す',[await formula(1,3),await get(1,1)],['=B2*C2',480]);
+await sign('=','Equal',187,4+8);ok('MacのCmd+Shift+=',await get(1,2),480);await key('z',4);await sign(';','Semicolon',186,4+8);ok('Macの日本語配列の Cmd+Shift+;',await get(1,2),480);await sign('-','Minus',189,4);ok('Cmd+-',await get(1,1),480);
+await sign('-','Minus',189,4);ok('列を消すと #REF! が出る',[await formula(1,3-1),await text(7,2)],['=#REF!*B2','#REF!']);await shot('deleted-col');await key('z',4);ok('#REF! も戻る',[await formula(1,3),await get(7,3)],['=B2*C2',346400]);
+await click(2,1);await key('ArrowDown',8);const before=await count();await sign('+','Equal',187,4+8);ok('セルを選んでいるときは、行か列かを聞く',[await menu(),await count()-before],[['上に2行追加','左に1列追加'],0]);await shot('menu-cell');await key('Escape');ok('Escで閉じる',[await menu(),JSON.parse(await st()).r],[null,[2,1,3,1]]);
+await sign('+','Equal',187,4+8);await key('Enter');ok('そのまま Enter で行を足す',[await get(4,0),await count()-before],['港デザイン',1]);await key('z',4);
+await head('row',3,right);await type('あ');ok('打ち始めるとメニューは閉じる',[await menu(),JSON.parse(await st()).mode],[null,'type']);await key('Escape');
+await head('row',3,right);await click(9,1);ok('ほかの所を押すと閉じる',[await menu(),JSON.parse(await st()).a],[null,[9,1]]);
+await click(8,0);await type('=(1');await head('row',3,right);ok('読めない式を打っていたら、メニューを出さない',[await menu(),JSON.parse(await st()).mode],[null,'edit']);await key('Escape');
+await click(9,0);await type('あ');await sign('-','Minus',189,4);ok('打っている間は、行を消さない',[JSON.parse(await st()).mode,await menu()],['type',null]);await key('Escape');
+while(await count()>0)await key('z',4)}
 await click(9,1); // 表の下の、何もない所から始める
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
@@ -186,4 +211,5 @@ await ev(`__i.view.scroller.scrollTo(0,0)`);await type('端');ok('入力で見�
 console.log(await ev(`(async()=>{const c=[];for(let r=0;r<10000;r++)for(let k=0;k<100;k++)c.push([r,k,makeCellX(r*k)]);let t=performance.now();__h.run({name:'setCells',sheet:1,cells:c});const w=performance.now()-t;const v=__i.view,ds=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();ds.push(performance.now()-t)}ds.sort((a,b)=>a-b);__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,60+i%7*20])});__h.run({name:'setRowInfo',sheet:1,sizes:Array.from({length:10000},(_,i)=>[i,20+i%5*4])});__i.refresh();const es=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();es.push(performance.now()-t)}es.sort((a,b)=>a-b);const fs=[];let l=await new Promise(requestAnimationFrame);for(let i=0;i<120;i++){v.scroller.scrollTo(i*10,i*700);const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}fs.sort((a,b)=>a-b);return JSON.stringify({write1M_ms:w|0,draw_median:ds[100],draw_max:ds[199],sized_median:es[100],sized_max:es[199],frame_median:fs[60],frame_max:fs[119]})})()`));
 // 警告を出すと、画面なしのChromeは描画を止める。必ず最後に試す
 await key('ArrowRight',4);const u=JSON.parse(await st()).n;await clip('paste','1\t2');ok('はみ出す貼り付けは断る',JSON.parse(await st()).n,u);
+await ev(`(()=>{__s.selectLines('row',5);__i.spliceByKey(1)})()`);ok('はみ出す追加は断る',JSON.parse(await st()).n,u);
 console.log('写真',D);console.log(bad?`NG ${bad}`:'ALL OK');p.kill();process.exit(bad?1:0);

@@ -1,4 +1,15 @@
+const IS_MAC = /Mac/.test(navigator.platform);
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+/**
+ * 行や列を足すキー（1）か、消すキー（-1）か。どちらでもなければ 0。
+ * Mac では、Cmd を押すと Shift の効かない文字が届くことがある。日本語配列の「+」は「;」のキー
+ */
+function spliceKey(e) {
+  if (e.key === '-' && !e.shiftKey) return -1;
+  const plus = e.key === '+' || (e.shiftKey && ((e.key === '=' && e.code === 'Equal') || (e.key === ';' && e.code === 'Semicolon')));
+  return plus ? 1 : 0;
+}
 
 /**
  * キー操作、マウス、文字の入力。
@@ -6,8 +17,8 @@ const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowR
  * こうすると、日本語変換の1文字目を取りこぼさない。
  */
 class Input {
-  constructor(editor, { message, tree, sheet, history, view, selection }) {
-    Object.assign(this, { editor, message, tree, sheet, history, view, selection });
+  constructor(editor, { message, tree, menu, sheet, history, view, selection }) {
+    Object.assign(this, { editor, message, tree, menu, sheet, history, view, selection });
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
@@ -36,13 +47,17 @@ class Input {
 
     view.scroller.addEventListener('mousedown', (e) => this.onDown(e));
     view.scroller.addEventListener('dblclick', (e) => this.onDouble(e));
+    view.scroller.addEventListener('contextmenu', (e) => this.onMenu(e));
     view.scroller.addEventListener('scroll', () => this.refresh());
     addEventListener('mousemove', (e) => this.onDrag(e));
     addEventListener('mouseup', () => {
       this.applySize();
       this.endDrag();
     });
-    addEventListener('blur', () => this.endDrag());
+    addEventListener('blur', () => {
+      this.endDrag();
+      menu.close();
+    });
     addEventListener('focus', () => editor.focus({ preventScroll: true }));
     addEventListener('resize', () => this.refresh());
 
@@ -147,6 +162,7 @@ class Input {
     const { selection, sheet } = this;
     const command = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
+    if (this.menu.isOpen && this.menu.onKey(e.key)) return e.preventDefault();
 
     if (e.key === 'Enter' || e.key === 'Tab') {
       if (!this.commit()) return e.preventDefault();
@@ -173,6 +189,9 @@ class Input {
       this.show(e.shiftKey ? this.history.redo() : this.history.undo());
     } else if (e.ctrlKey && key === 'y') {
       this.show(this.history.redo());
+    } else if (command && !e.altKey && spliceKey(e)) {
+      e.preventDefault(); // ブラウザの拡大と縮小を止める
+      return this.spliceByKey(spliceKey(e));
     } else {
       return;
     }
@@ -194,8 +213,10 @@ class Input {
     const { scroller } = this.view;
     if (e.clientX >= scroller.clientWidth || e.clientY >= scroller.clientHeight) return; // スクロールバー
     e.preventDefault(); // 入力欄からフォーカスを外さない
+    this.menu.close();
     this.editor.focus({ preventScroll: true });
-    if (e.button !== 0 || !this.commit()) return;
+    // Mac の Ctrl + クリックは、右クリックと同じ
+    if (e.button !== 0 || (IS_MAC && e.ctrlKey && this.view.headAt(e.clientX, e.clientY)) || !this.commit()) return;
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (grip) return this.startSizing(grip, e);
     const at = this.view.cellAt(e.clientX, e.clientY);
@@ -305,6 +326,59 @@ class Input {
     this.history.run({ name: axis === 'row' ? 'setRowInfo' : 'setColInfo', sheet: this.sheet.id, sizes });
   }
 
+  // ---- 行と列の追加と削除 ----
+
+  /** 見出しの右クリック。選んだ行や列の中ならそのまま、外なら押した所を選び直す */
+  onMenu(e) {
+    const head = this.view.headAt(e.clientX, e.clientY);
+    if (!head) return;
+    e.preventDefault();
+    if (head === 'all' || !this.commit()) return;
+    const n = this.view.cellAt(e.clientX, e.clientY)[head];
+    if (n < 0 || n >= this.sheet.linesOf(head).count) return;
+    const range = this.selection.range();
+    const inside = head === 'row' ? isWholeRows(range) && n >= range.top && n <= range.bottom : isWholeCols(range) && n >= range.left && n <= range.right;
+    if (!inside) this.selection.selectLines(head, n);
+    this.refresh();
+    this.menu.open([this.spliceItem(head, 1), this.spliceItem(head, -1)], e.clientX, e.clientY);
+  }
+
+  /** @param {number} sign 足すなら 1、消すなら -1 */
+  spliceByKey(sign) {
+    const range = this.selection.range();
+    if (isWholeRows(range)) return this.splice('row', sign);
+    if (isWholeCols(range)) return this.splice('col', sign);
+    // セルを選んでいるときは、行か列かを聞く
+    this.view.reveal(this.selection.active);
+    this.refresh();
+    const { x, y, h } = this.view.rect(this.selection.active.row, this.selection.active.col);
+    this.menu.open([this.spliceItem('row', sign), this.spliceItem('col', sign)], x, y + h + 4, 0);
+  }
+
+  /** 選んだ範囲の、最初の番号と数 */
+  selectedLines(axis) {
+    const { top, left, bottom, right } = this.selection.range();
+    return axis === 'row' ? { at: top, count: bottom - top + 1 } : { at: left, count: right - left + 1 };
+  }
+
+  spliceItem(axis, sign) {
+    const { count } = this.selectedLines(axis);
+    const unit = axis === 'row' ? '行' : '列';
+    return { label: sign > 0 ? `${axis === 'row' ? '上' : '左'}に${count}${unit}追加` : `${count}${unit}を削除`, run: () => this.splice(axis, sign) };
+  }
+
+  splice(axis, sign) {
+    const { at, count } = this.selectedLines(axis);
+    if (sign > 0 && overflows(this.sheet, axis, count)) {
+      alert(`表の${axis === 'row' ? '下' : '右'}の端にある中身がはみ出すので、${axis === 'row' ? '行' : '列'}を追加できません。`);
+      return;
+    }
+    const verb = sign > 0 ? 'insert' : 'delete';
+    this.history.run({ name: verb + (axis === 'row' ? 'Rows' : 'Cols'), sheet: this.sheet.id, at, count });
+    this.selection.select(bandOf(axis, at, count));
+    this.refresh();
+  }
+
   // ---- コピー、切り取り、貼り付け ----
 
   onCopy(e, cut) {
@@ -346,6 +420,7 @@ class Input {
 
   /** 次の描画のときに1回だけ描く */
   refresh() {
+    this.menu.close();
     this.view.layout();
     this.tell();
     this.place();

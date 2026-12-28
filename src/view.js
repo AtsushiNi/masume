@@ -269,6 +269,67 @@ class View {
   }
 }
 
+/** 押した所に出るメニュー。フォーカスは入力欄に残し、キーは Input から受け取る */
+class Menu {
+  constructor(element) {
+    this.element = element;
+    this.items = [];
+    this.at = -1; // 選んでいる項目。なければ -1
+    element.addEventListener('mousedown', (e) => e.preventDefault());
+    element.addEventListener('contextmenu', (e) => e.preventDefault());
+    element.addEventListener('mousemove', (e) => this.choose(this.items.findIndex(({ line }) => line === e.target)));
+    element.addEventListener('mouseleave', () => this.choose(-1));
+    // 右ボタンで開いて、そのまま放しただけでは選ばない
+    element.addEventListener('click', () => this.run());
+  }
+
+  get isOpen() {
+    return !this.element.hidden;
+  }
+
+  /** @param {{ label: string, run: () => void }[]} items */
+  open(items, x, y, at = -1) {
+    this.items = items.map((item) => {
+      const line = document.createElement('div');
+      line.setAttribute('role', 'menuitem');
+      line.textContent = item.label;
+      return { ...item, line };
+    });
+    this.element.replaceChildren(...this.items.map(({ line }) => line));
+    this.element.hidden = false;
+    const { offsetWidth, offsetHeight } = this.element;
+    Object.assign(this.element.style, { left: `${Math.max(0, Math.min(x, innerWidth - offsetWidth))}px`, top: `${Math.max(0, Math.min(y, innerHeight - offsetHeight))}px` });
+    this.choose(at);
+  }
+
+  close() {
+    this.element.hidden = true;
+  }
+
+  choose(at) {
+    this.at = at;
+    this.items.forEach(({ line }, i) => line.classList.toggle('chosen', i === at));
+  }
+
+  run() {
+    const item = this.items[this.at];
+    if (!item) return;
+    this.close();
+    item.run();
+  }
+
+  /** 開いている間のキー @returns {boolean} メニューの操作に使ったか */
+  onKey(key) {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[key];
+    const count = this.items.length;
+    if (step) this.choose(this.at < 0 ? (step > 0 ? 0 : count - 1) : (this.at + step + count) % count);
+    else if (key === 'Enter') this.run();
+    else if (key === 'Escape') this.close();
+    else return false;
+    return true;
+  }
+}
+
 const TREE_W = 76;
 const TREE_H = 64;
 const SVG = 'http://www.w3.org/2000/svg';

@@ -3,8 +3,8 @@
 const MAX_TREE = 200;
 
 /**
- * 計算しながら、途中の答えを全部残す。cause は、最初にエラーになった所
- * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, loop: number[]|null }} Report
+ * 計算しながら、途中の答えを全部残す。cause は、答えのエラーが生まれた所。from は、それが範囲なら、その中のセル
+ * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, from: { row: number, col: number }|undefined, loop: number[]|null }} Report
  * @param {string} text @param {ReadValue} read @param {number[]|null} [loop] 番地が輪になっていれば、その道（Answers.loopOf）
  * @returns {Report} @throws {ReadError}
  */
@@ -17,12 +17,22 @@ function inspectFormula(text, read, loop = null) {
     for (const node of [ungroup(root), cause]) values.set(node, ERRORS.LOOP);
     return { text, root, value: ERRORS.LOOP, values, cause, loop };
   }
-  let cause = null;
-  const value = answerOf(root, read, (node, answer) => {
+  const places = new Map();
+  const value = answerOf(root, read, (node, answer, from) => {
     values.set(node, answer);
-    if (answer instanceof CellError) cause ??= node;
+    if (from) places.set(node, from);
   });
-  return { text, root, value, values, cause, loop };
+  const cause = value instanceof CellError ? causeOf(root, values) : null;
+  return { text, root, value, values, cause, from: places.get(cause), loop };
+}
+
+/** エラーを、伝わってきたほうへ下りる。COUNT のように、中のエラーを無視したところへは下りない */
+function causeOf(root, values) {
+  for (let node = root; ; ) {
+    const next = (node.type === 'group' ? [node.value] : childrenOf(node)).find((child) => values.get(child) instanceof CellError);
+    if (!next) return node;
+    node = next;
+  }
 }
 
 /** 番地か範囲が、その場所を含むか */
@@ -39,7 +49,7 @@ function loopText(loop) {
 }
 
 /** エラーの理由と、直す所の位置 @param {Report} report @returns {{ message: string, start: number, end: number }|null} エラーでなければ null */
-function explainError({ text, value, values, cause, loop }) {
+function explainError({ text, value, values, cause, from, loop }) {
   if (!cause) return null;
   const at = ({ start, end }, message) => ({ message, start, end });
   if (loop) {
@@ -48,22 +58,25 @@ function explainError({ text, value, values, cause, loop }) {
     return at(cause, `番地が輪になっています（${loopText(loop)}）。いつまでも答えが出ないので、どれか1つを直して、輪を切ってください`);
   }
   const source = shorten(text.slice(cause.start, cause.end));
-  if (cause.type === 'cell' && inTable(cause.row, cause.col)) {
-    return at(cause, `${address(cause)} のエラー（${value.code}）が伝わっています。${address(cause)} を直すと、ここも直ります`);
-  }
+  const origin = cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : from;
+  if (origin) return at(cause, `${address(origin)} のエラー（${value.code}）が伝わっています。${address(origin)} を直すと、ここも直ります`);
   if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
-  if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、関数の括弧の中で使います');
+  if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、まとめて計算する関数の括弧の中に、そのまま書きます');
   if (value === ERRORS.DIV) {
+    if (cause.type === 'call') return at(cause, '平均する数がありません。空のセルと、セルの中の文字は数えません');
     const divisor = ungroup(cause.right);
     if (cause.op === '/' && values.get(divisor) === null) return at(cause.right, `0で割っています。${address(divisor)} は空なので、0とみなします`);
     if (cause.op === '/') return at(cause.right, '0で割っています。割る数を、0でない数にしてください');
     return at(cause, '0を、マイナスの数で累乗しています。0で割るのと同じなので、答えがありません');
   }
   if (value === ERRORS.VALUE) {
-    const parts = cause.type === 'binary' ? [cause.left, cause.right] : [cause.value];
-    const bad = parts.find((part) => toNumber(values.get(part)) instanceof CellError);
+    // SUM などは、セルの中の文字を飛ばすので、原因はじかに書いた値にある
+    const skipsCells = cause.type === 'call' && functionNamed(cause.name).max === MAX_ARGS;
+    const bad = childrenOf(cause).find((part) => toNumber(values.get(part) ?? null) instanceof CellError && !(skipsCells && ungroup(part).type === 'cell'));
     const place = ungroup(bad).type === 'cell' ? `${address(ungroup(bad))} の` : '';
-    return at(bad, `${place}「${shorten(toText(values.get(bad)))}」は数として読めないので、計算できません`);
+    const shown = `${place}「${shorten(toText(values.get(bad)))}」は`;
+    if (cause.name === 'IF') return at(bad, `${shown}、正しいか違うかを決められません。A1>0 のような条件を書いてください`);
+    return at(bad, `${shown}数として読めないので、計算できません`);
   }
   if (value === ERRORS.NUM) {
     const [a, b] = cause.op === '^' ? [cause.left, cause.right].map((part) => toNumber(values.get(part))) : [];
@@ -71,8 +84,8 @@ function explainError({ text, value, values, cause, loop }) {
     if (a < 0 && !Number.isInteger(b)) return at(cause, 'マイナスの数を、小数で累乗しています。答えが、ふつうの数になりません');
     return at(cause, '答えが大きすぎます。扱えるのは、およそ 1.8E+308 までです');
   }
-  if (value === ERRORS.NAME) return at(cause, `「${source}」という名前はありません。文字として使うなら、"${source}" のように「"」で囲みます`);
-  return at(cause, '関数を使う計算は、まだできません');
+  if (cause.type === 'call' && value === ERRORS.NAME) return at(cause, `「${cause.name}」という関数は、まだありません。使えるのは ${Object.keys(FUNCTIONS).join('、')} です`);
+  return at(cause, `「${source}」という名前はありません。文字として使うなら、"${source}" のように「"」で囲みます`);
 }
 
 /** $ を除いた番地 */
@@ -83,12 +96,6 @@ function address({ row, col }) {
 function shorten(text) {
   const chars = [...text];
   return chars.length > 20 ? `${chars.slice(0, 20).join('')}…` : text;
-}
-
-/** 括弧は、木の形で分かるので出さない */
-function ungroup(node) {
-  while (node.type === 'group') node = node.value;
-  return node;
 }
 
 function childrenOf(node) {

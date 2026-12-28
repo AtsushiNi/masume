@@ -15,7 +15,6 @@ const ERRORS = {
   NAME: new CellError('#NAME?'),
   REF: new CellError('#REF!'),
   LOOP: new CellError('#循環!'), // 番地が輪になっている。本家には記号がない
-  NOT_YET: new CellError('#未対応'), // 関数。18-4で消す
 };
 
 /** @typedef {number|string|boolean|null|CellError} Value 計算の途中と答えの値。null は空のセル */
@@ -26,6 +25,12 @@ function inner(node) {
   return node.type === 'unary' || node.type === 'percent' || node.type === 'group' ? node.value : null;
 }
 
+/** 括弧を外した中身 */
+function ungroup(node) {
+  while (node.type === 'group') node = node.value;
+  return node;
+}
+
 /** @typedef {(row: number, col: number) => Value} ReadValue 表の中のセルの値を読む */
 
 /** 式の答え。空のセルだけを指す式（=A1）は、本家と同じく 0 @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value} */
@@ -34,7 +39,7 @@ function answerOf(node, read, note) {
 }
 
 /**
- * @typedef {(node: Node, value: Value) => void} Note 途中の答えを、計算した順に受け取る
+ * @typedef {(node: Node, value: Value, from?: { row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル
  * @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value}
  */
 function evaluate(node, read, note) {
@@ -45,7 +50,7 @@ function evaluate(node, read, note) {
     path.push(leaf);
     leaf = next;
   }
-  let value = leafValue(leaf, read);
+  let value = leafValue(leaf, read, note);
   note?.(leaf, value);
   while (path.length) {
     const parent = path.pop();
@@ -71,7 +76,7 @@ function rangeOf({ from, to }) {
 }
 
 /** @returns {Value} */
-function leafValue(node, read) {
+function leafValue(node, read, note) {
   switch (node.type) {
     case 'number':
     case 'string':
@@ -85,8 +90,10 @@ function leafValue(node, read) {
       return inTable(node.row, node.col) ? read(node.row, node.col) : ERRORS.REF;
     case 'range':
       return rangeOf(node) === ERRORS.REF ? ERRORS.REF : ERRORS.VALUE; // 範囲をそのまま使えるのは、関数の中だけ
-    case 'call':
-      return ERRORS.NOT_YET;
+    case 'call': {
+      const found = functionNamed(node.name);
+      return found ? found.run(node.args, read, note) : ERRORS.NAME;
+    }
   }
   throw new Error(`知らない種類です：${node.type}`);
 }

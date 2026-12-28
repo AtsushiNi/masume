@@ -40,7 +40,6 @@ test('同じ記号でも、理由ごとに説明が違う', () => {
   assert.match(explain('=(-8)^0.5')[2], /^マイナスの数を/);
   assert.match(explain('=1E300*1E300')[2], /^答えが大きすぎます/);
   assert.match(explain('=0^-1')[2], /^0を、マイナスの数で/);
-  assert.match(explain('=SUM(1,2)')[2], /^関数/);
 });
 
 test('長い文字は、説明の中では途中まで', () => {
@@ -54,7 +53,7 @@ test('木は、先に計算するものほど下になり、括弧は形で表�
   assert.deepEqual(tree('=-50%&"円"'), ['&=-0.5円', '%=-0.5 "円"', '-=-50', '50']);
   assert.deepEqual(tree('=7'), ['7']);
   assert.deepEqual(tree('=((7))'), ['7']);
-  assert.deepEqual(tree('=if(A1,,B2:C3)'), ['IF=#未対応', 'A1 （省略） B2:C3']);
+  assert.deepEqual(tree('=if(1,,B2:C3)'), ['IF=0', '1 （省略） B2:C3']);
 });
 
 test('エラーで止まったあとの計算には、答えを出さない。原因の所に印が付く', () => {

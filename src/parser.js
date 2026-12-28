@@ -152,6 +152,9 @@ class Parser {
       }
     }
     this.nest--;
-    return { type: 'call', name: value.toUpperCase(), args, start, end: this.tokens[this.pos++].end };
+    const node = { type: 'call', name: value.toUpperCase(), args, start, end: this.tokens[this.pos++].end };
+    const reason = wrongCount(node.name, args.length);
+    if (reason) this.fail(reason, node);
+    return node;
   }
 }

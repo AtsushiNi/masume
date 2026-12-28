@@ -94,7 +94,7 @@ test('途中でエラーになっても、読んでいないほうのセルと�
 
 test('範囲の中のセルを変えると、範囲を使う式の答えを捨てる', () => {
   const t = start();
-  t.type(9, 0, '=SUM(B2:C3)'); // 関数の答えは18-4から。ここでは、つながりだけを見る
+  t.type(9, 0, '=SUM(B2:C3)');
   const kept = () => {
     t.sheet.answers.settle();
     return t.kept().length;

@@ -5,6 +5,18 @@ function keyOf(row, col) {
   return row * MAX_COLS + col;
 }
 
+/** 小さい順の並びで、least 以上の最初の位置。なければ並びの長さ */
+function firstFrom(sorted, least) {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] < least) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 /** 式の中の番地と範囲を、書かれた順に返す @param {Node} tree @returns {Generator<CellToken|RangeToken>} */
 function* refsIn(tree) {
   const rest = [tree];
@@ -47,6 +59,8 @@ class Answers {
     this.results = new Map();
     /** 式の木と、式が読む所 @type {Map<number, { tree: Node, cells: Set<number>, ranges: Range[] }>} */
     this.formulas = new Map();
+    /** 列ごとの、式の数。式のない列を調べずに済ませる @type {Map<number, number>} */
+    this.formulaCols = new Map();
     /** そのセルを番地で読む式 @type {Map<number, Set<number>>} */
     this.users = new Map();
     /** その列を範囲で読む式と、その範囲 @type {Map<number, Map<number, Range[]>>} */
@@ -76,11 +90,9 @@ class Answers {
       this.link(key);
       this.results.delete(key);
     }
-    const rest = [...this.changed];
+    let wave = [...this.changed];
     this.changed.clear();
-    while (rest.length) {
-      for (const user of this.usersOf(rest.pop())) if (this.results.delete(user)) rest.push(user);
-    }
+    while (wave.length) wave = this.dropUsers(wave);
   }
 
   link(key) {
@@ -89,6 +101,7 @@ class Answers {
     const tree = parseFormula(formula);
     const { cells, ranges } = readsOf(tree);
     this.formulas.set(key, { tree, cells, ranges });
+    this.formulaCols.set(key % MAX_COLS, (this.formulaCols.get(key % MAX_COLS) ?? 0) + 1);
     for (const cell of cells) {
       if (!this.users.has(cell)) this.users.set(cell, new Set());
       this.users.get(cell).add(key);
@@ -107,6 +120,9 @@ class Answers {
     const old = this.formulas.get(key);
     if (!old) return;
     this.formulas.delete(key);
+    const left = this.formulaCols.get(key % MAX_COLS) - 1;
+    if (left) this.formulaCols.set(key % MAX_COLS, left);
+    else this.formulaCols.delete(key % MAX_COLS);
     const drop = (map, at) => {
       const set = map.get(at);
       if (set?.delete(key) && !set.size) map.delete(at);
@@ -115,20 +131,35 @@ class Answers {
     for (const { left, right } of old.ranges) for (let col = left; col <= right; col++) drop(this.rangeUsers, col);
   }
 
-  /** そのセルを読む式 @returns {Generator<number>} */
-  *usersOf(key) {
-    yield* this.users.get(key) ?? [];
-    const row = Math.floor(key / MAX_COLS);
-    for (const [user, ranges] of this.rangeUsers.get(key % MAX_COLS) ?? []) {
-      if (ranges.some(({ top, bottom }) => row >= top && row <= bottom)) yield user;
+  /** セルを読む式の答えを捨てる。範囲とは、列ごとにまとめて照らし合わせる @param {number[]} keys @returns {number[]} 捨てた式 */
+  dropUsers(keys) {
+    const dropped = [];
+    const rowsIn = new Map(); // 列ごとの、変わった行
+    const drop = (user) => void (this.results.delete(user) && dropped.push(user));
+    for (const key of keys) {
+      this.users.get(key)?.forEach(drop);
+      const col = key % MAX_COLS;
+      if (!this.rangeUsers.has(col)) continue;
+      if (!rowsIn.has(col)) rowsIn.set(col, []);
+      rowsIn.get(col).push(Math.floor(key / MAX_COLS));
     }
+    for (const [col, rows] of rowsIn) {
+      rows.sort((a, b) => a - b);
+      for (const [user, ranges] of this.rangeUsers.get(col)) {
+        if (this.results.has(user) && ranges.some(({ top, bottom }) => rows[firstFrom(rows, top)] <= bottom)) drop(user);
+      }
+    }
+    return dropped;
   }
 
   /** 式が読むセルのうち、式のもの @returns {Generator<number>} */
   *formulasReadBy({ cells, ranges }) {
     for (const cell of cells) if (this.formulas.has(cell)) yield cell;
     for (const range of ranges) {
-      for (const [row, col, cell] of this.sheet.cellsIn(range)) if (cell.formula) yield keyOf(row, col);
+      for (let col = range.left; col <= range.right; col++) {
+        if (!this.formulaCols.has(col)) continue;
+        for (let row = range.top; row <= range.bottom; row++) if (this.formulas.has(keyOf(row, col))) yield keyOf(row, col);
+      }
     }
   }
 

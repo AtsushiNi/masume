@@ -197,7 +197,7 @@ test('タブ、改行、引用符を含むセルも、書いて読むと同じ�
   const t = start();
   t.history.run(set([0, 0, 'a\tb'], [0, 1, '1行目\n2行目'], [1, 0, '"引用"'], [1, 1, 5]));
   const block = copyBlock(t.sheet, box(0, 0, 1, 1));
-  assert.deepEqual(JSON.parse(JSON.stringify(textToBlock(blockToText(t.sheet, box(0, 0, 1, 1))))), JSON.parse(JSON.stringify(block)));
+  assert.deepEqual(JSON.parse(JSON.stringify(textToBlock(blockToText(t.sheet, box(0, 0, 1, 1))))), JSON.parse(JSON.stringify({ ...block, styled: false })));
   assert.equal(textToBlock('"閉じない\tb').cells[0][2].value, '"閉じない');
   assert.equal(textToBlock(''), null);
 });

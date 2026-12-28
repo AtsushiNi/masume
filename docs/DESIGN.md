@@ -30,7 +30,7 @@ History   取り消しの列。Bookに1本だけ
 ## 1. セルが持つもの
 
 ```js
-/** @typedef {{ value: number|string|boolean|null, formula: string|null, style: number }} Cell */
+/** @typedef {{ value: number|string|boolean|null, formula: string|null, style: number|null }} Cell */
 ```
 
 - 持つのは「ユーザーが決めたこと」だけ。打った文字ではなく、読み取ったあとの値を持つ。xlsxでは文字の "480" と数値の 480 が別物なので、区別できる形にする
@@ -66,6 +66,7 @@ History   取り消しの列。Bookに1本だけ
 仕組みは1つで済む。ただし1列を塗ると1万個、全体を塗ると100万個のセルができる。xlsxの列の書式も、すべてセルに展開することになる。
 
 どちらでも「書式だけあって値がないセル」は生まれる。CLAUDE.md の決まりも「値か書式のあるセルだけを持つ」に直した。
+セルの `style` が null なら、行か列の書式に従う（24-2 で足した。塗った列の中の1つだけを「塗りなし」にするには、0番と区別が要る）。
 書式の中身は Book の一覧に1つずつ置き、セルは番号で指す。同じ書式を何度も持たず、xlsxの形とも合う。
 
 ## 2. 複数シート

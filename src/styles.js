@@ -1,0 +1,83 @@
+// セルの書式。同じ書式は1つだけ持ち、セル、行、列は番号で指す
+
+/**
+ * align が null なら、値の種類に合わせる（数は右、文字は左）
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null }} Style
+ */
+
+const isColor = (v) => v === null || (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v));
+
+/** 書式の項目と、入れてよい値 */
+const STYLE_ITEMS = {
+  bold: { normal: false, allows: (v) => typeof v === 'boolean' },
+  color: { normal: null, allows: isColor },
+  fill: { normal: null, allows: isColor },
+  align: { normal: null, allows: (v) => [null, 'left', 'center', 'right'].includes(v) },
+};
+
+/** 書式の一覧。0番は、何も決めていない書式。増えるだけで、取り消しても消さない */
+class Styles {
+  constructor() {
+    /** @type {Style[]} */
+    this.list = [];
+    this.ids = new Map(); // 書式の中身から番号を引く
+    this.idOf({});
+  }
+
+  /** @param {Partial<Style>} style 書いていない項目は、ふつうの値 */
+  idOf(style) {
+    const whole = Object.fromEntries(Object.entries(STYLE_ITEMS).map(([name, { normal }]) => [name, style[name] ?? normal]));
+    const key = JSON.stringify(whole);
+    if (!this.ids.has(key)) this.ids.set(key, this.list.push(Object.freeze(whole)) - 1);
+    return this.ids.get(key);
+  }
+
+  /** 一部の項目だけを変えた書式の番号を返す関数を作る @param {Partial<Style>} change @throws 知らない項目や、入れられない値のとき */
+  changer(change) {
+    for (const [name, value] of Object.entries(change)) {
+      if (!Object.hasOwn(STYLE_ITEMS, name) || !STYLE_ITEMS[name].allows(value)) throw new Error(`書式にできません：${name} ${value}`);
+    }
+    const known = new Map();
+    return (id) => {
+      if (!known.has(id)) known.set(id, this.idOf({ ...this.list[id], ...change }));
+      return known.get(id);
+    };
+  }
+}
+
+/**
+ * 範囲の書式を変えたときの、新しいセル、行、列。setCells に渡す形。
+ * 列や行をまるごと変えるときは、セルではなく列や行に付ける。行と列の書式が交わる所だけ、セルに書く
+ * @param {Sheet} sheet @param {Range} range @param {(id: number) => number} change
+ */
+function restyle(sheet, range, change) {
+  const { top, left, bottom, right } = range;
+  const wholeCols = top === 0 && bottom === MAX_ROWS - 1;
+  const wholeRows = left === 0 && right === MAX_COLS - 1;
+  const count = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const styled = (lines, from, to) => [...lines].filter(([n, { style }]) => style !== null && n >= from && n <= to).map(([n]) => n);
+  const styledRows = styled(sheet.rowInfo, top, bottom);
+  const styledCols = styled(sheet.colInfo, left, right);
+  const changeLines = (lines, numbers) =>
+    new Map(numbers.map((n) => [n, withInfo(lines.get(n), { style: change(lines.get(n)?.style ?? 0) || null })]));
+  // 表の全体なら、全部の列と、書式のある行を変える
+  const cols = changeLines(sheet.colInfo, wholeCols ? count(left, right) : []);
+  const rows = changeLines(sheet.rowInfo, wholeRows ? (wholeCols ? styledRows : count(top, bottom)) : []);
+
+  const cells = new Map();
+  const visit = (row, col) => {
+    const key = keyOf(row, col);
+    if (cells.has(key)) return;
+    const under = (rows.has(row) ? rows.get(row) : sheet.rowInfo.get(row))?.style ?? (cols.has(col) ? cols.get(col) : sheet.colInfo.get(col))?.style ?? 0;
+    cells.set(key, [row, col, withStyle(sheet.getCell(row, col), change(sheet.styleId(row, col)), under)]);
+  };
+  if (wholeCols || wholeRows) {
+    for (const [row, col, cell] of sheet.cellsIn(range)) if (cell.style !== null) visit(row, col);
+    const crossRows = wholeCols ? styledRows : count(top, bottom);
+    const crossCols = wholeRows ? styledCols : count(left, right);
+    for (const row of crossRows) for (const col of crossCols) visit(row, col);
+  } else {
+    for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) visit(row, col);
+  }
+  return { cells: [...cells.values()], rows: [...rows], cols: [...cols] };
+}

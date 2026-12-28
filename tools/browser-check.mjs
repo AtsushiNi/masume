@@ -120,6 +120,19 @@ const amounts=()=>ev(`Array.from({length:7},(_,i)=>__b.sheets[0].get(i+1,3))`);
 ok('場面：金額と合計',await amounts(),[57600,70000,30800,120000,42000,26000,346400]);await click(7,3);await shot('scene18-before');
 await click(1,1);await type('500');await key('Enter');ok('場面：単価を変えると、金額と合計が変わる',await amounts(),[60000,70000,30800,120000,42000,26000,348800]);await click(7,3);await shot('scene18-after');
 await key('z',4);ok('場面：取り消すと戻る',(await amounts()).at(-1),346400);
+// 書式。道具の並びは 24-8 なので、命令で付ける
+{const style=(top,left,bottom,right,style)=>ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:${top},left:${left},bottom:${bottom},right:${right}},style:${JSON.stringify(style)}});__i.refresh()})()`);
+const at=(r,c)=>ev(`JSON.stringify(__b.sheets[0].styleAt(${r},${c}))`).then(JSON.parse);
+// 画面に描いた色。セルの左上の、文字のない所
+const ink=(r,c)=>ev(`(()=>{const q=__i.view.rect(${r},${c}),s=devicePixelRatio;__i.view.draw();return[...__i.view.g.getImageData((q.x+3)*s,(q.y+4)*s,1,1).data].slice(0,3)})()`);
+await click(9,1);const base=JSON.parse(await st()).n;
+await style(0,0,0,3,{bold:true,fill:'#ffe08a',align:'center'});await style(0,5,9999,5,{fill:'#cfe8ff'});await style(1,1,1,1,{color:'#c00000'});
+ok('塗りが描かれる',[await ink(0,0),await ink(12,5),await ink(12,6)],[[255,224,138],[207,232,255],[255,255,255]]);await shot('style');
+await click(1,1);await type('500');await key('Enter');ok('打ち直しても書式が残る',[await get(1,1),(await at(1,1)).color],[500,'#c00000']);
+await click(1,1);await key('Delete');ok('Deleteでは書式が残る',[await get(1,1),(await at(1,1)).color],[null,'#c00000']);
+await click(0,0);await clip('copy');await click(9,1);await clip('paste');ok('コピーで書式も付く',[await get(9,1),(await at(9,1)).bold],['顧客',true]);
+await click(9,1);await clip('cut');await click(10,1);await clip('paste');ok('切り取りで書式も動く',[(await at(9,1)).bold,(await at(10,1)).bold],[false,true]);
+while(JSON.parse(await st()).n>base)await key('z',4);ok('書式も全部取り消せる',[(await at(0,0)).fill,(await at(20,5)).fill,await get(1,1)],[null,null,480])}
 await click(9,1); // 表の下の、何もない所から始める
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');

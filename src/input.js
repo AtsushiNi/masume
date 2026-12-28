@@ -89,7 +89,7 @@ class Input {
         this.explain(text, e);
         return false;
       }
-      this.setCells([[row, col, cell]]);
+      this.setCells([[row, col, withStyle(cell, this.sheet.getCell(row, col)?.style ?? null)]]);
     }
     this.end();
     return true;
@@ -133,8 +133,8 @@ class Input {
     this.tree.show(report);
   }
 
-  setCells(cells) {
-    this.history.run({ name: 'setCells', sheet: this.sheet.id, cells });
+  setCells(cells, lines = {}) {
+    this.history.run({ name: 'setCells', sheet: this.sheet.id, cells, ...lines });
   }
 
   // ---- キー ----
@@ -162,7 +162,7 @@ class Input {
     } else if (e.key === 'F2') {
       this.editCurrent();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      this.setCells(Array.from(sheet.cellsIn(selection.range()), ([row, col]) => [row, col, null]));
+      this.setCells(Array.from(sheet.cellsIn(selection.range()), ([row, col, cell]) => [row, col, withStyle(null, cell.style)]));
     } else if (command && key === 'z') {
       this.show(e.shiftKey ? this.history.redo() : this.history.undo());
     } else if (e.ctrlKey && key === 'y') {
@@ -254,7 +254,7 @@ class Input {
     if (cut) {
       runMove(this.history, this.sheet, own.range, range);
       this.clip = null;
-    } else this.setCells(pasteCells(this.sheet, block, range, own?.range));
+    } else this.setCells(pasteCells(this.sheet, block, range, own?.range), pasteLines(block, range));
     this.selection.select(range);
     this.refresh();
   }

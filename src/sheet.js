@@ -3,15 +3,37 @@ const MAX_COLS = 100;
 
 /**
  * セル。ユーザーが決めたことだけを持つ。作ったあとは書き換えず、新しいものに差し替える
- * @typedef {{ value: number|string|boolean|null, formula: string|null, style: number }} Cell
+ * style は書式の番号。null なら、行か列の書式に従う
+ * @typedef {{ value: number|string|boolean|null, formula: string|null, style: number|null }} Cell
+ *
+ * 行や列をまるごと決めたもの。決めていない項目は null
+ * @typedef {{ style: number|null }} LineInfo
  *
  * 範囲。両端を含む
  * @typedef {{ top: number, left: number, bottom: number, right: number }} Range
  */
 
-/** 式のセルでは、value は null。答えは Sheet が別に持つ @returns {Cell|null} 値も式もなければ、空のセル（null） */
-function makeCell(value, formula = null) {
-  return value === null && formula === null ? null : Object.freeze({ value, formula, style: 0 });
+/** 式のセルでは、value は null。答えは Sheet が別に持つ @returns {Cell|null} 値も式も書式もなければ、空のセル（null） */
+function makeCell(value, formula = null, style = null) {
+  return value === null && formula === null && style === null ? null : Object.freeze({ value, formula, style });
+}
+
+/**
+ * 書式を差し替えたセル
+ * @param {Cell|null} cell @param {number|null} style @param {number|null} [under] 行と列から来る書式。同じなら、セルには書かない
+ */
+function withStyle(cell, style, under = null) {
+  return makeCell(cell?.value ?? null, cell?.formula ?? null, style === under ? null : style);
+}
+
+/** @param {LineInfo|undefined} info @param {Partial<LineInfo>} change @returns {LineInfo|null} 決めたことがなくなれば null */
+function withInfo(info, change) {
+  const next = { style: null, ...info, ...change };
+  return Object.values(next).every((v) => v === null) ? null : Object.freeze(next);
+}
+
+function sameInfo(a, b) {
+  return a === b || (!!a && !!b && a.style === b.style);
 }
 
 /** 式だけを差し替えたセル。同じなら、元のセルのまま @param {Cell} cell @returns {Cell} */
@@ -28,13 +50,19 @@ function inTable(row, col) {
   return Number.isInteger(row) && Number.isInteger(col) && row >= 0 && row < MAX_ROWS && col >= 0 && col < MAX_COLS;
 }
 
-/** 表1枚の中身。中身のあるセルだけを、行ごとに分けて持つ。行と列は0から数える */
+/** 表1枚の中身。値か書式のあるセルだけを、行ごとに分けて持つ。行と列は0から数える */
 class Sheet {
-  constructor(id, name) {
+  /** @param {Styles} styles Book の書式の一覧 */
+  constructor(id, name, styles) {
     this.id = id;
     this.name = name;
+    this.styles = styles;
     /** @type {Map<number, Map<number, Cell>>} */
     this.rows = new Map();
+    /** 行と列をまるごと決めたもの @type {Map<number, LineInfo>} */
+    this.rowInfo = new Map();
+    /** @type {Map<number, LineInfo>} */
+    this.colInfo = new Map();
     /** 式の答え。いつ捨てても作り直せる */
     this.answers = new Answers(this);
   }
@@ -53,7 +81,9 @@ class Sheet {
   /** 命令だけが呼ぶ */
   setCell(row, col, cell) {
     if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
-    this.answers.mark(row, col, cell);
+    const old = this.getCell(row, col);
+    // 書式だけの変化では、計算し直さない
+    if ((old?.value ?? null) !== (cell?.value ?? null) || (old?.formula ?? null) !== (cell?.formula ?? null)) this.answers.mark(row, col, cell);
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));
@@ -64,7 +94,33 @@ class Sheet {
     }
   }
 
-  /** 範囲の中の、中身のあるセルを順に返す @returns {Generator<[number, number, Cell]>} */
+  /** 行と列から来る書式の番号。行が先 */
+  lineStyle(row, col) {
+    return this.rowInfo.get(row)?.style ?? this.colInfo.get(col)?.style ?? 0;
+  }
+
+  /** 見た目を決める書式の番号。セル、行、列の順に探す */
+  styleId(row, col) {
+    return this.getCell(row, col)?.style ?? this.lineStyle(row, col);
+  }
+
+  /** @returns {Style} */
+  styleAt(row, col) {
+    return this.styles.list[this.styleId(row, col)];
+  }
+
+  /** 範囲の中の、行か列から書式が来る所 @returns {Generator<[number, number]>} */
+  *lineStyled({ top, left, bottom, right }) {
+    const cols = [...this.colInfo].filter(([col, { style }]) => style && col >= left && col <= right).map(([col]) => col);
+    if (!cols.length && !this.rowInfo.size) return;
+    for (let row = top; row <= bottom; row++) {
+      const style = this.rowInfo.get(row)?.style ?? null;
+      if (style) for (let col = left; col <= right; col++) yield [row, col];
+      else if (style === null) for (const col of cols) yield [row, col];
+    }
+  }
+
+  /** 範囲の中の、値か書式のあるセルを順に返す @returns {Generator<[number, number, Cell]>} */
   *cellsIn({ top, left, bottom, right }) {
     for (let row = top; row <= bottom; row++) {
       const line = this.rows.get(row);

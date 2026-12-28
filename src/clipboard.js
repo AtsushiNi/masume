@@ -1,16 +1,28 @@
 /**
- * コピーした四角。cells の行と列は、左上を0として数える。空のセルは入れない
- * @typedef {{ height: number, width: number, cells: [number, number, Cell][] }} Block
+ * コピーした四角。行と列は、左上を0として数える。値も書式もないセルは入れない。
+ * styled なら書式も持つ。セルの style は、行と列の書式も合わせた、見たままの番号。
+ * 列をまるごとコピーしたときだけ cols を、行なら rows を持ち、そのときのセルの style は元のまま
+ * @typedef {{ height: number, width: number, cells: [number, number, Cell][], styled: boolean, rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
  */
+
+const isWholeCols = ({ top, bottom }) => top === 0 && bottom === MAX_ROWS - 1;
+const isWholeRows = ({ left, right }) => left === 0 && right === MAX_COLS - 1;
 
 /** @returns {Block} */
 function copyBlock(sheet, range) {
   const { top, left, bottom, right } = range;
-  return {
-    height: bottom - top + 1,
-    width: right - left + 1,
-    cells: Array.from(sheet.cellsIn(range), ([row, col, cell]) => [row - top, col - left, cell]),
-  };
+  const block = { height: bottom - top + 1, width: right - left + 1, styled: true };
+  const infos = (lines, from, count) => Array.from({ length: count }, (_, i) => [i, lines.get(from + i) ?? null]);
+  if (isWholeCols(range)) block.cols = infos(sheet.colInfo, left, block.width);
+  if (isWholeRows(range)) block.rows = infos(sheet.rowInfo, top, block.height);
+  const whole = block.cols || block.rows;
+  block.cells = Array.from(sheet.cellsIn(range), ([row, col, cell]) => [row - top, col - left, whole ? cell : withStyle(cell, sheet.styleId(row, col), 0)]).filter(([, , cell]) => cell);
+  if (!whole) {
+    for (const [row, col] of sheet.lineStyled(range)) {
+      if (!sheet.getCell(row, col)) block.cells.push([row - top, col - left, makeCell(null, null, sheet.lineStyle(row, col))]);
+    }
+  }
+  return block;
 }
 
 /** 範囲を、タブ区切りの文字にする。式のセルは答えを書く。タブ、改行、引用符を含むセルは引用符で囲む */
@@ -55,7 +67,7 @@ function textToBlock(source) {
     const cell = readPasted(field);
     if (cell) cells.push([row, col, cell]);
     width = Math.max(width, col + 1);
-    if (at >= text.length) return { height: row + 1, width, cells };
+    if (at >= text.length) return { height: row + 1, width, cells, styled: false };
     if (text[at] === '\t') col++;
     else {
       row++;
@@ -77,29 +89,46 @@ function pasteRange({ height, width }, { top, left, bottom, right }) {
   return inTable(range.bottom, range.right) ? range : null;
 }
 
+/** 空になったセル。書式を持つ四角を貼るなら書式も消し、文字を貼るなら書式は残す */
+function emptied(sheet, row, col, styled) {
+  return styled ? withStyle(null, 0, sheet.lineStyle(row, col)) : withStyle(null, sheet.getCell(row, col)?.style ?? null);
+}
+
+/** 四角の中のセルを、貼り付け先のセルにする */
+function placed(sheet, block, row, col, cell) {
+  if (!block.styled) return withStyle(cell, sheet.getCell(row, col)?.style ?? null);
+  return block.rows || block.cols ? cell : withStyle(cell, cell.style ?? 0, sheet.lineStyle(row, col));
+}
+
 /**
  * 貼り付けで変わるセル。setCells に渡す形
  * @param {Range|null} [source] この表からコピーしたなら、元の範囲。式の番地を、動いた分だけずらす。ほかのソフトの文字なら、ずらさない
  */
 function pasteCells(sheet, block, range, source = null) {
-  const out = Array.from(sheet.cellsIn(range), ([row, col]) => [row, col, null]);
+  const out = new Map();
+  const whole = block.rows || block.cols;
+  for (const [row, col] of sheet.cellsIn(range)) out.set(keyOf(row, col), [row, col, whole ? null : emptied(sheet, row, col, block.styled)]);
+  if (block.styled && !whole) for (const [row, col] of sheet.lineStyled(range)) out.set(keyOf(row, col), [row, col, emptied(sheet, row, col, true)]);
   const { top, left, bottom, right } = range;
-  const existing = new Map(out.map((item) => [item[0] * MAX_COLS + item[1], item]));
   for (let r = top; r <= bottom; r += block.height) {
     for (let c = left; c <= right; c += block.width) {
       for (const [row, col, cell] of block.cells) {
-        const old = existing.get((r + row) * MAX_COLS + c + col);
         const pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r - source.top, c - source.left)) : cell;
-        if (old) old[2] = pasted;
-        else out.push([r + row, c + col, pasted]);
+        out.set(keyOf(r + row, c + col), [r + row, c + col, placed(sheet, block, r + row, c + col, pasted)]);
       }
     }
   }
-  return out;
+  return [...out.values()];
+}
+
+/** まるごとコピーした行や列の、貼り付け先での書式。setCells に渡す形 */
+function pasteLines(block, { top, left, bottom, right }) {
+  const repeat = (infos, from, to) => (infos ? Array.from({ length: to - from + 1 }, (_, i) => [from + i, infos[i % infos.length][1]]) : []);
+  return { rows: repeat(block.rows, top, bottom), cols: repeat(block.cols, left, right) };
 }
 
 /**
- * 切り取った四角を動かす。式の文字はそのままで、動いたセルを読む式のほうが追いかける。全部で取り消し1回分
+ * 切り取った四角を動かす。式の文字はそのままで、動いたセルを読む式のほうが追いかける。書式も動く。全部で取り消し1回分
  * @param {History} history @param {Sheet} sheet @param {Range} source @param {{ top: number, left: number }} target 動かす先の左上
  * @returns {Range} 動いた先
  */
@@ -111,9 +140,14 @@ function runMove(history, sheet, source, { top, left }) {
   const follow = (cell) => (cell.formula ? withFormula(cell, followFormula(cell.formula, source, rows, cols)) : cell);
   const inside = (range, row, col) => row >= range.top && row <= range.bottom && col >= range.left && col <= range.right;
 
+  const block = copyBlock(sheet, source);
+  block.cells = block.cells.map(([row, col, cell]) => [row, col, follow(cell)]);
   const moved = new Map(); // 動く四角と動いた先の、新しい中身
-  for (const [row, col] of [...sheet.cellsIn(source), ...sheet.cellsIn(dest)]) moved.set(keyOf(row, col), [row, col, null]);
-  for (const [row, col, cell] of sheet.cellsIn(source)) moved.set(keyOf(row + rows, col + cols), [row + rows, col + cols, follow(cell)]);
+  for (const [row, col] of sheet.cellsIn(source)) moved.set(keyOf(row, col), [row, col, null]);
+  for (const item of pasteCells(sheet, block, dest)) moved.set(keyOf(item[0], item[1]), item);
+  // 動いたあとの行と列は、書式だけを空ける
+  const vacated = (lines, infos, from) => (infos ?? []).map(([i]) => [from + i, withInfo(lines.get(from + i), { style: null })]);
+  const lines = pasteLines(block, dest);
   const followers = [];
   for (const [row, col, cell] of sheet.cellsIn({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 })) {
     if (!cell.formula || inside(source, row, col) || inside(dest, row, col)) continue;
@@ -123,7 +157,13 @@ function runMove(history, sheet, source, { top, left }) {
 
   history.begin();
   history.run({ name: 'setCells', sheet: sheet.id, cells: followers, follow: true });
-  history.run({ name: 'setCells', sheet: sheet.id, cells: [...moved.values()] });
+  history.run({
+    name: 'setCells',
+    sheet: sheet.id,
+    cells: [...moved.values()],
+    rows: [...vacated(sheet.rowInfo, block.rows, source.top), ...lines.rows],
+    cols: [...vacated(sheet.colInfo, block.cols, source.left), ...lines.cols],
+  });
   history.end();
   return dest;
 }

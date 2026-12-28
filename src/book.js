@@ -1,7 +1,8 @@
 /** シートの集まり。いまは1枚だけ。命令は、シートを変わらない番号（id）で指す */
 class Book {
   constructor() {
-    this.sheets = [new Sheet(1, 'シート1')];
+    this.styles = new Styles();
+    this.sheets = [new Sheet(1, 'シート1', this.styles)];
   }
 
   sheet(id) {

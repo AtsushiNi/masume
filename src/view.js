@@ -75,12 +75,22 @@ class View {
     g.beginPath();
     g.rect(HEAD_W, HEAD_H, width - HEAD_W, height - HEAD_H);
     g.clip();
-    this.drawSelectionFill(range);
     g.fillStyle = '#e1e3e8';
     for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r, 0).y + ROW_H - 1, width, 1);
     for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c).x + COL_W - 1, HEAD_H, 1, height);
+    for (let r = first.row; r <= last.row; r++) {
+      for (let c = first.col; c <= last.col; c++) {
+        const { fill } = sheet.styleAt(r, c);
+        if (!fill) continue;
+        const { x, y, w, h } = this.rect(r, c);
+        g.fillStyle = fill;
+        g.fillRect(x - 1, y - 1, w + 1, h + 1); // まわりの線も隠す
+      }
+    }
+    this.drawSelectionFill(range);
     for (const [row, col] of sheet.cellsIn({ top: first.row, left: first.col, bottom: last.row, right: last.col })) {
-      this.drawValue(sheet.get(row, col), this.rect(row, col));
+      const value = sheet.get(row, col);
+      if (value !== null) this.drawValue(value, sheet.styleAt(row, col), this.rect(row, col));
     }
     this.drawFrame(range, 2, []);
     if (this.copied) this.drawFrame(this.copied, 1.5, [5, 3]);
@@ -108,11 +118,13 @@ class View {
     if (range.top === range.bottom && range.left === range.right) return;
     const all = this.box(range);
     if (all.w <= 0 || all.h <= 0) return;
-    g.fillStyle = '#fbe9e5';
-    g.fillRect(all.x, all.y, all.w, all.h);
+    // 塗ったセルの色が見えるように、薄く重ねる。入力するセルは抜く
     const a = this.rect(this.selection.active.row, this.selection.active.col);
-    g.fillStyle = '#fff';
-    g.fillRect(a.x, a.y, a.w, a.h);
+    g.fillStyle = 'rgb(210 51 26 / 10%)';
+    g.beginPath();
+    g.rect(all.x, all.y, all.w, all.h);
+    g.rect(a.x, a.y, a.w, a.h);
+    g.fill('evenodd');
   }
 
   drawFrame(range, line, dash) {
@@ -126,20 +138,21 @@ class View {
     g.setLineDash([]);
   }
 
-  drawValue(value, { x, y, w, h }) {
+  drawValue(value, style, { x, y, w, h }) {
     const { g } = this;
+    g.save();
+    if (style.bold) g.font = `bold ${FONT}`;
     const isNumber = typeof value === 'number';
     const fits = (text) => g.measureText(text).width <= w - 12;
     // 途中で切れた数字は、別の数字に見えてしまう
     const text = isNumber
       ? fitNumber(value, fits) ?? '#'.repeat(Math.floor((w - 12) / g.measureText('#').width))
       : toText(value).replace(/\s*\n\s*/g, ' ');
-    const align = isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'; // 真偽とエラーは中央
-    g.save();
+    const align = style.align ?? (isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'); // 真偽とエラーは中央
     g.beginPath();
     g.rect(x, y, w - 1, h - 1);
     g.clip();
-    g.fillStyle = '#1b1d22';
+    g.fillStyle = style.color ?? '#1b1d22';
     g.textAlign = align;
     g.fillText(text, { right: x + w - 7, left: x + 6, center: x + w / 2 }[align], y + h / 2 + 0.5);
     g.restore();

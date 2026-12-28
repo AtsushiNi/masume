@@ -3,12 +3,17 @@
  * 先に全部を確かめてから書き始める。ボタン、キー操作、マクロは、すべてここを通る。
  */
 const COMMANDS = {
-  /** cells は [行, 列, Cell または null] の並び。follow は、ほかのセルが動いたのにつられて直した式の印 */
-  setCells(book, { sheet: id, cells, follow = false }) {
+  /**
+   * cells は [行, 列, Cell または null]、rows と cols は [番号, LineInfo または null] の並び。
+   * follow は、ほかのセルが動いたのにつられて直した式の印
+   */
+  setCells(book, { sheet: id, cells, rows = [], cols = [], follow = false }) {
     const sheet = book.sheet(id);
     for (const [row, col] of cells) {
       if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
     }
+    for (const [row] of rows) if (!inTable(row, 0)) throw new RangeError(`表の外です：${row}行`);
+    for (const [col] of cols) if (!inTable(0, col)) throw new RangeError(`表の外です：${col}列`);
     const before = [];
     for (const [row, col, cell] of cells) {
       const old = sheet.getCell(row, col);
@@ -16,7 +21,27 @@ const COMMANDS = {
       before.push([row, col, old]);
       sheet.setCell(row, col, cell);
     }
-    return before.length ? { name: 'setCells', sheet: id, cells: before.reverse(), follow } : null;
+    const swap = (lines, changes) => {
+      const old = [];
+      for (const [n, info] of changes) {
+        const was = lines.get(n) ?? null;
+        if (sameInfo(was, info)) continue;
+        old.push([n, was]);
+        if (info) lines.set(n, info);
+        else lines.delete(n);
+      }
+      return old.reverse();
+    };
+    const oldRows = swap(sheet.rowInfo, rows);
+    const oldCols = swap(sheet.colInfo, cols);
+    if (!before.length && !oldRows.length && !oldCols.length) return null;
+    return { name: 'setCells', sheet: id, cells: before.reverse(), rows: oldRows, cols: oldCols, follow };
+  },
+
+  /** style は、変える項目だけ。例：{ bold: true } */
+  setStyle(book, { sheet: id, range, style }) {
+    if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');
+    return COMMANDS.setCells(book, { sheet: id, ...restyle(book.sheet(id), range, book.styles.changer(style)) });
   },
 };
 
@@ -102,13 +127,16 @@ function changedPlace(commands) {
   const range = { top: Infinity, left: Infinity, bottom: -1, right: -1 };
   const inSheet = commands.filter((command) => command.sheet === sheet);
   const main = inSheet.filter((command) => !command.follow);
-  for (const command of main.length ? main : inSheet) {
-    for (const [row, col] of command.cells) {
-      range.top = Math.min(range.top, row);
-      range.left = Math.min(range.left, col);
-      range.bottom = Math.max(range.bottom, row);
-      range.right = Math.max(range.right, col);
-    }
+  const include = (top, left, bottom, right) => {
+    range.top = Math.min(range.top, top);
+    range.left = Math.min(range.left, left);
+    range.bottom = Math.max(range.bottom, bottom);
+    range.right = Math.max(range.right, right);
+  };
+  for (const { cells, rows, cols } of main.length ? main : inSheet) {
+    for (const [row, col] of cells) include(row, col, row, col);
+    for (const [row] of rows) include(row, 0, row, MAX_COLS - 1);
+    for (const [col] of cols) include(0, col, MAX_ROWS - 1, col);
   }
   return { sheet, range };
 }

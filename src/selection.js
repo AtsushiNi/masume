@@ -25,6 +25,13 @@ class Selection {
     this.extendTo(bottom, right);
   }
 
+  /** 行か列をまるごと選ぶ。extend なら、入力するセルの行や列から広げる @param {'row'|'col'} axis */
+  selectLines(axis, n, extend = false) {
+    const from = extend ? this.active[axis] : n;
+    if (axis === 'row') this.select({ top: from, left: 0, bottom: n, right: MAX_COLS - 1 });
+    else this.select({ top: 0, left: from, bottom: MAX_ROWS - 1, right: n });
+  }
+
   /** @returns {Range} */
   range() {
     const { anchor: a, head: h } = this;

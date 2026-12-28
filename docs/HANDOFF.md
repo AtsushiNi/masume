@@ -20,13 +20,14 @@
 - 24-1 済。範囲の端だけを切り取って動かすと、範囲が伸び縮みする（`refs.js` の `pullEdge` と `followFormula`）。端を範囲の中へ動かすと縮むことは、Microsoft のコミュニティの投稿でも確かめた
 - 24-2 済。書式の一覧は `book.styles`（`styles.js`）。命令 `setStyle` は `{ bold: true }` のように変える項目だけを渡す。見た目は `sheet.styleAt(行, 列)` で読む（セル、行、列の順）。描画までつながっているが、付けるボタンはまだない（24-8）
 - 24-3 済。表示形式は書式の `format` に、`#,##0` のような記号で持つ（`format.js`。よく使うものは `FORMATS`）。画面の文字は `sheet.textAt(行, 列)`。日付は通し番号の数
+- 24-4 済。幅と高さは、行と列の情報の `size`。命令は `setRowInfo` と `setColInfo`（`sizes: [[番号, 大きさ]]`、null でふつうに戻す）。位置は `Lines`（`lines.js`）が数える。見出しで行や列をまるごと選べる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
 
 ## 次にやること
 
-`TASKS.md` の 24-4（列幅と行の高さ）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
+`TASKS.md` の 24-5（行と列の追加と削除の計算）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
 24-9（見た目）は本人と一緒に決めるので、自動の作業では始めない。24-8 まで終わったら、できるタスクはない。
 
 式の部品を使うときの注意：
@@ -56,7 +57,8 @@
 - 打ち込みは `enterCell`（書式と表示形式も決める）、編集欄に出す文字は `editText` を使う。24-7 の数式バーも同じものを使う。`readCell` は書式のないセルを作るだけ
 - 画面やほかのソフトに出す文字は `textAt`。`toText` は、式の中で文字につなぐときの形（日付は通し番号）
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
-- 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す（24-4 の幅と高さ）
+- 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
+- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。マウスの位置を画面の左上から数えているので、24-7 で上に数式バーを置くときは、表の始まりの分を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
 
 ## 気づいたこと

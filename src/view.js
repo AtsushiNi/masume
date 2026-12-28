@@ -1,8 +1,10 @@
 const HEAD_W = 56;
 const HEAD_H = 26;
-const COL_W = 104;
-const ROW_H = 26;
+const GRIP = 4; // 見出しの境目を、つかめる近さ
 const FONT = '14px "Hiragino Sans", "Yu Gothic UI", sans-serif';
+const PADDING = 12; // 文字の左右のすき間を足したもの
+
+const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
 
 /** 枠に入る、数の文字。入らないか、日付にできない数なら null */
 function numberIn(value, format, fits) {
@@ -17,25 +19,36 @@ class View {
     Object.assign(this, { scroller, canvas, sheet, selection });
     this.g = canvas.getContext('2d');
     this.copied = null; // コピー中の範囲。破線で囲む
-    space.style.width = `${HEAD_W + MAX_COLS * COL_W}px`;
-    space.style.height = `${HEAD_H + MAX_ROWS * ROW_H}px`;
+    this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
+    this.space = space;
+    this.layout();
+  }
+
+  /** スクロールできる広さを、表の大きさに合わせる */
+  layout() {
+    const width = HEAD_W + this.sheet.colInfo.total;
+    const height = HEAD_H + this.sheet.rowInfo.total;
+    if (this.width === width && this.height === height) return;
+    Object.assign(this, { width, height });
+    Object.assign(this.space.style, { width: `${width}px`, height: `${height}px` });
   }
 
   /** セルの位置と大きさ（画面のピクセル） */
   rect(row, col) {
+    const { rowInfo, colInfo } = this.sheet;
     return {
-      x: HEAD_W + col * COL_W - this.scroller.scrollLeft,
-      y: HEAD_H + row * ROW_H - this.scroller.scrollTop,
-      w: COL_W,
-      h: ROW_H,
+      x: HEAD_W + colInfo.startOf(col) - this.scroller.scrollLeft,
+      y: HEAD_H + rowInfo.startOf(row) - this.scroller.scrollTop,
+      w: colInfo.sizeOf(col),
+      h: rowInfo.sizeOf(row),
     };
   }
 
   /** 画面の位置にあるセル。表の外なら、はみ出した番号を返す */
   cellAt(x, y) {
     return {
-      row: Math.floor((y - HEAD_H + this.scroller.scrollTop) / ROW_H),
-      col: Math.floor((x - HEAD_W + this.scroller.scrollLeft) / COL_W),
+      row: this.sheet.rowInfo.at(y - HEAD_H + this.scroller.scrollTop),
+      col: this.sheet.colInfo.at(x - HEAD_W + this.scroller.scrollLeft),
     };
   }
 
@@ -44,13 +57,46 @@ class View {
     return x >= HEAD_W && y >= HEAD_H && x < this.scroller.clientWidth && y < this.scroller.clientHeight;
   }
 
-  /** セルが見える所までスクロールする */
-  reveal({ row, col }) {
+  /** 画面の位置が見出しなら、行（row）と列（col）のどちらか。左上の角は all、見出しでなければ null */
+  headAt(x, y) {
+    if (x >= this.scroller.clientWidth || y >= this.scroller.clientHeight) return null;
+    if (y < HEAD_H) return x < HEAD_W ? 'all' : 'col';
+    return x < HEAD_W ? 'row' : null;
+  }
+
+  /** 画面の位置で、つかめる見出しの境目 @returns {{ axis: 'row'|'col', n: number }|null} */
+  gripAt(x, y) {
+    const axis = this.headAt(x, y);
+    if (axis !== 'row' && axis !== 'col') return null;
+    const n = axis === 'col'
+      ? this.sheet.colInfo.edgeNear(x - HEAD_W + this.scroller.scrollLeft, GRIP)
+      : this.sheet.rowInfo.edgeNear(y - HEAD_H + this.scroller.scrollTop, GRIP);
+    return n === null ? null : { axis, n };
+  }
+
+  /** 列の中身が全部入る幅。中身がなければ null */
+  fitWidth(col) {
+    const { g, sheet } = this;
+    let widest = 0;
+    g.save();
+    for (const [row] of sheet.cellsIn({ top: 0, left: col, bottom: MAX_ROWS - 1, right: col })) {
+      if (sheet.get(row, col) === null) continue;
+      g.font = sheet.styleAt(row, col).bold ? `bold ${FONT}` : FONT;
+      widest = Math.max(widest, g.measureText(oneLine(sheet.textAt(row, col))).width);
+    }
+    g.restore();
+    return widest ? clamp(Math.ceil(widest) + PADDING, MIN_SIZE, MAX_SIZE) : null;
+  }
+
+  /** セルが見える所までスクロールする。画面より大きいセルは、左上を見せる。rows や cols が false なら、その向きには動かさない */
+  reveal({ row, col }, { rows = true, cols = true } = {}) {
+    this.layout();
     const s = this.scroller;
-    const x = col * COL_W;
-    const y = row * ROW_H;
-    const left = Math.max(Math.min(s.scrollLeft, x), x + COL_W + HEAD_W - s.clientWidth);
-    const top = Math.max(Math.min(s.scrollTop, y), y + ROW_H + HEAD_H - s.clientHeight);
+    const { rowInfo, colInfo } = this.sheet;
+    const x = colInfo.startOf(col);
+    const y = rowInfo.startOf(row);
+    const left = cols ? Math.min(Math.max(s.scrollLeft, x + colInfo.sizeOf(col) + HEAD_W - s.clientWidth), x) : s.scrollLeft;
+    const top = rows ? Math.min(Math.max(s.scrollTop, y + rowInfo.sizeOf(row) + HEAD_H - s.clientHeight), y) : s.scrollTop;
     if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
   }
 
@@ -83,8 +129,10 @@ class View {
     g.rect(HEAD_W, HEAD_H, width - HEAD_W, height - HEAD_H);
     g.clip();
     g.fillStyle = '#e1e3e8';
-    for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r, 0).y + ROW_H - 1, width, 1);
-    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c).x + COL_W - 1, HEAD_H, 1, height);
+    // 列を細くすると、表の外が見えることがある。そこには線を引かない
+    const corner = this.rect(last.row, last.col);
+    for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r + 1, 0).y - 1, corner.x + corner.w - HEAD_W, 1);
+    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, HEAD_H, 1, corner.y + corner.h - HEAD_H);
     for (let r = first.row; r <= last.row; r++) {
       for (let c = first.col; c <= last.col; c++) {
         const { fill } = sheet.styleAt(r, c);
@@ -104,6 +152,11 @@ class View {
     g.restore();
 
     this.drawHeads(first, last, range, width, height);
+    if (this.guide) {
+      g.fillStyle = '#d2331a';
+      if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, 0, 1, height);
+      else g.fillRect(0, this.guide.at - 1, width, 1);
+    }
   }
 
   /** 範囲の四角。画面の外は切り詰める（巨大な四角の破線は遅い） */
@@ -150,11 +203,11 @@ class View {
     g.save();
     if (style.bold) g.font = `bold ${FONT}`;
     const isNumber = typeof value === 'number';
-    const fits = (text) => g.measureText(text).width <= w - 12;
+    const fits = (text) => g.measureText(text).width <= w - PADDING;
     // 途中で切れた数字は、別の数字に見えてしまう
     const text = isNumber
-      ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.floor((w - 12) / g.measureText('#').width))
-      : toText(value).replace(/\s*\n\s*/g, ' ');
+      ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width)))
+      : oneLine(toText(value));
     const align = style.align ?? (isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'); // 真偽とエラーは中央
     g.beginPath();
     g.rect(x, y, w - 1, h - 1);
@@ -177,8 +230,8 @@ class View {
     g.rect(HEAD_W, 0, width, HEAD_H);
     g.clip();
     for (let c = first.col; c <= last.col; c++) {
-      const { x } = this.rect(0, c);
-      this.drawHead(colName(c), x, 0, COL_W, HEAD_H, c >= range.left && c <= range.right);
+      const { x, w } = this.rect(0, c);
+      this.drawHead(colName(c), x, 0, w, HEAD_H, c >= range.left && c <= range.right);
     }
     g.restore();
 
@@ -187,8 +240,8 @@ class View {
     g.rect(0, HEAD_H, HEAD_W, height);
     g.clip();
     for (let r = first.row; r <= last.row; r++) {
-      const { y } = this.rect(r, 0);
-      this.drawHead(String(r + 1), 0, y, HEAD_W, ROW_H, r >= range.top && r <= range.bottom);
+      const { y, h } = this.rect(r, 0);
+      this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
     }
     g.restore();
 
@@ -207,7 +260,12 @@ class View {
     g.fillRect(x + w - 1, y, 1, h);
     g.fillRect(x, y + h - 1, w, 1);
     g.fillStyle = selected ? '#a32613' : '#5c6270';
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip(); // 細い行や列で、隣の見出しにかぶらないように
     g.fillText(text, x + w / 2, y + h / 2 + 0.5);
+    g.restore();
   }
 }
 

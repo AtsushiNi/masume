@@ -11,7 +11,8 @@ class Input {
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
-    this.drag = null;
+    this.drag = null; // 範囲を選んでいるときの、マウスの場所
+    this.sizing = null; // 幅や高さを変えているときの、行や列
     this.frame = 0;
     this.told = {}; // いま説明を出しているセル
 
@@ -34,10 +35,13 @@ class Input {
     editor.addEventListener('wheel', (e) => view.scroller.scrollBy(e.deltaX, e.deltaY), { passive: true });
 
     view.scroller.addEventListener('mousedown', (e) => this.onDown(e));
-    view.scroller.addEventListener('dblclick', (e) => view.inBody(e.clientX, e.clientY) && this.editCurrent());
+    view.scroller.addEventListener('dblclick', (e) => this.onDouble(e));
     view.scroller.addEventListener('scroll', () => this.refresh());
     addEventListener('mousemove', (e) => this.onDrag(e));
-    addEventListener('mouseup', () => this.endDrag());
+    addEventListener('mouseup', () => {
+      this.applySize();
+      this.endDrag();
+    });
     addEventListener('blur', () => this.endDrag());
     addEventListener('focus', () => editor.focus({ preventScroll: true }));
     addEventListener('resize', () => this.refresh());
@@ -150,12 +154,15 @@ class Input {
       selection.advance(e.key === 'Enter' ? step : 0, e.key === 'Tab' ? step : 0);
       this.view.reveal(selection.active);
     } else if (e.key === 'Escape') {
-      if (this.mode) this.end();
+      if (this.sizing) this.endDrag();
+      else if (this.mode) this.end();
       else this.clip = null;
     } else if (ARROWS[e.key] && this.mode !== 'edit') {
       if (!this.commit()) return e.preventDefault();
-      selection.move(sheet, ...ARROWS[e.key], { extend: e.shiftKey, jump: command });
-      this.view.reveal(selection.head);
+      const [dr, dc] = ARROWS[e.key];
+      selection.move(sheet, dr, dc, { extend: e.shiftKey, jump: command });
+      const range = selection.range();
+      this.view.reveal(selection.head, { rows: dr !== 0 || !isWholeCols(range), cols: dc !== 0 || !isWholeRows(range) });
     } else if (this.mode) {
       return;
     } else if (e.key === 'F2') {
@@ -176,8 +183,9 @@ class Input {
   /** 取り消しで変わった場所を選んで見せる */
   show(place) {
     if (!place) return;
-    this.selection.select(place.range);
-    this.view.reveal(this.selection.active);
+    const { range } = place;
+    this.selection.select(range);
+    this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
   }
 
   // ---- マウス ----
@@ -187,38 +195,119 @@ class Input {
     if (e.clientX >= scroller.clientWidth || e.clientY >= scroller.clientHeight) return; // スクロールバー
     e.preventDefault(); // 入力欄からフォーカスを外さない
     this.editor.focus({ preventScroll: true });
-    if (e.button !== 0 || !this.view.inBody(e.clientX, e.clientY)) return;
-    if (!this.commit()) return;
-    const { row, col } = this.view.cellAt(e.clientX, e.clientY);
-    if (e.shiftKey) this.selection.extendTo(row, col);
-    else this.selection.moveTo(row, col);
-    this.drag = { x: e.clientX, y: e.clientY };
+    if (e.button !== 0 || !this.commit()) return;
+    const grip = this.view.gripAt(e.clientX, e.clientY);
+    if (grip) return this.startSizing(grip, e);
+    const at = this.view.cellAt(e.clientX, e.clientY);
+    const head = this.view.headAt(e.clientX, e.clientY);
+    if (head === 'all') {
+      this.selection.select({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 });
+      return this.refresh();
+    }
+    if (head) this.selection.selectLines(head, clamp(at[head], 0, this.linesOf(head).count - 1), e.shiftKey);
+    else if (e.shiftKey) this.selection.extendTo(at.row, at.col);
+    else this.selection.moveTo(at.row, at.col);
+    this.drag = { x: e.clientX, y: e.clientY, head };
     // 表の外までドラッグしたら、マウスを止めていてもスクロールを続ける
     this.dragTimer = setInterval(() => {
-      if (!this.view.inBody(this.drag.x, this.drag.y)) this.dragTo();
+      if (this.isOutside()) this.dragTo();
     }, 40);
     this.refresh();
   }
 
+  onDouble(e) {
+    if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
+    const grip = this.view.gripAt(e.clientX, e.clientY);
+    if (!grip || this.mode) return;
+    // 行は、いまは文字の大きさが1つなので、ふつうの高さに戻すだけ
+    if (grip.axis === 'row') this.setSizes('row', this.linesToSize(grip).map((n) => [n, null]));
+    else this.setSizes('col', this.linesToSize(grip).map((n) => [n, this.view.fitWidth(n)]).filter(([, width]) => width));
+    this.refresh();
+  }
+
   onDrag(e) {
-    if (!this.drag) return;
+    if (!this.drag && !this.sizing) {
+      const grip = this.view.gripAt(e.clientX, e.clientY);
+      const head = this.view.headAt(e.clientX, e.clientY);
+      this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head ? 'default' : '';
+      return;
+    }
     if (!(e.buttons & 1)) return this.endDrag();
-    this.drag = { x: e.clientX, y: e.clientY };
+    if (this.sizing) return this.dragSize(e);
+    this.drag = { x: e.clientX, y: e.clientY, head: this.drag.head };
     this.dragTo();
   }
 
+  /** ドラッグが、セルの見える所の外に出たか。見出しのドラッグでは、その並びの向きだけを見る */
+  isOutside() {
+    const { x, y, head } = this.drag;
+    return !this.view.inBody(head === 'row' ? HEAD_W : x, head === 'col' ? HEAD_H : y);
+  }
+
   dragTo() {
-    const { row, col } = this.view.cellAt(this.drag.x, this.drag.y);
+    const axis = this.drag.head;
     const { head } = this.selection;
+    const at = this.view.cellAt(this.drag.x, this.drag.y);
+    const row = axis === 'col' ? head.row : clamp(at.row, 0, MAX_ROWS - 1);
+    const col = axis === 'row' ? head.col : clamp(at.col, 0, MAX_COLS - 1);
     if (row === head.row && col === head.col) return;
     this.selection.extendTo(row, col);
-    if (!this.view.inBody(this.drag.x, this.drag.y)) this.view.reveal(this.selection.head);
+    if (this.isOutside()) this.view.reveal(this.selection.head, { rows: axis !== 'col', cols: axis !== 'row' });
     this.refresh();
   }
 
   endDrag() {
     clearInterval(this.dragTimer);
     this.drag = null;
+    if (!this.sizing) return;
+    this.sizing = null;
+    this.view.guide = null;
+    this.refresh();
+  }
+
+  // ---- 行の高さと列の幅 ----
+
+  /** @param {'row'|'col'} axis @returns {Lines} */
+  linesOf(axis) {
+    return axis === 'row' ? this.sheet.rowInfo : this.sheet.colInfo;
+  }
+
+  startSizing({ axis, n }, e) {
+    const size = this.linesOf(axis).sizeOf(n);
+    const mouse = axis === 'col' ? e.clientX : e.clientY;
+    // つかんだ所と境目の、わずかなずれを保つ
+    this.sizing = { axis, n, size, from: size, slip: this.startOnScreen(axis, n) + size - mouse };
+  }
+
+  startOnScreen(axis, n) {
+    return axis === 'col' ? this.view.rect(0, n).x : this.view.rect(n, 0).y;
+  }
+
+  /** 動かしている間は線だけを出し、放したときに変える */
+  dragSize(e) {
+    const { axis, n, slip } = this.sizing;
+    const start = this.startOnScreen(axis, n);
+    const size = clamp(Math.round((axis === 'col' ? e.clientX : e.clientY) + slip - start), MIN_SIZE, MAX_SIZE);
+    this.sizing.size = size;
+    this.view.guide = { axis, at: start + size };
+    this.refresh();
+  }
+
+  applySize() {
+    if (!this.sizing) return;
+    const { axis, size, from } = this.sizing;
+    if (size !== from) this.setSizes(axis, this.linesToSize(this.sizing).map((line) => [line, size]));
+  }
+
+  /** 境目をつかんだとき、大きさの変わる行や列。まるごと選んだ中の1つなら、選んだ全部 */
+  linesToSize({ axis, n }) {
+    const range = this.selection.range();
+    const [whole, first, last] = axis === 'col' ? [isWholeCols(range), range.left, range.right] : [isWholeRows(range), range.top, range.bottom];
+    return whole && n >= first && n <= last ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [n];
+  }
+
+  setSizes(axis, sizes) {
+    this.history.run({ name: axis === 'row' ? 'setRowInfo' : 'setColInfo', sheet: this.sheet.id, sizes });
   }
 
   // ---- コピー、切り取り、貼り付け ----
@@ -262,6 +351,7 @@ class Input {
 
   /** 次の描画のときに1回だけ描く */
   refresh() {
+    this.view.layout();
     this.tell();
     this.place();
     if (!this.frame) {
@@ -278,7 +368,11 @@ class Input {
   /** 入力欄を、選んだセルに重ねる */
   place() {
     const { row, col } = this.selection.active;
-    const { x, y, w, h } = this.view.rect(row, col);
+    const cell = this.view.rect(row, col);
+    const { x, y } = cell;
+    // 細い行や列でも、打っている間は読める大きさにする
+    const w = this.mode ? Math.max(cell.w, COL_W) : cell.w;
+    const h = this.mode ? Math.max(cell.h, ROW_H) : cell.h;
     const { clientWidth, clientHeight } = this.view.scroller;
     const inset = [HEAD_H - y, x + w - clientWidth, y + h - clientHeight, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
     Object.assign(this.editor.style, {

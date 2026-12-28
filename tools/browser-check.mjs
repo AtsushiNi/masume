@@ -13,7 +13,7 @@ const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
 writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.__i=new Input($('));
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,640','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
-setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},40000);
+setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},60000);
 let id=0,buf='',sid;const wait=new Map();
 p.stdio[4].on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\0'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(m.method==='Runtime.exceptionThrown')console.log('EXC',JSON.stringify(m.params.exceptionDetails).slice(0,400));if(m.method==='Page.javascriptDialogOpening'){console.log('DIALOG',m.params.message);send('Page.handleJavaScriptDialog',{accept:true})}const w=wait.get(m.id);if(w){wait.delete(m.id);m.error?w[1](new Error(JSON.stringify(m.error))):w[0](m.result)}}});
 const send=(method,params={})=>new Promise((a,b)=>{wait.set(++id,[a,b]);p.stdio[3].write(JSON.stringify({id,method,params,...(sid?{sessionId:sid}:{})})+'\0')});
@@ -141,13 +141,49 @@ await ev(`(()=>{for(const [r,c,b,f] of [[1,3,7,'#,##0'],[16,1,16,'yyyy/m/d']])__
 ok('桁区切りの合計',await shown(7,3),'346,400');await shot('format');
 await click(9,1);await key('F2');ok('日付の編集',await ev('__i.editor.value'),'2027/1/4');await key('Enter');ok('開いて閉じても日付のまま',await shown(9,1),'2027/1/4');
 while(JSON.parse(await st()).n>n0)await key('z',4)}
+// 列幅と行の高さ
+{const n0=JSON.parse(await st()).n,rect=(r,c)=>ev(`JSON.stringify(__i.view.rect(${r},${c}))`).then(JSON.parse),widths=(...c)=>ev(`${JSON.stringify(c)}.map(c=>__b.sheets[0].colInfo.sizeOf(c))`),heights=(...r)=>ev(`${JSON.stringify(r)}.map(r=>__b.sheets[0].rowInfo.sizeOf(r))`);
+const drag=async(x,y,dx,dy,drop=true)=>{await mouse('mousePressed',x,y);await mouse('mouseMoved',x+dx/2,y+dy/2);await mouse('mouseMoved',x+dx,y+dy);if(drop)await mouse('mouseReleased',x+dx,y+dy)};
+const twice=async(x,y)=>{for(const c of[1,2]){await mouse('mousePressed',x,y,{clickCount:c});await mouse('mouseReleased',x,y,{clickCount:c})}};
+const press=async(x,y,o)=>{await mouse('mousePressed',x,y,o);await mouse('mouseReleased',x,y,o)};
+const cursor=async(x,y)=>{await mouse('mouseMoved',x,y,{button:'none',buttons:0});return ev(`__i.view.scroller.style.cursor`)};
+let q=await rect(0,1);ok('境目でマウスの形が変わる',[await cursor(q.x+2,10),await cursor(q.x+50,10),await cursor(20,(await rect(3,0)).y-1),await cursor(q.x+50,60)],['col-resize','default','row-resize','']);
+await drag(q.x-2,10,60,0,false);await shot('width-drag');ok('動かしている間は変えない',await widths(0),[104]);await mouse('mouseReleased',q.x+58,10);
+ok('ドラッグで列幅が変わる',[await widths(0,1),JSON.parse(await st()).n-n0],[[164,104],1]);
+q=await rect(3,0);await drag(20,q.y-1,5,34);ok('ドラッグで行の高さが変わる',await heights(1,2,3),[26,60,26]);
+// 幅が違っても、描いた所、押した所、入力欄がそろう
+await click(4,2);ok('押した所のセル',JSON.parse(await st()).a,[4,2]);
+ok('入力欄がセルに重なる',await ev(`(()=>{const e=__i.editor.getBoundingClientRect(),q=__i.view.rect(4,2);return[e.x-q.x,e.y-q.y,q.w-e.width,q.h-e.height]})()`),[0,0,1,1]);
+await ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:4,left:2,bottom:4,right:2},style:{fill:'#ffe08a'}});__i.refresh()})()`);
+ok('描いた所',await ev(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(4,2),at=(x,y)=>v.g.getImageData(x*s,y*s,1,1).data[2];v.draw();return[at(q.x+4,q.y+5),at(q.x+q.w-6,q.y+5),at(q.x+q.w+3,q.y+5),at(q.x+4,q.y+q.h+4)]})()`),[138,138,255,255]);
+await shot('sizes');
+q=await rect(0,1);await drag(q.x-1,10,-400,0);ok('細くしすぎない',await widths(0),[10]);await click(1,1);await press((await rect(1,0)).x+5,(await rect(1,0)).y+10);await key('F2');ok('細い列でも読める大きさで編集する',await ev(`__i.editor.offsetWidth`),103);await shot('narrow');await key('Escape');
+q=await rect(0,1);await twice(q.x-1,10);{const w=(await widths(0))[0];ok('ダブルクリックで中身に合う',w>70&&w<110,true)}await shot('fit');
+q=await rect(0,1);n=JSON.parse(await st()).n;await press(q.x-1,10);await drag(q.x-1,10,80,0,false);await key('Escape');await mouse('mouseReleased',q.x+79,10);ok('押しただけや、Escでは変わらない',JSON.parse(await st()).n,n);
+q=await rect(3,0);await twice(20,q.y-1);ok('行のダブルクリックでふつうの高さ',await heights(2),[26]);
+// 見出しでまるごと選ぶ
+const center=async(r,c)=>{const q=await rect(r,c);return[q.x+q.w/2,q.y+q.h/2]};
+await ev(`__i.view.scroller.scrollTo(0,3000)`);await press((await center(0,1))[0],10);ok('列をまるごと選ぶ。画面は動かない',[JSON.parse(await st()).r,await ev(`__i.view.scroller.scrollTop`)],[[0,1,9999,1],3000]);
+await key('ArrowRight',8);ok('Shift+→で列を足す',[JSON.parse(await st()).r,await ev(`__i.view.scroller.scrollTop`)],[[0,1,9999,2],3000]);await ev(`__i.view.scroller.scrollTo(0,0)`);await shot('columns');
+await drag((await rect(0,2)).x-1,10,30,0);ok('選んだ列が全部同じ幅になる',await widths(1,2,3),[134,134,104]);
+await twice((await rect(0,3)).x-1,10);{const[a,b]=await widths(1,2);ok('選んだ列が、それぞれ中身に合う',a<134&&b<134&&a>20&&b>20,true)}
+await mouse('mousePressed',20,(await center(2,0))[1]);await mouse('mouseMoved',300,(await center(4,0))[1]);await mouse('mouseReleased',300,(await center(4,0))[1]);ok('行の見出しのドラッグ',JSON.parse(await st()).r,[2,0,4,99]);await shot('rows');
+await press(20,(await center(6,0))[1],{modifiers:8});ok('Shiftで行を広げる',JSON.parse(await st()).r,[2,0,6,99]);
+await press(20,10);ok('左上の角で全部',JSON.parse(await st()).r,[0,0,9999,99]);
+await click(8,0);await type('=(1');await press((await center(0,2))[0],10);ok('読めない式を打っていたら、選ばせない',[JSON.parse(await st()).mode,JSON.parse(await st()).a],['edit',[8,0]]);await key('Escape');
+// 最後の列を広げても、端まで見える
+await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:[[99,600],[50,1500]]});__s.moveTo(0,99);__i.view.reveal(__s.active);__i.refresh()})()`);ok('広げた最後の列が見える',await ev(`(()=>{const q=__i.view.rect(0,99);return q.x+q.w-__i.view.scroller.clientWidth})()`),0);
+await ev(`(()=>{__s.moveTo(0,50);__i.view.reveal(__s.active);__i.refresh()})()`);ok('画面より広い列は、左の端を見せる',(await rect(0,50)).x,56);await ev(`__i.view.scroller.scrollTo(0,0)`);
+// 全部の列を細くすると、表の右に余白が出る
+await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,10])});__i.refresh()})()`);await shot('all-narrow');
+await key('z',4);while(JSON.parse(await st()).n>n0)await key('z',4);ok('幅と高さも全部取り消せる',[await widths(0,1,2,99),await heights(2)],[[104,104,104,104],[26]]);await ev(`__i.view.scroller.scrollTo(0,0)`)}
 await click(9,1); // 表の下の、何もない所から始める
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス
 await ev(`__i.view.scroller.scrollTo(0,0)`);await type('端');ok('入力で見える所へ戻る',await ev(`__i.view.scroller.scrollTop>200000`),true);await key('Escape');ok('フォーカス',await ev(`document.activeElement.id`),'editor');
 // 性能：100万セルを入れて、描画とスクロール
-console.log(await ev(`(async()=>{const c=[];for(let r=0;r<10000;r++)for(let k=0;k<100;k++)c.push([r,k,makeCellX(r*k)]);let t=performance.now();__h.run({name:'setCells',sheet:1,cells:c});const w=performance.now()-t;const v=__i.view,ds=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();ds.push(performance.now()-t)}ds.sort((a,b)=>a-b);const fs=[];let l=await new Promise(requestAnimationFrame);for(let i=0;i<120;i++){v.scroller.scrollTo(i*10,i*700);const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}fs.sort((a,b)=>a-b);return JSON.stringify({write1M_ms:w|0,draw_median:ds[100],draw_max:ds[199],frame_median:fs[60],frame_max:fs[119]})})()`));
+console.log(await ev(`(async()=>{const c=[];for(let r=0;r<10000;r++)for(let k=0;k<100;k++)c.push([r,k,makeCellX(r*k)]);let t=performance.now();__h.run({name:'setCells',sheet:1,cells:c});const w=performance.now()-t;const v=__i.view,ds=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();ds.push(performance.now()-t)}ds.sort((a,b)=>a-b);__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,60+i%7*20])});__h.run({name:'setRowInfo',sheet:1,sizes:Array.from({length:10000},(_,i)=>[i,20+i%5*4])});__i.refresh();const es=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();es.push(performance.now()-t)}es.sort((a,b)=>a-b);const fs=[];let l=await new Promise(requestAnimationFrame);for(let i=0;i<120;i++){v.scroller.scrollTo(i*10,i*700);const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}fs.sort((a,b)=>a-b);return JSON.stringify({write1M_ms:w|0,draw_median:ds[100],draw_max:ds[199],sized_median:es[100],sized_max:es[199],frame_median:fs[60],frame_max:fs[119]})})()`));
 // 警告を出すと、画面なしのChromeは描画を止める。必ず最後に試す
 await key('ArrowRight',4);const u=JSON.parse(await st()).n;await clip('paste','1\t2');ok('はみ出す貼り付けは断る',JSON.parse(await st()).n,u);
 console.log('写真',D);console.log(bad?`NG ${bad}`:'ALL OK');p.kill();process.exit(bad?1:0);

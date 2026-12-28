@@ -43,7 +43,25 @@ const COMMANDS = {
     if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');
     return COMMANDS.setCells(book, { sheet: id, ...restyle(book.sheet(id), range, book.styles.changer(style)) });
   },
+
+  /** sizes は [行, 高さ] の並び。null なら、ふつうの高さに戻す */
+  setRowInfo(book, { sheet: id, sizes }) {
+    return COMMANDS.setCells(book, { sheet: id, cells: [], rows: resize(book.sheet(id).rowInfo, sizes) });
+  },
+
+  /** sizes は [列, 幅] の並び。null なら、ふつうの幅に戻す */
+  setColInfo(book, { sheet: id, sizes }) {
+    return COMMANDS.setCells(book, { sheet: id, cells: [], cols: resize(book.sheet(id).colInfo, sizes) });
+  },
 };
+
+/** 大きさを変えた行や列。setCells に渡す形 @param {Lines} lines */
+function resize(lines, sizes) {
+  return sizes.map(([n, size]) => {
+    if (size !== null && !(Number.isInteger(size) && size >= MIN_SIZE && size <= MAX_SIZE)) throw new RangeError(`幅や高さにできません：${size}`);
+    return [n, withInfo(lines.get(n), { size: size === lines.normal ? null : size })];
+  });
+}
 
 const MAX_UNDO = 100;
 

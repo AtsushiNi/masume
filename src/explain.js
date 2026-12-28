@@ -4,24 +4,49 @@ const MAX_TREE = 200;
 
 /**
  * 計算しながら、途中の答えを全部残す。cause は、最初にエラーになった所
- * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null }} Report
- * @param {string} text @param {ReadValue} read @returns {Report} @throws {ReadError}
+ * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, loop: number[]|null }} Report
+ * @param {string} text @param {ReadValue} read @param {number[]|null} [loop] 番地が輪になっていれば、その道（Answers.loopOf）
+ * @returns {Report} @throws {ReadError}
  */
-function inspectFormula(text, read) {
+function inspectFormula(text, read, loop = null) {
   const root = parseFormula(text);
   const values = new Map();
+  if (loop) {
+    // 計算はしていないので、式の全体と、輪へ続く番地にだけ答えを付ける
+    const cause = [...refsIn(root)].find((ref) => reaches(ref, loop[1] ?? loop[0]));
+    for (const node of [ungroup(root), cause]) values.set(node, ERRORS.LOOP);
+    return { text, root, value: ERRORS.LOOP, values, cause, loop };
+  }
   let cause = null;
   const value = answerOf(root, read, (node, answer) => {
     values.set(node, answer);
     if (answer instanceof CellError) cause ??= node;
   });
-  return { text, root, value, values, cause };
+  return { text, root, value, values, cause, loop };
+}
+
+/** 番地か範囲が、その場所を含むか */
+function reaches(ref, key) {
+  const { cells, ranges } = readsOf(ref);
+  const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];
+  return cells.has(key) || ranges.some(({ top, left, bottom, right }) => row >= top && row <= bottom && col >= left && col <= right);
+}
+
+/** 輪の道を、A1 → B1 → A1 のように書く。長ければ途中を省く */
+function loopText(loop) {
+  const names = loop.map((key) => address({ row: Math.floor(key / MAX_COLS), col: key % MAX_COLS }));
+  return [...(names.length > 5 ? [...names.slice(0, 4), '…'] : names), names[0]].join(' → ');
 }
 
 /** エラーの理由と、直す所の位置 @param {Report} report @returns {{ message: string, start: number, end: number }|null} エラーでなければ null */
-function explainError({ text, value, values, cause }) {
+function explainError({ text, value, values, cause, loop }) {
   if (!cause) return null;
   const at = ({ start, end }, message) => ({ message, start, end });
+  if (loop) {
+    const [self] = loopText(loop).split(' ');
+    if (loop.length === 1) return at(cause, `${self} の式が、${self} 自身を使っています。いつまでも答えが出ないので、ほかのセルを使う式に直してください`);
+    return at(cause, `番地が輪になっています（${loopText(loop)}）。いつまでも答えが出ないので、どれか1つを直して、輪を切ってください`);
+  }
   const source = shorten(text.slice(cause.start, cause.end));
   if (cause.type === 'cell' && inTable(cause.row, cause.col)) {
     return at(cause, `${address(cause)} のエラー（${value.code}）が伝わっています。${address(cause)} を直すと、ここも直ります`);

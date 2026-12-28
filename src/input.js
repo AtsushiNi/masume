@@ -126,7 +126,7 @@ class Input {
     const single = top === bottom && left === right;
     if (told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
     this.told = { row, col, cell, single, version: history.version };
-    const report = cell?.formula ? inspectFormula(cell.formula, (r, c) => this.sheet.get(r, c)) : null;
+    const report = cell?.formula ? inspectFormula(cell.formula, (r, c) => this.sheet.get(r, c), this.sheet.answers.loopOf(row, col)) : null;
     const reason = report && single ? explainError(report) : null;
     if (reason) this.say(report.text, reason);
     else this.message.hidden = true;

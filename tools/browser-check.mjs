@@ -11,7 +11,7 @@ const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
-writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.__i=new Input($('));
+writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.__i=new Input($('));
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,640','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},40000);
 let id=0,buf='',sid;const wait=new Map();
@@ -94,6 +94,11 @@ await key('ArrowUp');ok('本人の確認：9 と、エラーの説明',[await ge
 await click(1,3);await type('=B2*C2');await key('Enter');ok('番地の計算',await get(1,3),57600);
 await click(1,1);await type('500');await key('Enter');ok('元の値を変えると答えも変わる',await get(1,3),60000);await key('z',4);ok('取り消すと答えも戻る',await get(1,3),57600);
 await click(2,3);await type('=B2/B20');await key('Enter');await key('ArrowUp');ok('空のセルで割った説明',await msg(),['B20','0で割っています。B20 は空なので、0とみなします']);await shot('reference');
+// 循環
+const text=(r,c)=>ev(`toTextX(__b.sheets[0].get(${r},${c}))`);
+await click(4,3);await type('=D5');await key('Enter');await key('ArrowUp');ok('自分を読む式の説明',[await text(4,3),(await msg())?.[0],(await msg())?.[1].startsWith('D5 の式が、D5 自身を使っています')],['#循環!','D5',true]);await shot('loop-self');
+await type('=D6');await key('Enter');await type('=D5+1');await key('Enter');await key('ArrowUp');ok('輪の説明',[await text(4,3),await text(5,3),(await msg())?.[0],(await msg())?.[1].includes('（D6 → D5 → D6）')],['#循環!','#循環!','D5',true]);await shot('loop');
+await type('7');await key('Enter');await key('ArrowUp');ok('輪を切ると元に戻る',[await get(4,3),await get(5,3),await msg()],[7,7,null]);
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

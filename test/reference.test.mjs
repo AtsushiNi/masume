@@ -89,14 +89,3 @@ test('木には、番地のセルの値も出る', () => {
   const { nodes } = layoutTree(inspectFormula('=B1*A1', t.read));
   assert.deepEqual(nodes.map((n) => [n.label, n.value]), [['*', '0'], ['B1', '480'], ['A1', '（空）']]);
 });
-
-test('番地が輪になっていても、固まらない（説明は18-3で作る）', () => {
-  const t = start();
-  t.type(0, 0, '=A1');
-  assert.equal(t.sheet.get(0, 0), ERRORS.NOT_YET);
-  t.type(0, 0, '=B1+1');
-  t.type(0, 1, '=A1+1');
-  assert.equal(t.sheet.get(0, 0), ERRORS.NOT_YET);
-  t.type(0, 1, '5');
-  assert.equal(t.sheet.get(0, 0), 6, '輪を切れば元に戻る');
-});

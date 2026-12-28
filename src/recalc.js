@@ -5,6 +5,18 @@ function keyOf(row, col) {
   return row * MAX_COLS + col;
 }
 
+/** 式の中の番地と範囲を、書かれた順に返す @param {Node} tree @returns {Generator<CellToken|RangeToken>} */
+function* refsIn(tree) {
+  const rest = [tree];
+  while (rest.length) {
+    const node = rest.pop();
+    if (node.type === 'cell' || node.type === 'range') yield node;
+    else if (node.type === 'binary') rest.push(node.right, node.left);
+    else if (node.type === 'call') rest.push(...node.args.toReversed());
+    else if (node.value?.type) rest.push(node.value);
+  }
+}
+
 /**
  * 式が読むセルと範囲。計算で読まずに終わるものも入れる。表の外は入れない
  * @param {Node} tree @returns {{ cells: Set<number>, ranges: Range[] }}
@@ -12,17 +24,13 @@ function keyOf(row, col) {
 function readsOf(tree) {
   const cells = new Set();
   const ranges = [];
-  const rest = [tree];
-  while (rest.length) {
-    const node = rest.pop();
-    if (node.type === 'cell') {
-      if (inTable(node.row, node.col)) cells.add(keyOf(node.row, node.col));
-    } else if (node.type === 'range') {
-      const range = rangeOf(node);
+  for (const ref of refsIn(tree)) {
+    if (ref.type === 'cell') {
+      if (inTable(ref.row, ref.col)) cells.add(keyOf(ref.row, ref.col));
+    } else {
+      const range = rangeOf(ref);
       if (range !== ERRORS.REF) ranges.push(range);
-    } else if (node.type === 'binary') rest.push(node.right, node.left);
-    else if (node.type === 'call') rest.push(...node.args);
-    else if (node.value?.type) rest.push(node.value);
+    }
   }
   return { cells, ranges };
 }
@@ -124,30 +132,62 @@ class Answers {
     }
   }
 
-  /** 読むセルを先に計算してから、自分を計算する。長くつながっていても落ちないよう、呼び出しを重ねずに積んでおく */
+  /**
+   * 読むセルを先に計算してから、自分を計算する。長くつながっていても落ちないよう、呼び出しを重ねずに積んでおく。
+   * たどった順の番号を付け、計算の済んでいない式へ戻ったら輪。back は、そこから戻れる一番早い番号。
+   * 自分より前へ戻れない式まで来たら、そこから後ろに残っている式が、1つの輪になる
+   */
   compute(target) {
     const path = [];
-    const open = new Set(); // 計算を始めて、まだ終わっていない式
+    const waiting = new Map(); // 答えが決まっていない式と、その番号
+    const order = []; // 同じ式を、番号の順に並べたもの
     const enter = (key) => {
-      open.add(key);
-      path.push({ key, needs: this.formulasReadBy(this.formulas.get(key)) });
+      const number = order.length;
+      waiting.set(key, number);
+      order.push(key);
+      path.push({ number, back: number, loops: false, needs: this.formulasReadBy(this.formulas.get(key)) });
     };
     enter(target);
     while (path.length) {
-      const { key, needs } = path.at(-1);
-      const next = needs.next();
-      if (next.done) {
-        this.results.set(key, answerOf(this.formulas.get(key).tree, (row, col) => this.read(row, col)));
-        open.delete(key);
-        path.pop();
-      } else if (!this.results.has(next.value) && !open.has(next.value)) enter(next.value);
+      const step = path.at(-1);
+      const next = step.needs.next();
+      if (!next.done) {
+        const key = next.value;
+        if (this.results.has(key)) continue;
+        if (waiting.has(key)) {
+          step.back = Math.min(step.back, waiting.get(key));
+          step.loops = true;
+        } else enter(key);
+        continue;
+      }
+      path.pop();
+      const parent = path.at(-1);
+      if (parent) parent.back = Math.min(parent.back, step.back);
+      if (step.back < step.number) continue; // 輪の途中。輪の始まりで、まとめて決める
+      const group = order.splice(step.number);
+      const inLoop = group.length > 1 || step.loops;
+      for (const key of group) {
+        waiting.delete(key);
+        this.results.set(key, inLoop ? ERRORS.LOOP : answerOf(this.formulas.get(key).tree, (row, col) => this.sheet.get(row, col)));
+      }
     }
   }
 
-  /** 計算の途中で読む値。番地が輪になっているときだけ、答えがまだない。説明は18-3で作る @returns {Value} */
-  read(row, col) {
-    const cell = this.sheet.getCell(row, col);
-    if (!cell?.formula) return cell?.value ?? null;
-    return this.results.get(keyOf(row, col)) ?? ERRORS.NOT_YET;
+  /** そのセルから、読むセルをたどって自分に戻る、一番短い道 @returns {number[]|null} 自分から始まる場所の並び。輪の中でなければ null */
+  loopOf(row, col) {
+    if (this.sheet.get(row, col) !== ERRORS.LOOP) return null;
+    const start = keyOf(row, col);
+    const from = new Map([[start, null]]); // どこから来たか。足した順にたどる
+    for (const key of from.keys()) {
+      for (const next of this.formulasReadBy(this.formulas.get(key))) {
+        if (next === start) {
+          const loop = [];
+          for (let at = key; at !== null; at = from.get(at)) loop.push(at);
+          return loop.reverse();
+        }
+        if (!from.has(next) && this.results.get(next) === ERRORS.LOOP) from.set(next, key);
+      }
+    }
+    return null; // 輪を読んでいるだけ
   }
 }

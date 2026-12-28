@@ -14,7 +14,8 @@ const ERRORS = {
   NUM: new CellError('#NUM!'),
   NAME: new CellError('#NAME?'),
   REF: new CellError('#REF!'),
-  NOT_YET: new CellError('#未対応'), // 関数と、輪になった番地。18日目に消す
+  LOOP: new CellError('#循環!'), // 番地が輪になっている。本家には記号がない
+  NOT_YET: new CellError('#未対応'), // 関数。18-4で消す
 };
 
 /** @typedef {number|string|boolean|null|CellError} Value 計算の途中と答えの値。null は空のセル */

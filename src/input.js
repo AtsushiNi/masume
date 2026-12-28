@@ -243,17 +243,18 @@ class Input {
     const own = this.clip && normalizeNewlines(this.clip.text) === text ? this.clip : null;
     const block = own ? own.block : textToBlock(text);
     if (!block) return;
-    const range = pasteRange(block, this.selection.range());
+    // 切り取りは、動かすだけ。広く選んでいても繰り返さない
+    const cut = own?.cut && own.version === this.history.version;
+    const place = this.selection.range();
+    const range = pasteRange(block, cut ? { ...place, bottom: place.top, right: place.left } : place);
     if (!range) {
       alert('表の端からはみ出すので、貼り付けられません。');
       return;
     }
-    const cut = own?.cut && own.version === this.history.version;
-    this.history.begin();
-    if (cut) this.setCells(own.block.cells.map(([row, col]) => [own.range.top + row, own.range.left + col, null]));
-    this.setCells(pasteCells(this.sheet, block, range));
-    this.history.end();
-    if (cut) this.clip = null;
+    if (cut) {
+      runMove(this.history, this.sheet, own.range, range);
+      this.clip = null;
+    } else this.setCells(pasteCells(this.sheet, block, range, own?.range));
     this.selection.select(range);
     this.refresh();
   }

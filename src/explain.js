@@ -9,7 +9,7 @@ const MAX_TREE = 200;
  * @returns {Report} @throws {ReadError}
  */
 function inspectFormula(text, read, loop = null) {
-  const root = parseFormula(text);
+  const root = parseFormula(text, Infinity);
   const values = new Map();
   if (loop) {
     // 計算はしていないので、式の全体と、輪へ続く番地にだけ答えを付ける
@@ -60,6 +60,10 @@ function explainError({ text, value, values, cause, from, loop }) {
   const source = shorten(text.slice(cause.start, cause.end));
   const origin = cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : from;
   if (origin) return at(cause, `${address(origin)} のエラー（${value.code}）が伝わっています。${address(origin)} を直すと、ここも直ります`);
+  if (cause.type === 'error') {
+    if (value === ERRORS.REF) return at(cause, `読んでいたセルの番地が、表の外へ出てなくなりました。「${source}」を、正しい番地に書き直してください`);
+    return at(cause, `式の中に、エラーの記号「${source}」が書いてあります。数や番地に書き直してください`);
+  }
   if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
   if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、まとめて計算する関数の括弧の中に、そのまま書きます');
   if (value === ERRORS.DIV) {

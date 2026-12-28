@@ -77,8 +77,11 @@ function pasteRange({ height, width }, { top, left, bottom, right }) {
   return inTable(range.bottom, range.right) ? range : null;
 }
 
-/** 貼り付けで変わるセル。setCells に渡す形 */
-function pasteCells(sheet, block, range) {
+/**
+ * 貼り付けで変わるセル。setCells に渡す形
+ * @param {Range|null} [source] この表からコピーしたなら、元の範囲。式の番地を、動いた分だけずらす。ほかのソフトの文字なら、ずらさない
+ */
+function pasteCells(sheet, block, range, source = null) {
   const out = Array.from(sheet.cellsIn(range), ([row, col]) => [row, col, null]);
   const { top, left, bottom, right } = range;
   const existing = new Map(out.map((item) => [item[0] * MAX_COLS + item[1], item]));
@@ -86,10 +89,41 @@ function pasteCells(sheet, block, range) {
     for (let c = left; c <= right; c += block.width) {
       for (const [row, col, cell] of block.cells) {
         const old = existing.get((r + row) * MAX_COLS + c + col);
-        if (old) old[2] = cell;
-        else out.push([r + row, c + col, cell]);
+        const pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r - source.top, c - source.left)) : cell;
+        if (old) old[2] = pasted;
+        else out.push([r + row, c + col, pasted]);
       }
     }
   }
   return out;
+}
+
+/**
+ * 切り取った四角を動かす。式の文字はそのままで、動いたセルを読む式のほうが追いかける。全部で取り消し1回分
+ * @param {History} history @param {Sheet} sheet @param {Range} source @param {{ top: number, left: number }} target 動かす先の左上
+ * @returns {Range} 動いた先
+ */
+function runMove(history, sheet, source, { top, left }) {
+  const rows = top - source.top;
+  const cols = left - source.left;
+  const dest = { top, left, bottom: source.bottom + rows, right: source.right + cols };
+  if (!rows && !cols) return dest;
+  const follow = (cell) => (cell.formula ? withFormula(cell, followFormula(cell.formula, source, rows, cols)) : cell);
+  const inside = (range, row, col) => row >= range.top && row <= range.bottom && col >= range.left && col <= range.right;
+
+  const moved = new Map(); // 動く四角と動いた先の、新しい中身
+  for (const [row, col] of [...sheet.cellsIn(source), ...sheet.cellsIn(dest)]) moved.set(keyOf(row, col), [row, col, null]);
+  for (const [row, col, cell] of sheet.cellsIn(source)) moved.set(keyOf(row + rows, col + cols), [row + rows, col + cols, follow(cell)]);
+  const followers = [];
+  for (const [row, col, cell] of sheet.cellsIn({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 })) {
+    if (!cell.formula || inside(source, row, col) || inside(dest, row, col)) continue;
+    const next = follow(cell);
+    if (next !== cell) followers.push([row, col, next]);
+  }
+
+  history.begin();
+  history.run({ name: 'setCells', sheet: sheet.id, cells: followers, follow: true });
+  history.run({ name: 'setCells', sheet: sheet.id, cells: [...moved.values()] });
+  history.end();
+  return dest;
 }

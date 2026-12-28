@@ -82,6 +82,8 @@ function leafValue(node, read, note) {
     case 'string':
     case 'boolean':
       return node.value;
+    case 'error':
+      return Object.values(ERRORS).find(({ code }) => code === node.value);
     case 'empty':
       return null;
     case 'name':

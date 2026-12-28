@@ -5,7 +5,7 @@
  * @typedef {{ type: 'cell', row: number, col: number, absRow: boolean, absCol: boolean, start: number, end: number }} CellToken
  * @typedef {{ type: 'range', from: CellToken, to: CellToken, start: number, end: number }} RangeToken
  * @typedef {{ type: 'number', value: number, start: number, end: number }} NumberToken
- * @typedef {{ type: 'string'|'name'|'op'|'open'|'close'|'comma', value: string, start: number, end: number }} TextToken
+ * @typedef {{ type: 'string'|'error'|'name'|'op'|'open'|'close'|'comma', value: string, start: number, end: number }} TextToken
  * @typedef {CellToken|RangeToken|NumberToken|TextToken} Token
  */
 
@@ -27,6 +27,7 @@ const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?/y;
 const NAME = /[\p{L}_][\p{L}\p{M}\p{N}_.]*/uy;
 const CELL = /(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\p{L}\p{M}\p{N}_.$])/uy;
 const OPERATOR = /<=|>=|<>|[-+*/^&%=<>≦≧≠]/y;
+const ERROR = /#(?:REF!|DIV\/0!|VALUE!|NUM!|NAME\?)/iy;
 const COLON = /\s*:\s*/y;
 const CALL = /\s*\(/y;
 
@@ -85,6 +86,8 @@ function tokenize(text, from = 0) {
       const value = Number(m[0]);
       if (!Number.isFinite(value)) throw new ReadError('数が大きすぎます', pos, end);
       push('number', value, end);
+    } else if ((m = match(ERROR))) {
+      push('error', m[0].toUpperCase(), pos + m[0].length);
     } else if (ONE_CHAR[c]) {
       push(ONE_CHAR[c], c, pos + 1);
     } else if ((m = match(OPERATOR))) {

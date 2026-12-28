@@ -104,6 +104,13 @@ await click(7,1);await type('=SUM(B2:B7)');await key('Enter');ok('合計',await 
 await click(1,1);await type('1480');await key('Enter');ok('元の値を変えると合計も変わる',await get(7,1),4553);await key('z',4);
 await click(8,1);await type('=SUM(B2:E3)');await key('Enter');await key('ArrowUp');ok('範囲の中のエラーの説明',await msg(),['B2:E3','E2 のエラー（#DIV/0!）が伝わっています。E2 を直すと、ここも直ります']);await shot('function');
 await type('=ROUND(1)');await key('Enter');ok('渡すものが足りない',(await msg())?.[0],'ROUND(1)');await shot('arguments');await key('Escape');
+// 式のコピーと切り取り
+await click(1,3);await clip('copy');await click(2,3);{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(4,3))`));await mouse('mousePressed',q.x+40,q.y+12,{modifiers:8});await mouse('mouseReleased',q.x+40,q.y+12,{modifiers:8})}
+n=JSON.parse(await st()).n;await clip('paste');ok('式のコピーで番地がずれる',[await formula(1,3),await formula(2,3),await formula(4,3),await get(3,3),JSON.parse(await st()).n-n],['=B2*C2','=B3*C3','=B5*C5',30800,1]);await shot('copy-formula');
+await click(1,1);await clip('cut');await click(1,6);await key('ArrowDown',8);n=JSON.parse(await st()).n;await clip('paste');ok('切り取ると、読んでいた式が追う',[await formula(1,3),await get(1,3),await get(1,1),await get(1,6),await get(2,6),JSON.parse(await st()).r,JSON.parse(await st()).n-n],['=G2*C2',57600,null,480,null,[1,6,1,6],1]);await shot('cut-formula');
+await key('z',4);ok('切り取りは1回で戻る',[await formula(1,3),await get(1,1),await get(1,6)],['=B2*C2',480,null]);
+await click(1,3);await clip('copy');await click(0,3);await clip('paste');await click(1,3);await clip('copy');await click(1,0);const was=await get(1,0);await clip('paste');ok('表の外へずれた番地の説明',[await formula(1,0),(await msg())?.[0]],['=#REF!*#REF!','#REF!']);await shot('ref-error');await key('z',4);ok('戻る',await get(1,0),was);
+await click(9,1); // 前の試験の位置に戻す
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

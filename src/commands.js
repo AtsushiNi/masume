@@ -3,8 +3,8 @@
  * 先に全部を確かめてから書き始める。ボタン、キー操作、マクロは、すべてここを通る。
  */
 const COMMANDS = {
-  /** cells は [行, 列, Cell または null] の並び */
-  setCells(book, { sheet: id, cells }) {
+  /** cells は [行, 列, Cell または null] の並び。follow は、ほかのセルが動いたのにつられて直した式の印 */
+  setCells(book, { sheet: id, cells, follow = false }) {
     const sheet = book.sheet(id);
     for (const [row, col] of cells) {
       if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
@@ -16,7 +16,7 @@ const COMMANDS = {
       before.push([row, col, old]);
       sheet.setCell(row, col, cell);
     }
-    return before.length ? { name: 'setCells', sheet: id, cells: before.reverse() } : null;
+    return before.length ? { name: 'setCells', sheet: id, cells: before.reverse(), follow } : null;
   },
 };
 
@@ -96,12 +96,13 @@ class History {
   }
 }
 
-/** 最後に変わったシートと、そこで変わったセルを囲む範囲 */
+/** 最後に変わったシートと、そこで変わったセルを囲む範囲。つられて直した式は、ほかに変わったものがあれば入れない */
 function changedPlace(commands) {
   const sheet = commands.at(-1).sheet;
   const range = { top: Infinity, left: Infinity, bottom: -1, right: -1 };
-  for (const command of commands) {
-    if (command.sheet !== sheet) continue;
+  const inSheet = commands.filter((command) => command.sheet === sheet);
+  const main = inSheet.filter((command) => !command.follow);
+  for (const command of main.length ? main : inSheet) {
     for (const [row, col] of command.cells) {
       range.top = Math.min(range.top, row);
       range.left = Math.min(range.left, col);

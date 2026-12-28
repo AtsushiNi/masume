@@ -3,7 +3,7 @@
 /**
  * 木の1か所。start と end は、字句と同じく元の文字の中での位置。番地と範囲は、字句をそのまま使う
  * @typedef {{ start: number, end: number } & (
- *   { type: 'number', value: number } | { type: 'string', value: string } | { type: 'boolean', value: boolean } |
+ *   { type: 'number', value: number } | { type: 'string', value: string } | { type: 'error', value: string } | { type: 'boolean', value: boolean } |
  *   { type: 'name', name: string } | { type: 'empty' } | { type: 'group', value: Node } |
  *   { type: 'unary', op: '+'|'-', value: Node } | { type: 'percent', value: Node } |
  *   { type: 'binary', op: string, left: Node, right: Node } | { type: 'call', name: string, args: Node[] }
@@ -17,9 +17,13 @@ const MAX_NEST = 64;
 /** 演算子の強さ。大きいほど先に計算する。符号と % は、どれよりも先 */
 const STRENGTH = { '=': 1, '<>': 1, '<': 1, '>': 1, '<=': 1, '>=': 1, '&': 2, '+': 3, '-': 3, '*': 4, '/': 4, '^': 5 };
 
-/** セルの数式を読む @param {string} text 先頭の = を含む @returns {Node} @throws {ReadError} */
-function parseFormula(text) {
-  if (text.length > MAX_FORMULA) throw new ReadError(`式が長すぎます。${MAX_FORMULA}文字までにしてください`, MAX_FORMULA, text.length);
+/**
+ * セルの数式を読む
+ * @param {string} text 先頭の = を含む @param {number} [max] 長さの上限。セルに入ったあとの式は、番地がずれて長くなることがあるので、上限なしで読む
+ * @returns {Node} @throws {ReadError}
+ */
+function parseFormula(text, max = MAX_FORMULA) {
+  if (text.length > max) throw new ReadError(`式が長すぎます。${max}文字までにしてください`, max, text.length);
   return parseTokens(tokenize(text, 1), text);
 }
 

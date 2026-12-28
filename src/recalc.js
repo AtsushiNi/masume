@@ -98,7 +98,7 @@ class Answers {
   link(key) {
     const formula = this.sheet.getCell(Math.floor(key / MAX_COLS), key % MAX_COLS)?.formula;
     if (!formula) return;
-    const tree = parseFormula(formula);
+    const tree = parseFormula(formula, Infinity);
     const { cells, ranges } = readsOf(tree);
     this.formulas.set(key, { tree, cells, ranges });
     this.formulaCols.set(key % MAX_COLS, (this.formulaCols.get(key % MAX_COLS) ?? 0) + 1);

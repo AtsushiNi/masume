@@ -14,6 +14,11 @@ function makeCell(value, formula = null) {
   return value === null && formula === null ? null : Object.freeze({ value, formula, style: 0 });
 }
 
+/** 式だけを差し替えたセル。同じなら、元のセルのまま @param {Cell} cell @returns {Cell} */
+function withFormula(cell, formula) {
+  return formula === cell.formula ? cell : Object.freeze({ ...cell, formula });
+}
+
 function sameCell(a, b) {
   if (a === b) return true;
   return !!a && !!b && a.value === b.value && a.formula === b.formula && a.style === b.style;

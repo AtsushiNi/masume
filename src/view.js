@@ -190,3 +190,67 @@ class View {
     g.fillText(text, x + w / 2, y + h / 2 + 0.5);
   }
 }
+
+const TREE_W = 76;
+const TREE_H = 64;
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** 選んだセルの式を、木の形で見せるパネル */
+class TreePanel {
+  constructor(element) {
+    this.element = element;
+    [this.button, this.body] = element.children;
+    this.report = null;
+    element.addEventListener('mousedown', (e) => e.preventDefault()); // 入力欄からフォーカスを外さない
+    this.button.addEventListener('click', () => {
+      this.body.hidden = !this.body.hidden;
+      this.button.setAttribute('aria-expanded', String(!this.body.hidden));
+      this.draw();
+    });
+  }
+
+  /** @param {Report|null} report 式のセルでなければ null */
+  show(report) {
+    this.report = report;
+    this.element.hidden = !report;
+    this.draw();
+  }
+
+  /** 選んだセルに重ならないよう、左右の反対側へ寄る */
+  avoid(x, width) {
+    const onLeft = x > width / 2;
+    Object.assign(this.element.style, { left: onLeft ? `${HEAD_W + 12}px` : 'auto', right: onLeft ? 'auto' : '24px' });
+  }
+
+  draw() {
+    if (!this.report || this.body.hidden) return;
+    const tree = layoutTree(this.report);
+    this.body.replaceChildren(tree ? this.picture(tree) : `式が大きいので、木を描けません（${MAX_TREE}個まで）`);
+  }
+
+  picture({ nodes, columns, rows }) {
+    const make = (name, attributes, ...children) => {
+      const element = document.createElementNS(SVG, name);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      element.append(...children);
+      return element;
+    };
+    const center = ({ x, depth }) => [(x + 0.5) * TREE_W, depth * TREE_H + 16];
+    const cut = (text) => ([...text].length > 8 ? `${[...text].slice(0, 7).join('')}…` : text);
+    const lines = nodes.filter((n) => n.parent).map((n) => {
+      const [x1, y1] = center(n.parent);
+      const [x2, y2] = center(n);
+      return make('line', { x1, y1: y1 + 32, x2, y2 });
+    });
+    const boxes = nodes.map((n) => {
+      const [x, y] = center(n);
+      const box = make('g', { class: [n.value !== null && 'step', n.isError && 'error', n.isCause && 'cause'].filter(Boolean).join(' ') });
+      box.append(make('rect', { x: x - 34, y: y - 13, width: 68, height: 26, rx: 13 }), make('text', { x, y }, cut(n.label)));
+      if (n.value !== null) box.append(make('text', { x, y: y + 23, class: 'answer' }, `${n.isError ? '' : '= '}${cut(n.value)}`));
+      return box;
+    });
+    const width = columns * TREE_W;
+    const height = (rows - 1) * TREE_H + 52;
+    return make('svg', { width, height, viewBox: `0 0 ${width} ${height}` }, ...lines, ...boxes);
+  }
+}

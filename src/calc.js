@@ -24,8 +24,8 @@ function inner(node) {
   return node.type === 'unary' || node.type === 'percent' || node.type === 'group' ? node.value : null;
 }
 
-/** @param {Node} node @returns {Value} */
-function evaluate(node) {
+/** @param {Node} node @param {(node: Node, value: Value) => void} [note] 途中の答えを、計算した順に受け取る @returns {Value} */
+function evaluate(node, note) {
   // 1+1+1+… のような長い式で呼び出しが深くならないよう、左の端まで下りてから、上へ戻りながら計算する
   const path = [];
   let leaf = node;
@@ -34,12 +34,15 @@ function evaluate(node) {
     leaf = next;
   }
   let value = leafValue(leaf);
+  note?.(leaf, value);
   while (path.length) {
-    if (value instanceof CellError) return value;
     const parent = path.pop();
-    if (parent.type === 'binary') value = calculate(parent.op, value, evaluate(parent.right));
-    else if (parent.type === 'percent') value = withNumbers((n) => n / 100, value);
-    else if (parent.type === 'unary' && parent.op === '-') value = withNumbers((n) => -n, value);
+    if (!(value instanceof CellError)) {
+      if (parent.type === 'binary') value = calculate(parent.op, value, evaluate(parent.right, note));
+      else if (parent.type === 'percent') value = withNumbers((n) => n / 100, value);
+      else if (parent.type === 'unary' && parent.op === '-') value = withNumbers((n) => -n, value);
+    }
+    note?.(parent, value);
   }
   return value;
 }

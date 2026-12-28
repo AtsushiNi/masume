@@ -73,6 +73,19 @@ await type(')');ok('直し始めると理由が消える',await msg(),null);awai
 await type('=(1');await key('Enter');await key('Escape');ok('理由が出ていてもEscで取りやめ',[await get(14,0),await msg(),JSON.parse(await st()).mode],[null,null,null]);
 await click(12,0);await key('ArrowDown',8);ok('式のコピーの文字は答え',await clip('copy'),'3\n9');await click(12,2);await clip('paste');ok('式の貼り付け',[await formula(12,2),await get(13,2)],['=1+2',9]);await key('z',4);ok('式の貼り付けの取り消し',[await get(12,2),await get(12,0)],[null,3]);
 await click(14,0);for(const f of['=1/3','=1/0','=1=1','=A1','=200000/3']){await type(f);await key('Enter')}await shot('formula');
+// エラーの説明と、式の木
+const panel=()=>ev(`(()=>{const t=document.getElementById('tree');return t.hidden?null:[...t.querySelectorAll('g')].map(g=>[...g.children].slice(1).map(x=>x.textContent).join(''))})()`);
+const box=id=>ev(`(()=>{const q=document.getElementById('${id}').getBoundingClientRect();return[q.left,q.top,q.right,q.bottom]})()`);
+await click(15,0);ok('エラーのセルを選ぶと説明が出る',[await msg(),await panel()],[['0','0で割っています。割る数を、0でない数にしてください'],[]]);
+{const q=await box('tree');await mouse('mousePressed',q[0]+20,q[1]+12);await mouse('mouseReleased',q[0]+20,q[1]+12)}
+ok('木のパネルを開く',[await panel(),await ev('document.activeElement.id'),JSON.parse(await st()).a],[['/#DIV/0!','1','0'],'editor',[15,0]]);await shot('tree-error');
+await click(16,0);ok('エラーでなければ説明は消える',[await msg(),await panel()],[null,['== TRUE','1','1']]);
+await click(15,0);await key('ArrowDown',8);ok('範囲を選んでいる間は説明を出さない',await msg(),null);
+await click(15,0);await key('F2');ok('編集を始めると説明は消える',await msg(),null);await key('Escape');ok('取りやめると、また出る',(await msg())?.[0],'0');
+await ev(`__i.view.scroller.scrollTo(0,2000)`);await shot('scrolled');ok('セルが画面の外なら、説明も隠れる',await ev(`getComputedStyle(document.getElementById('message')).visibility`),'hidden');await ev(`__i.view.scroller.scrollTo(0,0)`);
+await click(0,0);await click(14,7);await type('=(1+2)*3-10/4');await key('Enter');await key('ArrowUp');{const q=await box('tree'),c=JSON.parse(await ev(`JSON.stringify(__i.view.rect(14,7))`));ok('木は、選んだセルに重ならない',[q[2]<=c.x,await panel()],[true,['-= 6.5','*= 9','+= 3','1','2','3','/= 2.5','10','4']])}await shot('tree');
+await key('Delete');ok('式を消すとパネルも消える',await panel(),null);await key('z',4);ok('取り消すとパネルも戻る',(await panel())?.length,9);
+await type('=1'+'+1'.repeat(150));await key('Enter');await key('ArrowUp');ok('大きすぎる木は描かない',await ev(`document.querySelector('#tree>div').textContent`),'式が大きいので、木を描けません（200個まで）');await key('z',4);
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

@@ -6,13 +6,14 @@ const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowR
  * こうすると、日本語変換の1文字目を取りこぼさない。
  */
 class Input {
-  constructor(editor, { message, sheet, history, view, selection }) {
-    Object.assign(this, { editor, message, sheet, history, view, selection });
+  constructor(editor, { message, tree, sheet, history, view, selection }) {
+    Object.assign(this, { editor, message, tree, sheet, history, view, selection });
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
     this.drag = null;
     this.frame = 0;
+    this.told = {}; // いま説明を出しているセル
 
     editor.addEventListener('input', () => {
       message.hidden = true;
@@ -50,6 +51,7 @@ class Input {
   begin(mode) {
     if (this.mode) return;
     this.mode = mode;
+    this.message.hidden = true;
     this.editor.classList.add('editing');
     this.view.reveal(this.selection.active);
     this.refresh();
@@ -94,17 +96,41 @@ class Input {
   }
 
   /** 読めない所に印を付けて理由を出し、編集を続ける。ここからは、矢印キーで直す所へ動ける */
-  explain(text, { message, start, end }) {
+  explain(text, error) {
     if (this.mode === 'type') this.startText = null;
     this.mode = 'edit';
+    this.say(text, error);
+    this.view.reveal(this.selection.active);
+    this.refresh();
+  }
+
+  /** 式の写しと理由を、セルの下に出す */
+  say(text, { message, start, end }) {
     const mark = document.createElement('mark');
     mark.textContent = text.slice(start, end);
     const formula = document.createElement('code');
-    formula.append(text.slice(0, start), mark, text.slice(end));
+    // 長い式では、印の近くだけを出す
+    const from = Math.max(0, start - 40);
+    formula.append((from ? '…' : '') + text.slice(from, start), mark, text.slice(end, end + 40) + (end + 40 < text.length ? '…' : ''));
     this.message.replaceChildren(formula, message);
     this.message.hidden = false;
-    this.view.reveal(this.selection.active);
-    this.refresh();
+  }
+
+  /** 選んだセルの式の、エラーの説明と木を出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
+  tell() {
+    const { mode, told, history } = this;
+    if (mode) return (this.told = {});
+    const { row, col } = this.selection.active;
+    const cell = this.sheet.getCell(row, col);
+    const { top, left, bottom, right } = this.selection.range();
+    const single = top === bottom && left === right;
+    if (told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
+    this.told = { row, col, cell, single, version: history.version };
+    const report = cell?.formula ? inspectFormula(cell.formula) : null;
+    const reason = report && single ? explainError(report) : null;
+    if (reason) this.say(report.text, reason);
+    else this.message.hidden = true;
+    this.tree.show(report);
   }
 
   setCells(cells) {
@@ -236,6 +262,7 @@ class Input {
 
   /** 次の描画のときに1回だけ描く */
   refresh() {
+    this.tell();
     this.place();
     if (!this.frame) {
       this.frame = requestAnimationFrame(() => {
@@ -258,11 +285,14 @@ class Input {
       left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
     this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${toText(this.sheet.get(row, col))}`);
+    this.tree.avoid(x + w / 2, clientWidth);
     if (!this.message.hidden) {
       // セルのすぐ下。下に入らなければ上
       const { offsetWidth, offsetHeight } = this.message;
       const top = y + h + 4 + offsetHeight <= clientHeight ? y + h + 4 : y - 4 - offsetHeight;
       Object.assign(this.message.style, { left: `${Math.max(0, Math.min(x, clientWidth - offsetWidth))}px`, top: `${top}px` });
+      // 選んだセルが画面の外なら、説明も出さない
+      this.message.style.visibility = this.mode || this.view.inBody(x + w / 2, y + h / 2) ? '' : 'hidden';
     }
   }
 }

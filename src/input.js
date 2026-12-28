@@ -204,7 +204,7 @@ class Input {
       this.selection.select({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 });
       return this.refresh();
     }
-    if (head) this.selection.selectLines(head, clamp(at[head], 0, this.linesOf(head).count - 1), e.shiftKey);
+    if (head) this.selection.selectLines(head, clamp(at[head], 0, this.sheet.linesOf(head).count - 1), e.shiftKey);
     else if (e.shiftKey) this.selection.extendTo(at.row, at.col);
     else this.selection.moveTo(at.row, at.col);
     this.drag = { x: e.clientX, y: e.clientY, head };
@@ -267,13 +267,8 @@ class Input {
 
   // ---- 行の高さと列の幅 ----
 
-  /** @param {'row'|'col'} axis @returns {Lines} */
-  linesOf(axis) {
-    return axis === 'row' ? this.sheet.rowInfo : this.sheet.colInfo;
-  }
-
   startSizing({ axis, n }, e) {
-    const size = this.linesOf(axis).sizeOf(n);
+    const size = this.sheet.linesOf(axis).sizeOf(n);
     const mouse = axis === 'col' ? e.clientX : e.clientY;
     // つかんだ所と境目の、わずかなずれを保つ
     this.sizing = { axis, n, size, from: size, slip: this.startOnScreen(axis, n) + size - mouse };

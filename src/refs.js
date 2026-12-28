@@ -80,3 +80,25 @@ function followFormula(text, source, rows, cols) {
     return (cell) => ({ row: cell.row, col: cell.col, [axis]: cell[axis] === ends[0] ? first : last });
   });
 }
+
+/**
+ * 行や列を足すか消したとき、式の番地を直す。$ は関係ない。
+ * 範囲は、途中に足せば広がり、消せば残った分に縮む。全部消えたら #REF!
+ * @param {'row'|'col'} axis @param {number} count 正なら at の前に足した数、負なら at から消した数
+ */
+function spliceFormula(text, axis, at, count) {
+  const limit = axis === 'row' ? MAX_ROWS : MAX_COLS;
+  const gone = (n) => n >= at && n < at - count;
+  const to = (cell, n) => ({ row: cell.row, col: cell.col, [axis]: n });
+  return rewriteRefs(text, (ref) => {
+    if (ref.type !== 'range') return (cell) => to(cell, !inTable(cell.row, cell.col) ? cell[axis] : gone(cell[axis]) ? -1 : movedLine(cell[axis], at, count));
+    const { from, to: end } = ref;
+    if (!inTable(from.row, from.col) || !inTable(end.row, end.col)) return (cell) => cell;
+    const low = Math.min(from[axis], end[axis]);
+    const high = Math.max(from[axis], end[axis]);
+    const first = gone(low) ? at : movedLine(low, at, count);
+    // 端の行まで読む範囲は、押し出されても端で止まる
+    const last = gone(high) ? at - 1 : Math.min(movedLine(high, at, count), limit - 1);
+    return (cell) => to(cell, first > last ? -1 : cell[axis] === low ? first : last);
+  });
+}

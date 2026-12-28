@@ -53,7 +53,19 @@ const COMMANDS = {
   setColInfo(book, { sheet: id, sizes }) {
     return COMMANDS.setCells(book, { sheet: id, cells: [], cols: resize(book.sheet(id).colInfo, sizes) });
   },
+
+  // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く
+  insertRows: (book, command) => splice(book, command, 'row', 1, 'deleteRows'),
+  deleteRows: (book, command) => splice(book, command, 'row', -1, 'insertRows'),
+  insertCols: (book, command) => splice(book, command, 'col', 1, 'deleteCols'),
+  deleteCols: (book, command) => splice(book, command, 'col', -1, 'insertCols'),
 };
+
+function splice(book, { sheet: id, at, count, restore }, axis, sign, inverse) {
+  if (!(count > 0)) throw new RangeError(`数が正しくありません：${count}`);
+  const back = spliceLines(book.sheet(id), axis, at, sign * count, restore);
+  return { name: inverse, sheet: id, at, count, restore: back, range: bandOf(axis, at, count) };
+}
 
 /** 大きさを変えた行や列。setCells に渡す形 @param {Lines} lines */
 function resize(lines, sizes) {
@@ -151,7 +163,8 @@ function changedPlace(commands) {
     range.bottom = Math.max(range.bottom, bottom);
     range.right = Math.max(range.right, right);
   };
-  for (const { cells, rows, cols } of main.length ? main : inSheet) {
+  for (const { cells = [], rows = [], cols = [], range: band } of main.length ? main : inSheet) {
+    if (band) include(band.top, band.left, band.bottom, band.right);
     for (const [row, col] of cells) include(row, col, row, col);
     for (const [row] of rows) include(row, 0, row, MAX_COLS - 1);
     for (const [col] of cols) include(0, col, MAX_ROWS - 1, col);

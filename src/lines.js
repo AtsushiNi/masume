@@ -26,6 +26,11 @@ class Lines extends Map {
     return super.delete(n);
   }
 
+  clear() {
+    this.edges = null;
+    super.clear();
+  }
+
   sizeOf(n) {
     return this.get(n)?.size ?? this.normal;
   }

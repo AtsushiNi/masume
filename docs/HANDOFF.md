@@ -21,13 +21,14 @@
 - 24-2 済。書式の一覧は `book.styles`（`styles.js`）。命令 `setStyle` は `{ bold: true }` のように変える項目だけを渡す。見た目は `sheet.styleAt(行, 列)` で読む（セル、行、列の順）。描画までつながっているが、付けるボタンはまだない（24-8）
 - 24-3 済。表示形式は書式の `format` に、`#,##0` のような記号で持つ（`format.js`。よく使うものは `FORMATS`）。画面の文字は `sheet.textAt(行, 列)`。日付は通し番号の数
 - 24-4 済。幅と高さは、行と列の情報の `size`。命令は `setRowInfo` と `setColInfo`（`sizes: [[番号, 大きさ]]`、null でふつうに戻す）。位置は `Lines`（`lines.js`）が数える。見出しで行や列をまるごと選べる
+- 24-5 済。命令は `insertRows`、`deleteRows`、`insertCols`、`deleteCols`（`at` と `count`）。中身は `spliceLines`（`splice.js`）と `spliceFormula`（`refs.js`）。はみ出すかは `overflows` で先に調べられる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
 
 ## 次にやること
 
-`TASKS.md` の 24-5（行と列の追加と削除の計算）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
+`TASKS.md` の 24-6（行と列の追加と削除の操作）から。ブランチは `day-24`。24-8 までは、必要な判断が済んでいる。
 24-9（見た目）は本人と一緒に決めるので、自動の作業では始めない。24-8 まで終わったら、できるタスクはない。
 
 式の部品を使うときの注意：
@@ -44,7 +45,7 @@
 - 関数は、計算していない木を受け取る（IF が、選ばなかったほうを計算しないため）。範囲は `rangeOf` で四角にでき、`eachValue` が中の値を順に渡す。関数の外の範囲は #VALUE!
 - エラーの原因は、答えから木を下りて探す（`causeOf`）。あとで IFERROR のようにエラーを受け止める関数を足したら、下りる枝を見直す
 - 式の計算には、セルの値を読む関数 `read(行, 列)` を渡す。セルの式には `answerOf`（空なら0にする）、途中の計算には `evaluate`（空は null のまま）を使う
-- 番地を書き換えるときは `rewriteRefs`（`refs.js`）を使う。24日目の挿入と削除も、この上に別の関数を足す
+- 番地を書き換えるときは `rewriteRefs`（`refs.js`）を使う。コピー、切り取り、追加と削除の3つが、この上にある
 - `pasteCells` は、元の範囲を渡したときだけ番地をずらす。ほかのソフトの文字には渡さない
 - `runMove` が直すのは、同じシートの式だけ。シートをまたぐ番地を足す30日目に、全シートへ広げる
 - 命令 `setCells` の `follow: true` は、つられて直した式の印。取り消しで選ぶ範囲に入らない
@@ -60,6 +61,8 @@
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
 - 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。マウスの位置を画面の左上から数えているので、24-7 で上に数式バーを置くときは、表の始まりの分を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
+- 行や列を足すか消すと、`sheet.answers` は新しいものに替わる。`answers` を変数に取っておかない
+- 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす。シートをまたぐ番地を足す30日目には、全シートの式を直すように広げる
 
 ## 気づいたこと
 

@@ -94,6 +94,37 @@ class Sheet {
     }
   }
 
+  /** @param {'row'|'col'} axis */
+  linesOf(axis) {
+    return axis === 'row' ? this.rowInfo : this.colInfo;
+  }
+
+  /** 命令だけが呼ぶ。at から後ろを count だけ動かす。負なら前へ詰め、重なる所と、端からはみ出す所は捨てる。式の文字は変えない */
+  moveLines(axis, at, count) {
+    const lines = this.linesOf(axis);
+    /** @template T @param {Map<number, T>} map */
+    const shift = (map) => {
+      const entries = [...map];
+      map.clear();
+      for (const [n, item] of entries) {
+        if (n >= at && n < at - count) continue;
+        const to = movedLine(n, at, count);
+        if (to < lines.count) map.set(to, item);
+      }
+    };
+    shift(lines);
+    if (axis === 'row') shift(this.rows);
+    else {
+      for (const [row, cells] of this.rows) {
+        shift(cells);
+        if (!cells.size) this.rows.delete(row);
+      }
+    }
+    // 答えもつながりも場所で覚えているので、全部作り直す
+    this.answers = new Answers(this);
+    for (const [row, cells] of this.rows) for (const [col, cell] of cells) if (cell.formula) this.answers.mark(row, col, cell);
+  }
+
   /** 行と列から来る書式の番号。行が先 */
   lineStyle(row, col) {
     return this.rowInfo.get(row)?.style ?? this.colInfo.get(col)?.style ?? 0;

@@ -5,13 +5,13 @@ const MAX_TREE = 200;
 /**
  * 計算しながら、途中の答えを全部残す。cause は、最初にエラーになった所
  * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null }} Report
- * @returns {Report} @throws {ReadError}
+ * @param {string} text @param {ReadValue} read @returns {Report} @throws {ReadError}
  */
-function inspectFormula(text) {
+function inspectFormula(text, read) {
   const root = parseFormula(text);
   const values = new Map();
   let cause = null;
-  const value = evaluate(root, (node, answer) => {
+  const value = answerOf(root, read, (node, answer) => {
     values.set(node, answer);
     if (answer instanceof CellError) cause ??= node;
   });
@@ -23,14 +23,22 @@ function explainError({ text, value, values, cause }) {
   if (!cause) return null;
   const at = ({ start, end }, message) => ({ message, start, end });
   const source = shorten(text.slice(cause.start, cause.end));
+  if (cause.type === 'cell' && inTable(cause.row, cause.col)) {
+    return at(cause, `${address(cause)} のエラー（${value.code}）が伝わっています。${address(cause)} を直すと、ここも直ります`);
+  }
+  if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
+  if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、関数の括弧の中で使います');
   if (value === ERRORS.DIV) {
+    const divisor = ungroup(cause.right);
+    if (cause.op === '/' && values.get(divisor) === null) return at(cause.right, `0で割っています。${address(divisor)} は空なので、0とみなします`);
     if (cause.op === '/') return at(cause.right, '0で割っています。割る数を、0でない数にしてください');
     return at(cause, '0を、マイナスの数で累乗しています。0で割るのと同じなので、答えがありません');
   }
   if (value === ERRORS.VALUE) {
     const parts = cause.type === 'binary' ? [cause.left, cause.right] : [cause.value];
     const bad = parts.find((part) => toNumber(values.get(part)) instanceof CellError);
-    return at(bad, `「${shorten(toText(values.get(bad)))}」は数として読めないので、計算できません`);
+    const place = ungroup(bad).type === 'cell' ? `${address(ungroup(bad))} の` : '';
+    return at(bad, `${place}「${shorten(toText(values.get(bad)))}」は数として読めないので、計算できません`);
   }
   if (value === ERRORS.NUM) {
     const [a, b] = cause.op === '^' ? [cause.left, cause.right].map((part) => toNumber(values.get(part))) : [];
@@ -39,7 +47,12 @@ function explainError({ text, value, values, cause }) {
     return at(cause, '答えが大きすぎます。扱えるのは、およそ 1.8E+308 までです');
   }
   if (value === ERRORS.NAME) return at(cause, `「${source}」という名前はありません。文字として使うなら、"${source}" のように「"」で囲みます`);
-  return at(cause, `${cause.type === 'call' ? '関数' : '番地'}を使う計算は、まだできません`);
+  return at(cause, '関数を使う計算は、まだできません');
+}
+
+/** $ を除いた番地 */
+function address({ row, col }) {
+  return colName(col) + (row + 1);
 }
 
 function shorten(text) {
@@ -74,12 +87,12 @@ function layoutTree({ text, root, values, cause }) {
     const node = ungroup(wrapped);
     const children = childrenOf(node);
     const answer = values.get(node);
-    const isStep = node.type === 'call' || children.length > 0;
+    const isStep = node.type === 'call' || node.type === 'cell' || children.length > 0;
     const item = {
       x: 0,
       depth,
       label: node.type === 'empty' ? '（省略）' : node.type === 'percent' ? '%' : node.type === 'call' ? node.name : node.op ?? text.slice(node.start, node.end),
-      value: isStep && answer !== undefined ? toText(answer) : null, // エラーで止まると、計算していない所が残る
+      value: isStep && answer !== undefined ? (answer === null ? '（空）' : toText(answer)) : null, // エラーで止まると、計算していない所が残る
       isError: answer instanceof CellError,
       isCause: node === cause,
       parent,

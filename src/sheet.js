@@ -46,14 +46,18 @@ class Sheet {
     if (cell.formula === null) return cell.value;
     const key = row * MAX_COLS + col;
     let result = this.results.get(key);
-    if (result === undefined) this.results.set(key, (result = evaluate(parseFormula(cell.formula))));
+    if (result === undefined) {
+      this.results.set(key, ERRORS.NOT_YET); // 番地が輪になっていても、回り続けない。説明は18-3で作る
+      result = answerOf(parseFormula(cell.formula), (r, c) => this.get(r, c));
+      this.results.set(key, result);
+    }
     return result;
   }
 
   /** 命令だけが呼ぶ */
   setCell(row, col, cell) {
     if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
-    this.results.delete(row * MAX_COLS + col);
+    this.results.clear(); // つながったセルだけを捨てるのは、18-2で作る
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));

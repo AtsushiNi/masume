@@ -90,6 +90,10 @@ await type('=1'+'+1'.repeat(150));await key('Enter');await key('ArrowUp');ok('�
 await ev(`__i.view.scroller.scrollTo(0,0)`);await click(0,4);await type('=(1+2)*3');await key('Enter');await type('=1/0');await key('Enter');await type('=(1+2');await key('Enter');
 ok('本人の確認：読めない式の直し方',await msg(),['(','「(」を閉じる「)」がありません']);await shot('confirm');await key('Escape');
 await key('ArrowUp');ok('本人の確認：9 と、エラーの説明',[await get(0,4),(await msg())?.[1]],[9,'0で割っています。割る数を、0でない数にしてください']);
+// 番地
+await click(1,3);await type('=B2*C2');await key('Enter');ok('番地の計算',await get(1,3),57600);
+await click(1,1);await type('500');await key('Enter');ok('元の値を変えると答えも変わる',await get(1,3),60000);await key('z',4);ok('取り消すと答えも戻る',await get(1,3),57600);
+await click(2,3);await type('=B2/B20');await key('Enter');await key('ArrowUp');ok('空のセルで割った説明',await msg(),['B20','0で割っています。B20 は空なので、0とみなします']);await shot('reference');
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

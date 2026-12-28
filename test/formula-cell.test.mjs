@@ -31,7 +31,7 @@ test('答えはエラーでもよい。読めない式は、セルにする前�
   const t = start();
   t.type(0, 0, '=1/0');
   assert.equal(t.sheet.get(0, 0), ERRORS.DIV);
-  t.type(0, 0, '=A1+1');
+  t.type(0, 0, '=SUM(1,2)');
   assert.equal(toText(t.sheet.get(0, 0)), '#未対応');
   assert.throws(() => readCell('=(1+2'), ReadError);
   assert.throws(() => readCell('='), ReadError);

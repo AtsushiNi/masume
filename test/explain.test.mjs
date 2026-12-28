@@ -40,7 +40,6 @@ test('同じ記号でも、理由ごとに説明が違う', () => {
   assert.match(explain('=(-8)^0.5')[2], /^マイナスの数を/);
   assert.match(explain('=1E300*1E300')[2], /^答えが大きすぎます/);
   assert.match(explain('=0^-1')[2], /^0を、マイナスの数で/);
-  assert.match(explain('=A1+1')[2], /^番地/);
   assert.match(explain('=SUM(1,2)')[2], /^関数/);
 });
 

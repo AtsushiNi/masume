@@ -65,8 +65,8 @@ test('エラーは、式のどこにあっても答えまで伝わる。2つあ�
   ]);
 });
 
-test('番地と関数は、まだ計算できないと分かる', () => {
-  for (const formula of ['=A1', '=A1:B2', '=SUM(1,2)', '=1+A1*2']) assert.deepEqual(answer(formula), { error: '#未対応' }, formula);
+test('関数は、まだ計算できないと分かる', () => {
+  for (const formula of ['=SUM(1,2)', '=1+SUM(A1)*2']) assert.deepEqual(answer(formula), { error: '#未対応' }, formula);
 });
 
 test('とても長い式でも落ちない', () => {

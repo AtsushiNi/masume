@@ -13,7 +13,8 @@ const ERRORS = {
   VALUE: new CellError('#VALUE!'),
   NUM: new CellError('#NUM!'),
   NAME: new CellError('#NAME?'),
-  NOT_YET: new CellError('#未対応'), // 番地と関数。18日目に消す
+  REF: new CellError('#REF!'),
+  NOT_YET: new CellError('#未対応'), // 関数と、輪になった番地。18日目に消す
 };
 
 /** @typedef {number|string|boolean|null|CellError} Value 計算の途中と答えの値。null は空のセル */
@@ -24,8 +25,18 @@ function inner(node) {
   return node.type === 'unary' || node.type === 'percent' || node.type === 'group' ? node.value : null;
 }
 
-/** @param {Node} node @param {(node: Node, value: Value) => void} [note] 途中の答えを、計算した順に受け取る @returns {Value} */
-function evaluate(node, note) {
+/** @typedef {(row: number, col: number) => Value} ReadValue 表の中のセルの値を読む */
+
+/** 式の答え。空のセルだけを指す式（=A1）は、本家と同じく 0 @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value} */
+function answerOf(node, read, note) {
+  return evaluate(node, read, note) ?? 0;
+}
+
+/**
+ * @typedef {(node: Node, value: Value) => void} Note 途中の答えを、計算した順に受け取る
+ * @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value}
+ */
+function evaluate(node, read, note) {
   // 1+1+1+… のような長い式で呼び出しが深くならないよう、左の端まで下りてから、上へ戻りながら計算する
   const path = [];
   let leaf = node;
@@ -33,12 +44,12 @@ function evaluate(node, note) {
     path.push(leaf);
     leaf = next;
   }
-  let value = leafValue(leaf);
+  let value = leafValue(leaf, read);
   note?.(leaf, value);
   while (path.length) {
     const parent = path.pop();
     if (!(value instanceof CellError)) {
-      if (parent.type === 'binary') value = calculate(parent.op, value, evaluate(parent.right, note));
+      if (parent.type === 'binary') value = calculate(parent.op, value, evaluate(parent.right, read, note));
       else if (parent.type === 'percent') value = withNumbers((n) => n / 100, value);
       else if (parent.type === 'unary' && parent.op === '-') value = withNumbers((n) => -n, value);
     }
@@ -47,8 +58,19 @@ function evaluate(node, note) {
   return value;
 }
 
+/** 範囲を、左上と右下にそろえる @param {RangeToken} token @returns {Range|CellError} 表の外なら #REF! */
+function rangeOf({ from, to }) {
+  if (!inTable(from.row, from.col) || !inTable(to.row, to.col)) return ERRORS.REF;
+  return {
+    top: Math.min(from.row, to.row),
+    left: Math.min(from.col, to.col),
+    bottom: Math.max(from.row, to.row),
+    right: Math.max(from.col, to.col),
+  };
+}
+
 /** @returns {Value} */
-function leafValue(node) {
+function leafValue(node, read) {
   switch (node.type) {
     case 'number':
     case 'string':
@@ -59,7 +81,9 @@ function leafValue(node) {
     case 'name':
       return ERRORS.NAME;
     case 'cell':
+      return inTable(node.row, node.col) ? read(node.row, node.col) : ERRORS.REF;
     case 'range':
+      return rangeOf(node) === ERRORS.REF ? ERRORS.REF : ERRORS.VALUE; // 範囲をそのまま使えるのは、関数の中だけ
     case 'call':
       return ERRORS.NOT_YET;
   }

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { load } from './load.mjs';
+import { xmlParser } from './xml.mjs';
 
-const { Book, History, textToBlock, copyBlock, pasteRange, pasteCells, readCell, enterCell } = load(
-  'Book', 'History', 'textToBlock', 'copyBlock', 'pasteRange', 'pasteCells', 'readCell', 'enterCell',
+const { Book, History, textToBlock, copyBlock, pasteRange, pasteCells, readCell, enterCell, openXlsx, readXlsx, writeXlsx, reportOf, saveReportOf, FileError, BROKEN } = load(
+  'Book', 'History', 'textToBlock', 'copyBlock', 'pasteRange', 'pasteCells', 'readCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'reportOf', 'saveReportOf', 'FileError', 'BROKEN',
 );
 
 // PLAN.md の「場面の撮影に使う表」
@@ -55,4 +57,34 @@ test('24日目の場面：桁区切りを付け、途中に行を足しても、
   history.undo();
   history.undo();
   assert.equal(sheet.textAt(7, 3), '346,400');
+});
+
+// scene.xlsx は、scene.fods を LibreOffice 24.2 で変換したもの。日本語、2枚のシート、日付、色、結合が入っている
+test('30日目の場面：xlsxを開き、行を足し、保存して、もう一度開いても合計が合う', async () => {
+  const read = async (bytes) => readXlsx(await openXlsx(bytes, xmlParser(() => new FileError(BROKEN))));
+  const texts = (sheet, row, right) => Array.from({ length: right + 1 }, (_, col) => sheet.textAt(row, col));
+  const merges = (sheet) => [...sheet.merges.list].map((range) => Object.values(range).join()).sort();
+  const opened = await read(new Uint8Array(readFileSync(new URL('./files/scene.xlsx', import.meta.url))));
+  assert.deepEqual(reportOf(opened), [], '入らないものはない');
+  const { book } = opened;
+  const [sales, plan] = book.sheets;
+  assert.deepEqual([sales.name, plan.name, sales.textAt(7, 3), plan.textAt(8, 3)], ['1月 売上', '納品', '346,400', '346,400']);
+  assert.deepEqual([texts(plan, 2, 4), texts(plan, 5, 4)], [['東の組', 'あおば商店', '2027/1/4', '57,600', '16.6%'], ['西の組', 'ひなた書房', '2027/1/18', '120,000', '34.6%']]);
+  assert.deepEqual([merges(plan), plan.get(9, 3)], [['0,0,0,4', '2,0,4,0', '5,0,7,0', '8,0,8,2', '9,0,9,2'], 25]);
+  assert.deepEqual([plan.styleAt(0, 0), sales.styleAt(7, 3).fill, plan.styleAt(10, 0).color], [{ bold: true, color: '#ffffff', fill: '#34465c', align: 'center', format: null }, '#fbe8b0', '#b3202c']);
+
+  const history = new History(book);
+  const run = (sheet, name, more) => history.run({ name, sheet: sheet.id, ...more });
+  run(sales, 'insertRows', { at: 4, count: 1 });
+  run(sales, 'setCells', { cells: ['夕凪食堂', '1000', '30', '=B5*C5'].map((text, col) => [4, col, enterCell(sales, 4, col, text)]) });
+  run(plan, 'insertRows', { at: 5, count: 1 });
+  run(plan, 'insertRows', { at: 3, count: 1 });
+  assert.deepEqual([sales.textAt(8, 3), plan.textAt(10, 3), merges(plan)], ['376,400', '346,400', ['0,0,0,4', '10,0,10,2', '11,0,11,2', '2,0,5,0', '7,0,9,0']], '結合の途中に足すと広がり、境目に足すとずれる');
+
+  const { bytes, losses } = writeXlsx(book, plan);
+  assert.deepEqual(saveReportOf(opened, losses), []);
+  const [sales2, plan2] = (await read(bytes)).book.sheets;
+  assert.deepEqual([sales2.textAt(8, 3), plan2.textAt(10, 3), merges(plan2), plan2.styleAt(0, 0)], ['376,400', '346,400', merges(plan), plan.styleAt(0, 0)]);
+  for (let i = 0; i < 4; i++) history.undo();
+  assert.deepEqual([sales.textAt(7, 3), merges(plan)], ['346,400', ['0,0,0,4', '2,0,4,0', '5,0,7,0', '8,0,8,2', '9,0,9,2']]);
 });

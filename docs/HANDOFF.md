@@ -31,8 +31,9 @@
 - 24-11 済。選択枠は `View.drawBrushFrame`。引いている途中は `isStroking` が真で、`Input.paint` が次のコマも描く。長い枠は、`paintBrush` の `seen` で見える所だけを描く。動きを入れるかは `Motion`（`view.js`）の `isOn` を見る。これから足す動きも、必ずこれに従う。ブラウザに覚えさせるときは `remember` と `recall` を使う
 - 24-12 済。確定したときの動きは、順番を `rippleOf`（`ripple.js`、画面に触らない）が決め、`View.draw` がにじみ（`paintBlot`）と線（`drawTrails`）を描く。始めるのは `Input.setCells` だけ。`sheet.get` はいつも新しい値で、前の値を見せるのは絵だけ。`history.version` が変わると、残りは捨てる
 - 24-13 済。24日目「それらしくなった」のタスクは全部済で、**本人の確認待ち**。手順は `TASKS.md` の24日目の下。場面は `test/scene.test.mjs` と画面の試験で、346,400 と、行を足したあとの 376,400 まで確かめた。四季の写真は `docs/look.html` と見比べて、合っていた（舞う花びらなどは、`TASKS.md` の「余裕があれば」）
-- 30-1 済。シートの命令は `addSheet`、`deleteSheet`、`renameSheet`、`moveSheet`。シートの名前は `title`（`name` は命令の名前）、場所は `at`。名前が使えるかは `nameProblem`（`book.js`）で先に調べられ、理由の文が返る。新しい名前は `freeName`。画面にはまだ出していない（30-3）
+- 30-1 済。シートの命令は `addSheet`、`deleteSheet`、`renameSheet`、`moveSheet`。シートの名前は `title`（`name` は命令の名前）、場所は `at`。名前が使えるかは `nameProblem`（`book.js`）で先に調べられ、理由の文が返る。新しい名前は `freeName`
 - 30-2 済。`=売上!B2` や `='4月 売上'!B2:B9` が計算でき、シートの操作、行と列、切り取りで、全シートの式が直る。試験は `test/cross.test.mjs`。答えと直り方は LibreOffice 24.2 と比べた
+- 30-3 済。下の帯の見出しは `SheetTabs`、紙めくりは `Leaf`（どちらも `view.js`。絵は `scenery.js` の `paintLeaf`）。シートを切り替えるのは `Input.openSheet` だけで、選んだ所とスクロールは `Input.places` が覚える
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
@@ -40,7 +41,7 @@
 ## 次にやること
 
 1. 24日目の本人の確認。確認のあとに、`npm run release -- 24` と、`main` への取り込み
-2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-3 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-4 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -60,7 +61,7 @@
 - 式の計算には、セルの値を読む関数 `read(行, 列)` を渡す。セルの式には `answerOf`（空なら0にする）、途中の計算には `evaluate`（空は null のまま）を使う
 - 番地を書き換えるときは `rewriteRefs`（`refs.js`）を使う。コピー、切り取り、追加と削除の3つが、この上にある
 - `pasteCells` は、元の範囲を渡したときだけ番地をずらす。ほかのソフトの文字には渡さない
-- `runMove` の最後に、動かす先のシートを渡せる。`Input` の `clip.sheet` が切り取った元のシートなので、30-3 で切り替えができれば、そのまま別のシートへ動く。破線の枠（`view.copied`）は、元のシートを見ているときだけ出すように直す
+- `runMove` の最後に、動かす先のシートを渡せる。`Input` の `clip.sheet` が、切り取った元のシート
 - 番地の字句と木の `sheet` は、書いてあるシートの名前（なければ null）。どのシートを指すかは `pointsTo`、読むのは `readerOf`、書くときは `sheetPrefix`。番地を扱うものを足したら、`sheet` を見落とさない
 - 全シートの式を直すときは `book.rewritten` で変わるセルを集め、`book.putCells` で書く。返ってくるのは元のセルなので、「元に戻す命令」に入れる
 - 命令 `setCells` の `follow: true` は、つられて直した式の印。取り消しで選ぶ範囲に入らない
@@ -74,15 +75,16 @@
 - 画面やほかのソフトに出す文字は `textAt`。`toText` は、式の中で文字につなぐときの形（日付は通し番号）
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
-- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--scene-h`、`--tools-h`、`--bar-h` の和）を変えれば、ほかはそろう。上の高さは動くので、位置を変数に取っておかない。メニューをセルの下に出すときは、先に `scenery.settle()` を呼ぶ。`getImageData` だけは、`view.top` を引く
+- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--scene-h`、`--tools-h`、`--bar-h` の和。下は `--foot-h`。`#leaf` も同じ値）を変えれば、ほかはそろう。上の高さは動くので、位置を変数に取っておかない。メニューをセルの下に出すときは、先に `scenery.settle()` を呼ぶ。`getImageData` だけは、`view.top` を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
 - 答えは全部のシートで1つ（`book.answers`。`sheet.answers` も同じもの）。シートを縦に積んだ1つの表とみなすので、場所は `sheet.keyOf(行, 列)` で数える。1枚の中だけの `keyOf` と混ぜない。行や列を足すか消す、シートを足す、消す、名前を変えると、新しいものに替わる（`book.relink`）。`answers` を変数に取っておかない
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす
 - 編集を始めたり終えたりするのは `editCurrent`、`commit`、`end`。フォーカスを戻すときは `editor` ではなく `field` へ。バーにフォーカスがあるのは、バーで編集している間だけ
-- `History.undo` と `redo` が返す場所の `range` は、シートの操作だけなら null。`sheet` は、いつも今あるシート。30-3 では、このシートへ画面を移す（`Input.show`）
+- `History.undo` と `redo` が返す場所の `range` は、シートの操作だけなら null。`sheet` は、いつも今あるシート。`Input.show` が、このシートへ画面を移す
 - 消したシートは、元に戻す命令が `Sheet` をそのまま持っている。直したほかのシートの式は、`formulas` に元のセルを持つ
 - `Book.named` は、大文字と小文字を区別せずにシートを探す
-- シートを切り替えられるようにする30日目には、確定の動き（`Input.ripple`）を、切り替えのときに捨てる
+- いま見ているシートは `Input.sheet` と `View.sheet`。変えるのは `openSheet` だけ。Book を丸ごと取り替えるとき（30-7）は、`history.book`、`places`、`clip`、見出しも一緒に替える。前のシートは消えていてもよいが、描こうとすると落ちる（答えの一覧にないため）
+- フォーカスを戻すときは `Input.refocus`。シートの名前を打っている間は、その欄へ戻す
 - 画面の試験で季節のボタンを探すときは `#seasons [data-season=…]`。`<html>` も同じ印を持つ
 - 画面の試験の `ev` は、風景が落ち着くのを待ってから調べる。動いている途中を見るときは `raw` を使う
 - CSSの変数に、長いデータURLを入れない。それを背景に使う箱が出ている間、1コマが 16.7 から 33〜67 ミリ秒に延びた。和紙は `URL.createObjectURL` の短い名前で渡している
@@ -90,7 +92,7 @@
 
 ## 気づいたこと
 
-- 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか
+- 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか。シートの切り替え（Mac の Option + ↓、Windows の Alt + PageDown）と、名前を日本語変換で打つこと
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
 
 ## 環境の用意

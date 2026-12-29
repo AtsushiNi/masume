@@ -218,6 +218,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #notice button.main { color: var(--paper); background: var(--accent); }
 #notice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* 保存できたときの朱印 */
+#stamp { position: fixed; right: 40px; bottom: calc(var(--foot-h) + 36px); width: 112px; height: 112px; opacity: 0; pointer-events: none; }
+#stamp rect { fill: none; stroke: var(--seal); stroke-width: 7; }
+#stamp text { font: bold 66px var(--mincho); text-anchor: middle; fill: var(--seal); }
+
 /* ファイルを読んでいる間と、上に持ってきている間 */
 .busy, .busy * { cursor: progress !important; }
 body.dropping::after {

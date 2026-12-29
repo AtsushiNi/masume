@@ -1,4 +1,4 @@
-// xlsxを開いたときに、入らなかったものを、人に見せる文にまとめる
+// xlsxを開いたときや保存するときに、入らないものを、人に見せる文にまとめる
 
 const MAX_PLACES = 3; // 場所は、始めのいくつかだけを書く
 const LOOKS = /^(書式|表示形式|隠れている)/;
@@ -38,4 +38,22 @@ function reportOf({ lost, losses, cuts }) {
     { title: '開けなかったもの', lines: lost },
     { title: '見た目', lines: lossLines(looks) },
   ].filter(({ lines }) => lines.length);
+}
+
+/**
+ * 保存すると入らないもの。開いたときに入らなかったものと、書くときに入らないもの
+ * @param {Opened|null} opened 開いたファイル。新しい表なら null @param {Loss[]} losses writeXlsx が返したもの
+ */
+function saveReportOf(opened, losses) {
+  const { lost = [], cuts = [], losses: before = [] } = opened ?? {};
+  // まだない関数の式は、式のまま残るので、失われない
+  return reportOf({ lost, cuts, losses: [...before.filter(({ what }) => !what.startsWith(LOSS.FUNCTION)), ...losses] });
+}
+
+const MARK = '（ますめ）';
+
+/** 保存するファイルの名前。入らないものがあれば、元のファイルと間違えないように印を付ける @param {string|null} opened 開いたファイルの名前 */
+function saveName(opened, isPartial) {
+  const base = opened?.replace(/\.xls[xm]$/i, '') || '新しい表';
+  return `${base}${isPartial && !base.endsWith(MARK) ? MARK : ''}.xlsx`;
 }

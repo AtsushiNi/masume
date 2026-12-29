@@ -892,21 +892,25 @@ class Menu {
   }
 }
 
-/** ファイルの入り口。ボタン、Ctrl / Cmd + O、窓に落とす、の3つ。選ばれたことを伝えるだけで、読むのは Input */
+/** ファイルの出入り口。開くのは、ボタン、Ctrl / Cmd + O、窓に落とす、の3つ。保存は、ボタンと Ctrl / Cmd + S。頼まれたことを伝えるだけで、読み書きするのは Input */
 class FileDoor {
-  constructor({ button, picker }) {
+  constructor({ button, save, picker }) {
     this.picker = picker;
     /** @type {(files: File[]) => void} */
     this.chosen = () => {};
     /** 選ぶ画面を出してよいか。打ちかけの式が読めないときなどは、出さない @type {() => boolean} */
     this.mayOpen = () => true;
+    /** 保存を頼まれた */
+    this.saving = () => {};
     button.addEventListener('click', () => this.pick());
+    save.addEventListener('click', () => this.saving());
     picker.addEventListener('change', () => this.chosen(Array.from(picker.files)));
     // どこを打っていても、ブラウザがこのページの代わりにファイルを開かないように、窓で止める
     addEventListener('keydown', (e) => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'o') return;
+      const run = { o: () => this.pick(), s: () => this.saving() }[e.key.toLowerCase()];
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || !run) return;
       e.preventDefault();
-      if (!e.repeat) this.pick();
+      if (!e.repeat && !e.isComposing) run(); // 変換の途中なら、先に確定してもらう
     });
     const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
     const mark = (isOver) => document.body.classList.toggle('dropping', isOver);
@@ -932,6 +936,31 @@ class FileDoor {
     this.picker.value = ''; // 同じファイルを続けて選んでも、伝わるように
     this.picker.click();
   }
+
+  /** ブラウザのダウンロードに渡す @param {Uint8Array} bytes @param {string} name */
+  download(bytes, name) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bytes], { type: `${CONTENT}.sheet` }));
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000); // すぐに捨てると、書き終わらないことがある
+  }
+}
+
+/** 保存できたときに押す、朱印「済」 */
+class Stamp {
+  constructor(element, motion) {
+    this.element = element;
+    this.motion = motion;
+  }
+
+  press() {
+    const { element } = this;
+    for (const old of element.getAnimations()) old.cancel();
+    const at = (opacity, scale, turn, offset) => ({ opacity, transform: `scale(${scale}) rotate(${turn}deg)`, offset });
+    const steps = this.motion.isOn ? [at(0, 1.9, -14, 0), at(0.95, 0.95, -6, 0.09), at(0.9, 1, -6, 0.13), at(0.9, 1, -6, 0.8), at(0, 1, -6, 1)] : [at(0.9, 1, -6, 0), at(0.9, 1, -6, 1)];
+    element.animate(steps, { duration: 2200 });
+  }
 }
 
 /** 画面の真ん中に出す、知らせと確かめ。出ている間は、ほかを触れない */
@@ -948,7 +977,7 @@ class Notice {
 
   /** @param {{ title: string, lines: string[] }[]} sections */
   tell(title, sections) {
-    return this.open(title, sections.flatMap(({ title: name, lines }) => [textElement('h3', name), listElement(lines)]), [['閉じる', true]]);
+    return this.open(title, sectionElements(sections), [['閉じる', true]]);
   }
 
   /** 1つの文を見せる */
@@ -956,9 +985,9 @@ class Notice {
     return this.open(title, [textElement('p', text)], [['閉じる', true]]);
   }
 
-  /** @returns {Promise<boolean>} yes を押したか */
-  ask(title, text, yes) {
-    return this.open(title, [textElement('p', text)], [['やめる', false], [yes, true]]);
+  /** @param {{ title: string, lines: string[] }[]} [sections] 文の下に並べるもの @returns {Promise<boolean>} yes を押したか */
+  ask(title, text, yes, sections = []) {
+    return this.open(title, [textElement('p', text), ...sectionElements(sections)], [['やめる', false], [yes, true]]);
   }
 
   /** 最初のボタンを、Enter で押せるようにしておく @returns {Promise<boolean>} 押したボタンの値。Esc で閉じたら false */
@@ -989,6 +1018,10 @@ function textElement(name, text) {
   const element = document.createElement(name);
   element.textContent = text;
   return element;
+}
+
+function sectionElements(sections) {
+  return sections.flatMap(({ title, lines }) => [textElement('h3', title), listElement(lines)]);
 }
 
 function listElement(lines) {

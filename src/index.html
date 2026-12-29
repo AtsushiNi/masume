@@ -14,6 +14,7 @@
 </div></header>
 <div id="tools" role="toolbar" aria-label="ファイルと書式">
 <button type="button" tabindex="-1" id="open" title="ファイルを開く（Ctrl / Cmd + O）" aria-label="ファイルを開く" class="kanji">開</button>
+<button type="button" tabindex="-1" id="save" title="xlsxで保存（Ctrl / Cmd + S）" aria-label="xlsxで保存" class="kanji">保</button>
 <button type="button" tabindex="-1" id="report" title="開いたときに、入らなかったもの" hidden>知らせ</button>
 <hr>
 <button type="button" tabindex="-1" data-tool="bold" title="太字（Ctrl / Cmd + B）" aria-label="太字" aria-pressed="false" class="kanji">太</button>
@@ -46,6 +47,7 @@
 <button type="button" aria-expanded="false">式の木</button>
 <div hidden></div>
 </section>
+<svg id="stamp" viewBox="0 0 112 112" aria-hidden="true"><g filter="url(#rough)"><rect x="8" y="8" width="96" height="96" rx="8"/><text x="56" y="80">済</text></g></svg>
 <input id="picker" type="file" accept=".xlsx,.xlsm" aria-label="開くファイル" hidden>
 <dialog id="notice" aria-labelledby="notice-title"><h2 id="notice-title"></h2><div></div><footer></footer></dialog>
 <script>/*JS*/</script>

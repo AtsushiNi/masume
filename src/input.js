@@ -33,8 +33,8 @@ function sheetKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, tabs, door, notice, reporter, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, tabs, door, notice, reporter, leaf, sheet, history, view, selection });
+  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -50,6 +50,9 @@ class Input {
     this.savedVersion = history.version; // 開いたときの history.version。違えば、保存していない変更がある
     this.isReading = false; // ファイルを読んでいる途中か
     this.report = []; // 開いたときに、入らなかったもの
+    this.opened = null; // 開いたファイルの、読んだ結果。保存するときに、入らないものを知らせる
+    this.fileName = null; // 開いたか、最後に保存したファイルの名前
+    this.agreed = '[]'; // 保存に入らないと、もう伝えたもの
 
     for (const [field, other] of [[editor, bar], [bar, editor]]) {
       field.addEventListener('input', () => {
@@ -101,6 +104,7 @@ class Input {
     };
     door.mayOpen = () => !this.isReading && !notice.isOpen && this.commit();
     door.chosen = (files) => this.openFiles(files);
+    door.saving = () => this.save();
     reporter.addEventListener('click', () => this.showReport());
     seasons.changed = motion.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
@@ -346,6 +350,7 @@ class Input {
     const isChanged = this.mode || this.history.version !== this.savedVersion;
     if (isChanged && !(await this.notice.ask('いまの表を閉じて、開きますか', `保存していない変更があります。「${file.name}」を開くと、いまの表は消えて、取り消しでも戻せません。`, '開く'))) return;
     this.showBook(opened.book, file.name, opened.book.sheets[opened.first]);
+    this.opened = opened;
     this.report = reportOf(opened);
     this.reporter.hidden = !this.report.length;
     if (this.report.length) this.showReport();
@@ -358,8 +363,36 @@ class Input {
     this.history.reset(book);
     this.savedVersion = this.history.version;
     this.clip = null;
+    this.agreed = '[]';
     this.turnTo(sheet, false);
-    document.title = `${fileName} — ますめ`;
+    this.nameFile(fileName);
+  }
+
+  nameFile(name) {
+    this.fileName = name;
+    document.title = `${name} — ますめ`;
+  }
+
+  /** xlsxにして、ダウンロードする。入らないものがあれば、先に確かめる。同じことは、二度聞かない */
+  async save() {
+    if (this.isReading || this.notice.isOpen) return;
+    this.tabs.finish(true);
+    if (!this.commit()) return;
+    try {
+      const { bytes, losses } = writeXlsx(this.book, this.sheet);
+      const report = saveReportOf(this.opened, losses);
+      const name = saveName(this.fileName, report.length > 0);
+      const told = JSON.stringify(report);
+      if (report.length && told !== this.agreed && !(await this.notice.ask('入らないものがありますが、保存しますか', `次のものは、保存するファイルに入りません。元のファイルを残しておけるように、「${name}」という名前にします。`, '保存', report))) return;
+      this.door.download(bytes, name);
+      this.agreed = told;
+      this.savedVersion = this.history.version;
+      this.nameFile(name);
+      this.stamp.press();
+    } catch (e) {
+      console.error(e);
+      this.notice.say('保存できませんでした', 'ファイルを作る途中で、思わぬ失敗をしました。いまの表は、そのままです。');
+    }
   }
 
   showReport() {

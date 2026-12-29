@@ -224,7 +224,8 @@ class XlsxCells {
     const { digit } = this.styles;
     // ふつうの幅をわざと変えたシートだけ、全部の列に付ける
     const normal = Number(childNamed(root, 'sheetFormatPr')?.getAttribute('defaultColWidth') ?? 0);
-    const usual = normal && (normal < 8 || normal > 9.5) ? toSize(normal * digit) : null;
+    const wide = normal && (normal < 8 || normal > 9.5) ? toSize(normal * digit) : null;
+    const usual = wide === COL_W ? null : wide; // ますめのふつうの幅。ますめが保存したファイルは、いつもこれ
     if (usual !== null) for (let col = 0; col < MAX_COLS; col++) this.setLine(sheet, 'col', col, { size: usual });
     for (const node of childrenNamed(childNamed(root, 'cols'), 'col')) {
       const [from, to] = ['min', 'max'].map((name) => Number(node.getAttribute(name)));
@@ -301,7 +302,7 @@ class XlsxCells {
           this.put(sheet, row, col, value);
         } else if (type === 'shared' && !formula) followers.push([row, col, f.getAttribute('si'), value]);
         // LibreOffice は、打ち込んだ真偽も =TRUE() という式で書く
-        else if (formula === '=TRUE' || formula === '=FALSE') this.put(sheet, row, col, formula === '=TRUE');
+        else if (/^(TRUE|FALSE)\(\)$/.test(f?.textContent)) this.put(sheet, row, col, formula === '=TRUE');
         else if (formula) this.putFormula(sheet, row, col, formula, value);
         else this.put(sheet, row, col, value);
       }
@@ -349,7 +350,7 @@ class XlsxCells {
 
   /** 式を入れる。読めなければ、保存されていた答えを入れる @param {Value} answer */
   putFormula(sheet, row, col, formula, answer) {
-    const unknown = this.unknownIn(sheet, formula);
+    const unknown = this.unknownIn(sheet, formula, answer === ERRORS.NAME);
     if (!unknown) {
       this.lose(answer === null ? LOSS.NO_ANSWER : LOSS.FORMULA, sheet, row, col);
       this.put(sheet, row, col, answer ?? formula);
@@ -359,8 +360,8 @@ class XlsxCells {
     this.write(sheet, row, col, makeCell(null, formula));
   }
 
-  /** 式のまま入れられるかを調べる @returns {Set<string>|null} 知らせること。入れられなければ null */
-  unknownIn(sheet, formula) {
+  /** 式のまま入れられるかを調べる @param {boolean} isNameless 答えが #NAME? か。それなら、名前は元から決まっていない @returns {Set<string>|null} 知らせること。入れられなければ null */
+  unknownIn(sheet, formula, isNameless) {
     let tree;
     try {
       tree = parseFormula(formula, Infinity);
@@ -384,7 +385,7 @@ class XlsxCells {
       }
     }
     // 範囲などに付けた名前は、ますめにはない。LET のような関数の中の名前は、関数のほうで知らせる
-    return hasName && !hasFunction ? null : found;
+    return hasName && !hasFunction && !isNameless ? null : found;
   }
 
   /** 共有された式。元の式から、離れた分だけ番地をずらす */

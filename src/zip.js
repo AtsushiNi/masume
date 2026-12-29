@@ -1,4 +1,4 @@
-// ZIPの箱を開ける。目次と見出しは自分で読み、縮めた中身を戻すところだけブラウザに任せる
+// ZIPの箱を開ける、詰める。目次と見出しは自分で読み書きし、縮めた中身を戻すところだけブラウザに任せる
 
 /** ファイルを開けない理由を、日本語で伝える */
 class FileError extends Error {}
@@ -207,4 +207,37 @@ async function inflate(packed, take) {
       throw e;
     }
   }
+}
+
+/** 名前と中身を、1つのZIPに詰める。縮めない。日時は書かず、いつも同じ（1980/1/1）にする @param {[string, Uint8Array][]} files @returns {Uint8Array} */
+function packZip(files) {
+  const NAMES_IN_UTF8 = 0x800;
+  const parts = [];
+  const list = [];
+  let at = 0;
+  for (const [name, bytes] of files) {
+    const nameBytes = new TextEncoder().encode(name);
+    // 見出しと目次は、作ったソフトの版と、うしろの場所のほかは同じ並び
+    const common = [[2, 20], [2, NAMES_IN_UTF8], [2, 0], [2, 0], [2, 0x21], [4, crc32(bytes)], [4, bytes.length], [4, bytes.length], [2, nameBytes.length], [2, 0]];
+    const head = numbers([[4, LOCAL], ...common]);
+    parts.push(head, nameBytes, bytes);
+    list.push(numbers([[4, LISTED], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), nameBytes);
+    at += head.length + nameBytes.length + bytes.length;
+  }
+  const size = list.reduce((sum, { length }) => sum + length, 0);
+  const all = [...parts, ...list, numbers([[4, END], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])];
+  const out = new Uint8Array(at + size + END_SIZE);
+  let to = 0;
+  for (const bytes of all) {
+    out.set(bytes, to);
+    to += bytes.length;
+  }
+  return out;
+}
+
+/** 数を、小さい桁から先のバイトの並びにする @param {[2|4, number][]} items バイト数と、数 */
+function numbers(items) {
+  const out = [];
+  for (const [size, n] of items) for (let i = 0; i < size; i++) out.push((n >>> (i * 8)) & 255);
+  return Uint8Array.from(out);
 }

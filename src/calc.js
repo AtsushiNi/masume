@@ -14,6 +14,8 @@ const ERRORS = {
   NUM: new CellError('#NUM!'),
   NAME: new CellError('#NAME?'),
   REF: new CellError('#REF!'),
+  NA: new CellError('#N/A'), // 次の2つは、ますめの計算では生まれない。xlsxから来る
+  NULL: new CellError('#NULL!'),
   LOOP: new CellError('#循環!'), // 番地が輪になっている。本家には記号がない
 };
 

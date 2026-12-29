@@ -28,7 +28,7 @@ const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?/y;
 const NAME = /[\p{L}_][\p{L}\p{M}\p{N}_.]*/uy;
 const CELL = /(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\p{L}\p{M}\p{N}_.$])/uy;
 const OPERATOR = /<=|>=|<>|[-+*/^&%=<>≦≧≠]/y;
-const ERROR = /#(?:REF!|DIV\/0!|VALUE!|NUM!|NAME\?)/iy;
+const ERROR = /#(?:REF!|DIV\/0!|VALUE!|NUM!|NAME\?|N\/A|NULL!)/iy;
 const COLON = /\s*:\s*/y;
 const CALL = /\s*\(/y;
 // 売上!B2 の「売上!」。本家は囲みが要る 4月!B2 のような書き方も受け入れる

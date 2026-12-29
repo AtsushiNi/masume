@@ -24,6 +24,11 @@ function isOn(value) {
   return value === '1' || value === 'true';
 }
 
+/** 文字の書き表し方は、先頭の印で分かる。なければ UTF-8 @param {Uint8Array} bytes 先頭を含む */
+function decoderFor(bytes) {
+  return new TextDecoder({ 0xfffe: 'utf-16le', 0xfeff: 'utf-16be' }[(bytes[0] << 8) | bytes[1]] ?? 'utf-8');
+}
+
 /** 部品から見た行き先を、ZIPの中の名前にする @param {string} from 書いてあった部品 */
 function resolvePart(from, target) {
   const parts = target.startsWith('/') ? [] : from.split('/').slice(0, -1);
@@ -71,8 +76,11 @@ class Xlsx {
   /** @returns {Promise<Document>} */
   async xml(path) {
     const bytes = await this.zip.read(path);
-    const wide = { 0xfffe: 'utf-16le', 0xfeff: 'utf-16be' }[(bytes[0] << 8) | bytes[1]];
-    const text = new TextDecoder(wide ?? 'utf-8').decode(bytes);
+    return this.toXml(decoderFor(bytes).decode(bytes));
+  }
+
+  /** @param {string} text @returns {Document} */
+  toXml(text) {
     // Excelは書かない。短い文字を何億倍にもふくらませるのに使われる
     if (/<!DOCTYPE/i.test(text.slice(0, 4096))) throw new FileError(BROKEN);
     return this.parse(text);

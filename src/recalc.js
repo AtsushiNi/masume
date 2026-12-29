@@ -19,16 +19,21 @@ function firstFrom(sorted, least) {
   return low;
 }
 
-/** 式の中の番地と範囲を、書かれた順に返す @param {Node} tree @returns {Generator<CellToken|RangeToken>} */
-function* refsIn(tree) {
+/** 木の全部の所を、書かれた順に返す @param {Node} tree @returns {Generator<Node>} */
+function* nodesIn(tree) {
   const rest = [tree];
   while (rest.length) {
     const node = rest.pop();
-    if (node.type === 'cell' || node.type === 'range') yield node;
-    else if (node.type === 'binary') rest.push(node.right, node.left);
+    yield node;
+    if (node.type === 'binary') rest.push(node.right, node.left);
     else if (node.type === 'call') rest.push(...node.args.toReversed());
     else if (node.value?.type) rest.push(node.value);
   }
+}
+
+/** 式の中の番地と範囲を、書かれた順に返す @param {Node} tree @returns {Generator<CellToken|RangeToken>} */
+function* refsIn(tree) {
+  for (const node of nodesIn(tree)) if (node.type === 'cell' || node.type === 'range') yield node;
 }
 
 /**

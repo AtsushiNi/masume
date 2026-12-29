@@ -9,6 +9,8 @@ const TOO_BIG = '中身が大きすぎるので、開けません。';
 
 const MAX_EXPANDED = 256 * 1024 * 1024; // 1つのファイルから取り出す中身の、合計の上限。小さく見せて、開くとふくれるファイルを断る
 
+const MAX_FLOWING = 4 * 1024 * 1024 * 1024; // ためずに読み流すときの、1つの部品の上限。100万行の表でも入る
+
 const PIECE = 16 * 1024; // 縮めた中身を、一度に戻す大きさ
 
 const END = 0x06054b50; // 目次の終わり
@@ -26,9 +28,9 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   return n;
 });
 
-/** @param {Uint8Array} bytes */
-function crc32(bytes) {
-  let crc = FULL32;
+/** @param {Uint8Array} bytes @param {number} [before] 続きを数えるときは、前の所までの数 */
+function crc32(bytes, before = 0) {
+  let crc = before ^ FULL32;
   for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
   return (crc ^ FULL32) >>> 0;
 }
@@ -121,20 +123,53 @@ class Zip {
     }
   }
 
-  /** 1つを取り出して、書かれた大きさと、誤りがないかを確かめる @param {string} name @returns {Promise<Uint8Array>} @throws {FileError} */
-  async read(name) {
+  /** @returns {ZipEntry} @throws {FileError} */
+  entryOf(name) {
     const entry = this.entries.get(name.toLowerCase());
     if (!entry) throw new FileError(BROKEN);
     if (entry.isLocked) throw new FileError(LOCKED);
-    if (entry.size > this.left) throw new FileError(TOO_BIG);
-    this.left -= entry.size;
+    return entry;
+  }
+
+  /** 1つを取り出す @param {string} name @returns {Promise<Uint8Array>} @throws {FileError} */
+  async read(name) {
+    const { size } = this.entryOf(name);
+    this.spend(size);
+    const chunks = [];
+    await this.flow(name, (chunk) => void chunks.push(chunk));
+    if (chunks.length === 1) return chunks[0];
+    const out = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, at);
+      at += chunk.length;
+    }
+    return out;
+  }
+
+  /** ためておく大きさを数える @throws {FileError} 合計の上限を超えるとき */
+  spend(size) {
+    if (size > this.left) throw new FileError(TOO_BIG);
+    this.left -= size;
+  }
+
+  /** 1つを、少しずつ visit に渡す。ためないので、大きくてもよい。終わりに、書かれた大きさと、誤りがないかを確かめる @param {(chunk: Uint8Array) => void} visit */
+  async flow(name, visit) {
+    const entry = this.entryOf(name);
+    if (entry.size > MAX_FLOWING) throw new FileError(TOO_BIG);
     const packed = this.packedBytes(entry);
-    let bytes;
-    if (entry.method === 0) bytes = packed;
-    else if (entry.method === 8) bytes = await inflate(packed, entry.size);
+    let size = 0;
+    let crc = 0;
+    const take = (chunk) => {
+      size += chunk.length;
+      if (size > entry.size) throw new FileError(BROKEN);
+      crc = crc32(chunk, crc);
+      visit(chunk);
+    };
+    if (entry.method === 0) take(packed);
+    else if (entry.method === 8) await inflate(packed, take);
     else throw new FileError('知らない縮め方のファイルなので、開けません。Excelで開いて、保存し直してください。');
-    if (bytes.length !== entry.size || crc32(bytes) !== entry.crc) throw new FileError(BROKEN);
-    return bytes;
+    if (size !== entry.size || crc !== entry.crc) throw new FileError(BROKEN);
   }
 
   packedBytes({ at, packed }) {
@@ -146,8 +181,8 @@ class Zip {
   }
 }
 
-/** 縮めた中身を戻す。目次に書かれた大きさを超えたら、そこでやめる @returns {Promise<Uint8Array>} */
-async function inflate(packed, size) {
+/** 縮めた中身を、少しずつ戻して take に渡す。take が断ったら、そこでやめる @param {(chunk: Uint8Array) => void} take */
+async function inflate(packed, take) {
   const stream = new DecompressionStream('deflate-raw');
   const writer = stream.writable.getWriter();
   // 少しずつ渡す。まとめて渡すと、大きさを確かめる前に、全部がふくらむ
@@ -157,8 +192,6 @@ async function inflate(packed, size) {
   };
   feed().catch(() => {}); // 失敗は、読む側にも届く
   const reader = stream.readable.getReader();
-  const chunks = [];
-  let length = 0;
   for (;;) {
     let step;
     try {
@@ -166,19 +199,12 @@ async function inflate(packed, size) {
     } catch {
       throw new FileError(BROKEN);
     }
-    if (step.done) break;
-    length += step.value.length;
-    if (length > size) {
+    if (step.done) return;
+    try {
+      take(step.value);
+    } catch (e) {
       reader.cancel().catch(() => {});
-      throw new FileError(BROKEN);
+      throw e;
     }
-    chunks.push(step.value);
   }
-  const out = new Uint8Array(length);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.length;
-  }
-  return out;
 }

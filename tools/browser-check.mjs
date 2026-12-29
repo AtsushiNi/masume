@@ -13,7 +13,7 @@ const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
-writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.openXlsxX=openXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
+writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.openXlsxX=openXlsx;window.readXlsxX=readXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},180000);
 let id=0,buf='',sid;const wait=new Map();
@@ -436,6 +436,15 @@ ok('xlsxのシートの名前',await unbox(sample('sheets.xlsx')),'4月 売上|�
 ok('開けないファイルを断る',[await unbox(sample('locked.xlsx')),await unbox(sample('old.xls')),await unbox(sample('sheets.xlsx').subarray(0,3000))],['断る：パスワードの付い','断る：古い形式（.xl','断る：ファイルが壊れて']);
 ok('XMLの壊れたファイルを断る',[await unbox(makeZip({'_rels/.rels':'<Relationships><Relationship'})),await unbox(makeZip({'_rels/.rels':'<a>&nbsp;</a>'}))],['断る：ファイルが壊れて','断る：ファイルが壊れて']);
 {const bomb=deflateRawSync(Buffer.alloc(100*1024*1024));ok('ふくらむファイルを断る',await unbox(makeZip({'_rels/.rels':'x'},e=>({...e,packed:bomb,size:1000}))),'断る：ファイルが壊れて')}
+// xlsxの値と式。開く前の、いまの表は変わらない
+await raw(`window.openAt=async b=>{const o=await readXlsxX(await openXlsxX(Uint8Array.from(atob(b),c=>c.charCodeAt(0))));return{o,at:(s,r,c)=>toTextX(o.book.sheets[s].get(r,c))}}`);
+const b64=b=>Buffer.from(b).toString('base64');
+for(const n of ['cells.xlsx','mac.xlsx'])ok(`xlsxの値と式（${n}）`,await ev(`openAt('${b64(sample(n))}').then(({o,at})=>[at(0,1,0),at(0,7,3),at(1,0,1),at(1,4,1),at(1,14,0),at(1,15,0),at(1,8,0),o.losses.length,o.cuts])`),['あおば商店','346400','46391','一部だけ太字です','改行\nあり',' 空白 ','692800',4,[{sheet:'いろいろ',rows:3,cols:4}]]);
+{const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',N='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',P='xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+const xlsx=data=>b64(makeZip({'_rels/.rels':`<Relationships ${P}><Relationship Id="a" Type="${R}/officeDocument" Target="w.xml"/></Relationships>`,'w.xml':`<workbook ${N} xmlns:r="${R}"><sheets><sheet name="a" r:id="s"/></sheets></workbook>`,'_rels/w.xml.rels':`<Relationships ${P}><Relationship Id="s" Type="${R}/worksheet" Target="s.xml"/></Relationships>`,'s.xml':`<worksheet ${N}><sheetData>${data}</sheetData></worksheet>`}));
+const five=Array.from({length:5000},(_,r)=>`<row r="${r+1}">${Array.from({length:10},(_,c)=>`<c r="${'ABCDEFGHIJ'[c]}${r+1}">${c===9?`<f>SUM(A${r+1}:I${r+1})</f>`:''}<v>${c}</v></c>`).join('')}</row>`).join('');
+const many=Array.from({length:300000},(_,r)=>`<row r="${r+1}">${'ABCDE'.replace(/./g,c=>`<c r="${c}${r+1}"><v>1</v></c>`)}</row>`).join('');
+for(const[n,d]of[['5万セル',five],['30万行×5列',many]])console.log(`xlsxを開く時間（${n}、ミリ秒）`,await raw(`(async()=>{const b='${xlsx(d)}',ts=[];let o;for(let i=0;i<3;i++){const t=performance.now();({o}=await openAt(b));ts.push(performance.now()-t|0)}return JSON.stringify([ts,o.cuts,o.book.sheets[0].rows.size])})()`))}
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

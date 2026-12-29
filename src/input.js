@@ -233,8 +233,7 @@ class Input {
     if (mode) return (this.told = {});
     const { row, col } = this.selection.active;
     const cell = this.sheet.getCell(row, col);
-    const { top, left, bottom, right } = this.selection.range();
-    const single = top === bottom && left === right;
+    const single = this.selection.isSingle;
     if (told.sheet === sheet && told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
     this.told = { sheet, row, col, cell, single, version: history.version };
     this.tools.show(this.sheet.styleAt(row, col));
@@ -421,7 +420,7 @@ class Input {
     this.endDrag();
     const old = view.picture();
     this.places.set(this.sheet, { selected: { ...selection }, left: scroller.scrollLeft, top: scroller.scrollTop });
-    const { selected, left, top } = this.places.get(sheet) ?? { selected: new Selection(), left: 0, top: 0 };
+    const { selected, left, top } = this.places.get(sheet) ?? { selected: new Selection(sheet), left: 0, top: 0 };
     Object.assign(selection, selected);
     this.sheet = sheet;
     this.ripple = null;
@@ -545,7 +544,8 @@ class Input {
     const row = axis === 'col' ? head.row : clamp(at.row, 0, MAX_ROWS - 1);
     const col = axis === 'row' ? head.col : clamp(at.col, 0, MAX_COLS - 1);
     if (row === head.row && col === head.col) return;
-    this.selection.extendTo(row, col);
+    if (axis) this.selection.selectLines(axis, axis === 'row' ? row : col, true);
+    else this.selection.extendTo(row, col);
     if (this.isOutside()) this.view.reveal(this.selection.head, { rows: axis !== 'col', cols: axis !== 'row' });
     this.refresh();
   }
@@ -695,7 +695,7 @@ class Input {
     this.view.reveal(this.selection.active);
     this.refresh();
     this.scenery.settle(); // 風景が動き終わった所に出す
-    const { x, y, h } = this.view.rect(this.selection.active.row, this.selection.active.col);
+    const { x, y, h } = this.view.area(this.selection.active.row, this.selection.active.col);
     this.openTool = null;
     this.menu.open(name, itemsAt(x, y + h + 4), x, y + h + 4, 0);
   }
@@ -783,7 +783,7 @@ class Input {
   /** 入力欄を、選んだセルに重ねる */
   place() {
     const { row, col } = this.selection.active;
-    const cell = this.view.rect(row, col);
+    const cell = this.view.area(row, col);
     const { x, y } = cell;
     // 細い行や列でも、打っている間は読める大きさにする
     const w = this.mode ? Math.max(cell.w, COL_W) : cell.w;
@@ -799,7 +799,7 @@ class Input {
     if (!this.message.hidden) {
       // セルのすぐ下。下に入らなければ上
       const { offsetWidth, offsetHeight } = this.message;
-      const top = y + h + 4 + offsetHeight <= bottom ? y + h + 4 : y - 4 - offsetHeight;
+      const top = y + h + 4 + offsetHeight <= bottom ? y + h + 4 : Math.max(bodyTop + 4, y - 4 - offsetHeight); // 大きな結合なら、重ねて出す
       Object.assign(this.message.style, { left: `${Math.max(0, Math.min(x, clientWidth - offsetWidth))}px`, top: `${top}px` });
       // 選んだセルが画面の外なら、説明も出さない
       this.message.style.visibility = this.mode || this.view.inBody(x + w / 2, y + h / 2) ? '' : 'hidden';

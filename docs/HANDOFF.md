@@ -40,13 +40,14 @@
 - 30-7 済。xlsxを画面から開ける。入り口は `FileDoor`、知らせと確かめの箱は `Notice`（どちらも `view.js`）、流れは `Input.openFile`、取り替えは `Input.showBook` と `History.reset`。知らせの文は `reportOf`（`report.js`、画面に触らない）が作る
 - 30-8 済。xlsxで保存できる。`writeXlsx(book, 見ているシート)`（`xlsx-write.js`、画面に触らない）が `{ bytes, losses }` を返す。式は `fileFormula` が本家の書き方に直し、ZIPは `packZip`（`zip.js`）。流れは `Input.save`、名前と知らせは `saveName` と `saveReportOf`（`report.js`）、ダウンロードは `FileDoor.download`、朱印は `Stamp`
 - 30-9 済。結合の一覧は `sheet.merges`（`Merges`、`merges.js`）。`at(行, 列)` が結合の範囲、`covers` が隠れたセルか、`touching(範囲)` がかかる結合を返す。命令は `mergeCells` と `unmergeCells`（中身は `changeMerges`）。先に調べるのは `mergeProblem`（できない理由）と `lostByMerge`（消えるセル）
+- 30-10 済。結合が1つのセルとして描かれ、選べ、動ける。画面での大きさは `view.area(行, 列)`（`view.rect` は、結合を見ない1セル分）。選択は `Selection`（`selection.js`）が、`selection.sheet` の結合を見て広げる。結合を作るボタンはまだない（30-12）ので、画面の試験では命令をじかに呼ぶ
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24日目）
 
 ## 次にやること
 
-ブランチ `day-30` で、`TASKS.md` の 30-10 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+ブランチ `day-30` で、`TASKS.md` の 30-11 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -95,6 +96,8 @@
 - `losses` の `cells` は、行や列のまるごとなら `[行, null]` や `[null, 列]`
 - 保存していない変更があるかは、`history.version` と `Input.savedVersion` が違うかで見る。開いたファイルの読んだ結果は `Input.opened`、名前は `Input.fileName`、伝え終えた一覧は `Input.agreed`
 - セルや書式の項目を足したら、`xlsx-write.js` にも書く。`test/xlsx-write.test.mjs` の `whole` に足せば、保存して開き直しても同じかを確かめられる。結合（30-12）は、`sheetXml` の `sheetData` のあとに `mergeCells` を書く
+- `selection.active` は読むだけ（結合の左上）。動かすのは `moveTo`、`select`、`move`、`advance`。1つのセルか1つの結合だけを選んでいるかは `selection.isSingle`。`range()` の高さと幅が1かどうかで見分けない
+- 行や列のまるごとの選択は、結合の途中で切れることがある（広げない決まり）。30-11 で、切り取りと貼り付けを断るときに気を付ける
 - 結合に隠れたセルは、中身を持たない決まり。`setCells` は断るが、`sheet.setCell` と `book.putCells` は調べないので、命令の中で使うときは自分で守る。`spliceLines` と `runMove` は、まだ結合を動かさない（30-11）。両方とも `changeMerges` を使うと、取り消しもまとまる
 - 結合を読めるようにしたら（30-12）、`xlsx-cells.js` の `SKIPPED` から `mergeCells` を外す
 - xlsxから式を読むときに外した `_xlfn.` などの印は、`fileFunction` が付け直す。本家に新しい関数が増えたら `NEW_FUNCTIONS` に足す

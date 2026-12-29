@@ -109,6 +109,15 @@ class View {
     };
   }
 
+  /** セルが見えている四角。結合の中なら、結合の全体 */
+  area(row, col) {
+    const merge = this.sheet.merges.at(row, col);
+    if (!merge) return this.rect(row, col);
+    const a = this.rect(merge.top, merge.left);
+    const b = this.rect(merge.bottom, merge.right);
+    return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y };
+  }
+
   /** 画面の位置にあるセル。表の外なら、はみ出した番号を返す */
   cellAt(x, y) {
     return {
@@ -139,13 +148,14 @@ class View {
     return n === null ? null : { axis, n };
   }
 
-  /** 列の中身が全部入る幅。中身がなければ null */
+  /** 列の中身が全部入る幅。中身がなければ null。隣の列へ続く結合は、数えない（本家と同じ） */
   fitWidth(col) {
     const { g, sheet } = this;
     let widest = 0;
     g.save();
     for (const [row] of sheet.cellsIn({ top: 0, left: col, bottom: MAX_ROWS - 1, right: col })) {
-      if (sheet.get(row, col) === null) continue;
+      const merge = sheet.merges.at(row, col);
+      if (sheet.get(row, col) === null || (merge && merge.left !== merge.right)) continue;
       g.font = sheet.styleAt(row, col).bold ? `bold ${FONT}` : FONT;
       widest = Math.max(widest, g.measureText(oneLine(sheet.textAt(row, col))).width);
     }
@@ -158,10 +168,11 @@ class View {
     this.layout();
     const s = this.scroller;
     const { rowInfo, colInfo } = this.sheet;
-    const x = colInfo.startOf(col);
-    const y = rowInfo.startOf(row);
-    const left = cols ? Math.min(Math.max(s.scrollLeft, x + colInfo.sizeOf(col) + HEAD_W - s.clientWidth), x) : s.scrollLeft;
-    const top = rows ? Math.min(Math.max(s.scrollTop, y + rowInfo.sizeOf(row) + HEAD_H - s.clientHeight), y) : s.scrollTop;
+    const area = this.sheet.merges.at(row, col) ?? { top: row, left: col, bottom: row, right: col };
+    const x = colInfo.startOf(area.left);
+    const y = rowInfo.startOf(area.top);
+    const left = cols ? Math.min(Math.max(s.scrollLeft, colInfo.startOf(area.right + 1) + HEAD_W - s.clientWidth), x) : s.scrollLeft;
+    const top = rows ? Math.min(Math.max(s.scrollTop, rowInfo.startOf(area.bottom + 1) + HEAD_H - s.clientHeight), y) : s.scrollTop;
     if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
   }
 
@@ -197,6 +208,7 @@ class View {
     const range = selection.range();
     const now = performance.now();
     const passed = this.ripplePassed(now);
+    const merged = sheet.merges.touching(seen); // 画面の外から始まるものも入る
 
     g.save();
     g.beginPath();
@@ -210,11 +222,18 @@ class View {
     for (let r = first.row; r <= last.row; r++) {
       for (let c = first.col; c <= last.col; c++) {
         const { fill } = sheet.styleAt(r, c);
-        if (!fill) continue;
+        if (!fill || (merged.length && sheet.merges.at(r, c))) continue;
         const { x, y, w, h } = this.rect(r, c);
         g.fillStyle = fill;
         g.fillRect(x - 1, y - 1, w + 1, h + 1); // まわりの線も隠す
       }
+    }
+    for (const merge of merged) {
+      const { fill } = sheet.styleAt(merge.top, merge.left);
+      const { x, y, w, h } = this.box(merge);
+      g.fillStyle = fill ?? THEME.paper;
+      if (fill) g.fillRect(x - 1, y - 1, w + 1, h + 1);
+      else g.fillRect(x, y, w - 1, h - 1); // 中の線だけを隠す
     }
     this.drawSelectionFill(range);
     if (this.isRippling) this.drawTrails(passed);
@@ -224,8 +243,13 @@ class View {
       const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
       const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
       // 墨が届くまでは、前の値を見せておく
-      if (t >= 0) this.drawValue(value, sheet.styleAt(row, col), this.rect(row, col), Math.min(1, t), keyOf(row, col));
-      else if (moving.was.value !== null) this.drawValue(moving.was.value, moving.was.style, this.rect(row, col));
+      if (t >= 0) this.drawValue(value, sheet.styleAt(row, col), this.area(row, col), Math.min(1, t), keyOf(row, col));
+      else if (moving.was.value !== null) this.drawValue(moving.was.value, moving.was.style, this.area(row, col));
+    }
+    // 左上のセルが画面の外にある結合
+    for (const { top: r, left: c } of merged) {
+      const value = r < seen.top || c < seen.left ? sheet.get(r, c) : null;
+      if (value !== null) this.drawValue(value, sheet.styleAt(r, c), this.area(r, c));
     }
     if (this.copied) this.drawCopied(this.copied);
     g.restore();
@@ -255,15 +279,17 @@ class View {
 
   drawSelectionFill(range) {
     const { g } = this;
-    if (range.top === range.bottom && range.left === range.right) return;
+    const { selection } = this;
+    if (selection.isSingle) return;
     const all = this.box(range);
     if (all.w <= 0 || all.h <= 0) return;
     // 塗ったセルの色が見えるように、薄く重ねる。入力するセルは抜く
-    const a = this.rect(this.selection.active.row, this.selection.active.col);
+    const active = selection.areaAt(selection.cell);
+    const a = this.area(active.top, active.left);
     g.fillStyle = THEME.accentTint;
     g.beginPath();
     g.rect(all.x, all.y, all.w, all.h);
-    g.rect(a.x, a.y, a.w, a.h);
+    if (sameRange(boundsOf([range, active]), range)) g.rect(a.x, a.y, a.w, a.h); // 列だけを選ぶと、結合がはみ出すことがある
     g.fill('evenodd');
   }
 
@@ -283,7 +309,7 @@ class View {
   drawTrails(passed) {
     const { g } = this;
     const corner = (key) => {
-      const { x, y, w, h } = this.rect(Math.floor(key / MAX_COLS), key % MAX_COLS);
+      const { x, y, w, h } = this.area(Math.floor(key / MAX_COLS), key % MAX_COLS);
       return [x + w - 3.5, y + h - 3.5];
     };
     for (const [key, { step, from }] of this.ripple.cells) {

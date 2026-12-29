@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const book = new Book();
 const bookHistory = new History(book);
-const selection = new Selection();
+const selection = new Selection(book.sheets[0]);
 const washi = layWashi();
 const seasons = new SeasonPicker($('seasons'));
 const motion = new Motion($('motion'));

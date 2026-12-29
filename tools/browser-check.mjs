@@ -459,6 +459,26 @@ for(const[n,d]of[['5万セル',five],['30万行×5列',many]])console.log(`xlsx�
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス
 await ev(`__i.view.scroller.scrollTo(0,0)`);await type('端');ok('入力で見える所へ戻る',await ev(`__i.view.scroller.scrollTop>200000`),true);await key('Escape');ok('フォーカス',await ev(`document.activeElement.id`),'editor');
+// 結合：描画、押す、キー、編集欄、選択枠、列幅。命令はまだボタンにないので、じかに呼ぶ
+{const M=(name,more)=>ev(`(__h.run({name:'${name}',sheet:__i.sheet.id,...${JSON.stringify(more)}}),__i.refresh(),__i.paint(),null)`),R=(top,left,bottom,right)=>({top,left,bottom,right});
+await ev(`(__i.addSheet(),null)`);await landed();await raw(`__i.view.scroller.scrollTo(0,0)`);
+const put=async(r,c,t)=>{await click(r,c);await type(t);await key('Enter')},where=()=>ev(`[__s.active.row,__s.active.col,...Object.values(__s.range())]`);
+await put(1,1,'結合した見出し');await put(5,1,'9');await put(1,5,'縦');await M('mergeCells',{range:R(1,1,3,3)});await M('mergeCells',{range:R(1,5,60,5)});await M('mergeCells',{range:R(5,1,5,2)});
+await M('setStyle',{range:R(1,1,1,1),style:{bold:true,fill:'#fff2cc',align:'center'}});await M('setStyle',{range:R(1,5,1,5),style:{align:'center'}});
+await click(3,3);ok('結合のどこを押しても、全体を選ぶ',await where(),[1,1,1,1,3,3]);
+const box=()=>ev(`(()=>{const r=__i.editor.getBoundingClientRect(),v=__i.view.rect(1,1);return[r.left-v.x,r.top-v.y,r.width,r.height].map(Math.round)})()`);ok('編集欄は、結合の全体に重なる',await box(),[0,0,311,77]);
+const px=(r,c,dx,dy)=>ev(`(()=>{__i.paint();const v=__i.view,{x,y}=v.rect(${r},${c}),s=devicePixelRatio;return[...v.g.getImageData((x+${dx})*s,(y+${dy}-v.top)*s,1,1).data].slice(0,3).join()})()`);
+ok('中の線は消え、塗りは全体に付く',[await px(2,1,103,5),await px(3,3,50,3),await px(2,5,50,25)],['255,242,204','255,242,204','255,255,255']);await shot('merged');
+await type('直した');await shot('merged-edit');await key('Enter');ok('左上に入る。Enterは結合の下へ',[await ev(`__i.sheet.get(1,1)`),await where()],['直した',[4,1,4,1,4,1]]);
+await key('ArrowUp');ok('矢印で入る',await where(),[1,1,1,1,3,3]);await key('Tab');ok('Tabは結合の右へ',await where(),[1,4,1,4,1,4]);
+await click(2,0);await key('ArrowRight');await key('ArrowRight');ok('横に通り抜けると、同じ行へ出る',await where(),[2,4,2,4,2,4]);
+{const a=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,0))`)),q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(2,2))`));await mouse('mousePressed',a.x+40,a.y+12);await mouse('mouseMoved',q.x+40,q.y+12);await mouse('mouseReleased',q.x+40,q.y+12)}ok('少しでもかかると、範囲が広がる',await where(),[0,0,0,0,3,3]);await shot('merged-range');
+await raw(`__i.view.scroller.scrollTo(0,26*20)`);await raw(`new Promise(r=>setTimeout(r,400))`);
+const ink=await ev(`(()=>{__s.moveTo(25,8);__i.refresh();__i.paint();const v=__i.view,s=devicePixelRatio,a=v.area(1,5),d=v.g.getImageData((a.x+10)*s,(a.y+a.h/2-10-v.top)*s,(a.w-20)*s,20*s).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<120)n++;return n>5})()`);ok('左上が画面の外でも、結合の文字を描く',ink,true);await shot('merged-scrolled');
+await raw(`__i.view.scroller.scrollTo(0,0)`);ok('列幅の自動調整は、横の結合を数えない',await ev(`[__i.view.fitWidth(1),__i.view.fitWidth(5)>0]`),[null,true]);
+{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,2))`));await mouse('mousePressed',q.x+50,await ev(`__i.view.top+12`));await mouse('mouseReleased',q.x+50,await ev(`__i.view.top+12`))}ok('列の見出しでは、その列だけ',await where(),[0,2,0,2,9999,2]);
+console.log('結合が2000個あるときの描画（ミリ秒、200回の中央値）',await ev(`(()=>{for(let i=0;i<2000;i++)__i.sheet.merges.add({top:100+i,left:0,bottom:100+i,right:3});const v=__i.view,o=[];for(let i=0;i<200;i++){v.scroller.scrollTo(0,2600+i*200);const t=performance.now();v.draw();o.push(performance.now()-t)}v.scroller.scrollTo(0,0);return o.sort((a,b)=>a-b)[100].toFixed(2)})()`));
+await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

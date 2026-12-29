@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 
-const { Book, History, Merges, makeCell, mergeProblem, lostByMerge, toText } = load('Book', 'History', 'Merges', 'makeCell', 'mergeProblem', 'lostByMerge', 'toText');
+const { Book, History, Merges, makeCell, mergeProblem, lostByMerge, toText, Selection } = load('Book', 'History', 'Merges', 'makeCell', 'mergeProblem', 'lostByMerge', 'toText', 'Selection');
 const R = (top, left, bottom, right) => ({ top, left, bottom, right });
 const order = (a, b) => a.top - b.top || a.left - b.left;
 
@@ -142,4 +142,122 @@ test('結合の探し方は、しらみつぶしと同じ', () => {
   const hit = (a, b) => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
   for (let row = 0; row < 45; row++) for (let col = 0; col < 24; col++) assert.deepEqual(merges.at(row, col), all.find((range) => hit(range, R(row, col, row, col))) ?? null);
   for (const range of [R(0, 0, 0, 23), R(3, 3, 9, 9), R(0, 0, 44, 23), R(44, 0, 44, 0)]) assert.deepEqual(merges.touching(range).toSorted(order), all.filter((other) => hit(other, range)).toSorted(order));
+});
+
+// ---- 選ぶ、動く ----
+
+function picked(...ranges) {
+  const t = setup();
+  for (const range of ranges) t.run('mergeCells', { range });
+  const s = new Selection(t.sheet);
+  return { ...t, s, at: () => [s.active.row, s.active.col], range: () => Object.values(s.range()) };
+}
+
+test('結合のどこを選んでも、全体が1つのセルになる', () => {
+  const { s, at, range } = picked(R(1, 1, 3, 3));
+  s.moveTo(2, 3);
+  assert.deepEqual([at(), range(), s.isSingle], [[1, 1], [1, 1, 3, 3], true]);
+  s.extendTo(3, 3);
+  assert.equal(s.isSingle, true);
+  s.extendTo(4, 3);
+  assert.deepEqual([range(), s.isSingle], [[1, 1, 4, 3], false]);
+});
+
+test('矢印は、結合を1つのセルとして通り、来た列や行へ出る', () => {
+  const { sheet, s, at } = picked(R(1, 1, 3, 3));
+  const path = (from, dr, dc, count) => {
+    s.moveTo(...from);
+    return Array.from({ length: count }, () => (s.move(sheet, dr, dc), at()));
+  };
+  assert.deepEqual(path([0, 2], 1, 0, 2), [[1, 1], [4, 2]]);
+  assert.deepEqual(path([5, 3], -1, 0, 3), [[4, 3], [1, 1], [0, 3]]);
+  assert.deepEqual(path([2, 0], 0, 1, 2), [[1, 1], [2, 4]]);
+  assert.deepEqual(path([3, 4], 0, -1, 2), [[1, 1], [3, 0]]);
+  assert.deepEqual(path([2, 2], 0, 1, 1), [[1, 4]], '押して選んだら、左上から');
+  s.moveTo(4, 2);
+  s.move(sheet, -1, 0);
+  s.move(sheet, 0, 1);
+  assert.deepEqual(at(), [1, 4], '下から入って右へ曲がるときも、左上から');
+});
+
+test('表の端まである結合からは、外へ出ない', () => {
+  const { sheet, s, at } = picked(R(9990, 98, 9999, 99));
+  s.moveTo(9995, 99);
+  s.move(sheet, 1, 0);
+  s.move(sheet, 0, 1);
+  s.advance(1, 0);
+  assert.deepEqual(at(), [9990, 98]);
+});
+
+test('Tab と Enter は、結合の次のセルへ', () => {
+  const { s, at } = picked(R(1, 1, 2, 2));
+  s.moveTo(1, 0);
+  s.advance(0, 1);
+  assert.deepEqual(at(), [1, 1]);
+  s.advance(0, 1);
+  assert.deepEqual(at(), [1, 3]);
+  s.advance(1, 0);
+  assert.deepEqual(at(), [2, 0], 'Tabで進み始めた列へ戻る');
+  s.moveTo(3, 1);
+  s.advance(-1, 0);
+  assert.deepEqual(at(), [1, 1]);
+  s.advance(-1, 0);
+  assert.deepEqual(at(), [0, 1]);
+});
+
+test('範囲の中を回るとき、隠れたセルを飛ばす', () => {
+  const { s, at } = picked(R(0, 1, 1, 2));
+  s.select(R(0, 0, 1, 3));
+  const walk = (dr, dc, count) => Array.from({ length: count }, () => (s.advance(dr, dc), at().join('')));
+  assert.deepEqual(walk(0, 1, 5), ['01', '03', '10', '13', '00']);
+  assert.deepEqual(walk(1, 0, 5), ['10', '01', '03', '13', '00']);
+  assert.deepEqual(walk(0, -1, 2), ['13', '10']);
+  s.extendTo(1, 1);
+  assert.deepEqual(Object.values(s.range()), [0, 0, 1, 2], 'そのあとの Shift は、いまのセルから');
+});
+
+test('範囲選択は、かかる結合が全部入るまで、つぎつぎに広がる', () => {
+  const { s, range, at } = picked(R(1, 1, 2, 2), R(2, 3, 4, 4), R(4, 5, 4, 6));
+  s.moveTo(0, 0);
+  s.extendTo(1, 1);
+  assert.deepEqual(range(), [0, 0, 2, 2]);
+  s.moveTo(1, 3);
+  s.extendTo(2, 2);
+  assert.deepEqual([range(), at()], [[1, 1, 4, 4], [1, 3]]);
+  s.extendTo(4, 5);
+  assert.deepEqual(range(), [1, 3, 4, 6]);
+});
+
+test('Shift + 矢印は、1回ごとに見た目が変わる', () => {
+  const { sheet, s, range } = picked(R(1, 0, 3, 1));
+  s.moveTo(0, 0);
+  const press = (dr) => (s.move(sheet, dr, 0, { extend: true }), range().join(''));
+  assert.deepEqual([press(1), press(1), press(-1), press(-1), press(-1)], ['0031', '0041', '0031', '0000', '0000']);
+});
+
+test('行や列のまるごとは、結合にかかっても広げない。入力するセルは、その中で選ぶ', () => {
+  const { s, range, at } = picked(R(0, 0, 0, 3), R(1, 1, 2, 1));
+  s.selectLines('col', 1);
+  assert.deepEqual([range(), at()], [[0, 1, 9999, 1], [1, 1]]);
+  s.selectLines('col', 2, true);
+  assert.deepEqual(range(), [0, 1, 9999, 2]);
+  s.selectLines('row', 2);
+  assert.deepEqual([range(), at()], [[2, 0, 2, 99], [2, 0]]);
+  s.selectLines('col', 0);
+  assert.deepEqual(at(), [0, 0]);
+});
+
+test('Cmd + 矢印は、結合に左上の値があるとみなす', () => {
+  const { sheet, run, s, at } = picked(R(2, 0, 4, 1), R(8, 0, 9, 0));
+  run('setCells', { cells: [1, 2, 5, 8].map((row) => [row, 0, makeCell(row)]) });
+  const jump = (dr) => (s.move(sheet, dr, 0, { jump: true }), at()[0]);
+  s.moveTo(1, 0);
+  assert.deepEqual([jump(1), jump(1), jump(1), jump(-1), jump(-1), jump(-1)], [5, 8, 9999, 8, 5, 1]);
+});
+
+test('結合の中を選んでから結合が増えても、選ぶ所は左上になる', () => {
+  const { run, s, at, range } = picked();
+  s.moveTo(2, 2);
+  run('mergeCells', { range: R(1, 1, 2, 2) });
+  assert.deepEqual([at(), range()], [[1, 1], [1, 1, 2, 2]]);
 });

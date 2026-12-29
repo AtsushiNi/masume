@@ -15,7 +15,7 @@ const whole = (book) => book.sheets.map((sheet) => {
   const look = (id) => (id === null ? null : book.styles.list[id]);
   const lines = (map) => [...map].sort(([a], [b]) => a - b).map(([n, { size, style }]) => [n, size, look(style)]);
   const cells = [...sheet.rows].flatMap(([row, line]) => [...line].map(([col, { value, formula, style }]) => [row, col, value, formula, look(style), sheet.textAt(row, col)]));
-  return { name: sheet.name, cells: cells.sort((a, b) => a[0] - b[0] || a[1] - b[1]), rows: lines(sheet.rowInfo), cols: lines(sheet.colInfo) };
+  return { name: sheet.name, cells: cells.sort((a, b) => a[0] - b[0] || a[1] - b[1]), rows: lines(sheet.rowInfo), cols: lines(sheet.colInfo), merges: [...sheet.merges.list].sort((a, b) => a.top - b.top || a.left - b.left) };
 });
 
 /** 1枚目に打ち込む @param {Record<string, string>} typed 番地ごと。A〜Z列だけ */
@@ -39,6 +39,9 @@ test('保存してもう一度開くと、値、式、書式、大きさ、シ�
   run({ name: 'setStyle', range: { top: 6, left: 1, bottom: 6, right: 1 }, style: { fill: null } });
   run({ name: 'setColInfo', sizes: [[0, 140], [2, 33], [3, 104], [99, 10]] });
   run({ name: 'setRowInfo', sizes: [[0, 41], [5, 26], [700, 100]] });
+  run({ name: 'mergeCells', range: { top: 0, left: 1, bottom: 0, right: 3 } });
+  run({ name: 'mergeCells', range: { top: 20, left: 0, bottom: 30, right: 0 } });
+  run({ name: 'mergeCells', range: { top: 9998, left: 98, bottom: 9999, right: 98 } });
   history.run({ name: 'addSheet', title: "4月 'A&B' 売上", at: 1 });
   history.run({ name: 'setCells', sheet: 2, cells: [[0, 0, makeCell(null, "=シート1!$D$2+SUM(シート1!B2:C2)")]] });
   run({ name: 'setCells', cells: [[10, 0, makeCell(null, "='4月 ''A&B'' 売上'!A1")]] });

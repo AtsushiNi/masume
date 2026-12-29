@@ -155,3 +155,14 @@ test('中身のおかしいファイルは断る', async () => {
   await assert.rejects(read(make({ 表: '<row r="0"><c><v>1</v></c></row>' })), (e) => e instanceof FileError);
   await assert.rejects(read(make({ 表: '<worksheet><sheetData><row>' })), (e) => e instanceof FileError);
 });
+
+test('結合を読む。隠れていた値と、重なる結合は知らせる', async () => {
+  const cell = (ref, v) => `<c r="${ref}"><v>${v}</v></c>`;
+  const refs = ['A1:B2', 'B2:C3', 'D1:D1', 'E1', 'CU5:CZ6', 'CV8:CX8', 'DA1:DB1', 'A9999:A10005', 'A10001:B10002', 'F1:F3'];
+  const opened = await read(make({ 表: `<worksheet><sheetData><row r="1">${cell('A1', 1)}${cell('B1', 2)}<c r="F1"><f>B1+1</f><v>3</v></c></row><row r="2"><c r="A2"><f>A1</f><v>1</v></c></row></sheetData><mergeCells>${refs.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells></worksheet>` }));
+  const [sheet] = opened.book.sheets;
+  assert.deepEqual([...sheet.merges.list].map(({ top, left, bottom, right }) => [top, left, bottom, right]), [[0, 0, 1, 1], [4, 98, 5, 99], [9998, 0, 9999, 0], [0, 5, 2, 5]], '表からはみ出す分は切る');
+  assert.deepEqual([sheet.get(0, 0), sheet.get(0, 1), sheet.get(1, 0), sheet.get(0, 5)], [1, null, null, 1]);
+  assert.deepEqual(lossesOf(opened), [['結合に隠れていた値', '表', 'B1 A2'], ['ほかと重なっている結合', '表', 'B2']]);
+  assert.deepEqual(opened.lost, []);
+});

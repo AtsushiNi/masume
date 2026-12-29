@@ -237,7 +237,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',9,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',10,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
@@ -459,7 +459,7 @@ for(const[n,d]of[['5万セル',five],['30万行×5列',many]])console.log(`xlsx�
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス
 await ev(`__i.view.scroller.scrollTo(0,0)`);await type('端');ok('入力で見える所へ戻る',await ev(`__i.view.scroller.scrollTop>200000`),true);await key('Escape');ok('フォーカス',await ev(`document.activeElement.id`),'editor');
-// 結合：描画、押す、キー、編集欄、選択枠、列幅。命令はまだボタンにないので、じかに呼ぶ
+// 結合：描画、押す、キー、編集欄、選択枠、列幅
 {const M=(name,more)=>ev(`(__h.run({name:'${name}',sheet:__i.sheet.id,...${JSON.stringify(more)}}),__i.refresh(),__i.paint(),null)`),R=(top,left,bottom,right)=>({top,left,bottom,right});
 await ev(`(__i.addSheet(),null)`);await landed();await raw(`__i.view.scroller.scrollTo(0,0)`);
 const put=async(r,c,t)=>{await click(r,c);await type(t);await key('Enter')},where=()=>ev(`[__s.active.row,__s.active.col,...Object.values(__s.range())]`);
@@ -477,6 +477,16 @@ await raw(`__i.view.scroller.scrollTo(0,26*20)`);await raw(`new Promise(r=>setTi
 const ink=await ev(`(()=>{__s.moveTo(25,8);__i.refresh();__i.paint();const v=__i.view,s=devicePixelRatio,a=v.area(1,5),d=v.g.getImageData((a.x+10)*s,(a.y+a.h/2-10-v.top)*s,(a.w-20)*s,20*s).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<120)n++;return n>5})()`);ok('左上が画面の外でも、結合の文字を描く',ink,true);await shot('merged-scrolled');
 await raw(`__i.view.scroller.scrollTo(0,0)`);ok('列幅の自動調整は、横の結合を数えない',await ev(`[__i.view.fitWidth(1),__i.view.fitWidth(5)>0]`),[null,true]);
 {const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,2))`));await mouse('mousePressed',q.x+50,await ev(`__i.view.top+12`));await mouse('mouseReleased',q.x+50,await ev(`__i.view.top+12`))}ok('列の見出しでは、その列だけ',await where(),[0,2,0,2,9999,2]);
+// 結合のボタン。中身が消えるときだけ、先に確かめる
+{const press=async()=>{const q=await ev(`(()=>{const q=document.querySelector('[data-tool=merge]').getBoundingClientRect();return[q.x+10,q.y+10]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q);await new Promise(r=>setTimeout(r,50))};
+const now=()=>raw(`[document.querySelector('[data-tool=merge]').getAttribute('aria-pressed'),__i.sheet.merges.list.size,document.getElementById('notice').open]`),count=async()=>JSON.parse(await st()).n;
+const enter=async()=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await new Promise(r=>setTimeout(r,60))};
+await click(13,1);await key('ArrowRight',8);const n0=await count();await press();ok('空のセルは、すぐ結合する',[await now(),await count()-n0,await where(),await ev('document.activeElement.id')],[['true',4,false],1,[13,1,13,1,13,2],'editor']);
+await press();ok('もう一度押すと、解除する',[await now(),await count()-n0],[['false',3,false],2]);
+await put(14,1,'残る');await put(14,2,'消える');await click(14,1);await key('ArrowRight',8);const n1=await count();await press();ok('中身が消えるなら、先に確かめる',[await now(),await raw(`document.getElementById('notice').children[1].textContent`)],[['false',3,true],'結合すると、残るのは左上の B15 だけです。結合したあとでも、取り消せば戻ります。中身が消えるセルC15']);await shot('merge-ask');
+await enter();ok('Enterは、やめる',[await now(),await count()-n1],[['false',3,false],0]);
+await press();await key('Tab');await enter();ok('「結合」で結合する',[await now(),await ev(`[__i.sheet.get(14,1),__i.sheet.get(14,2)]`),await ev('document.activeElement.id')],[['true',4,false],['残る',null],'editor']);await shot('merge-button');
+while(await count()>n0)await key('z',2);ok('全部取り消せる',[await now(),await ev(`__i.sheet.get(14,2)`)],[['false',3,false],null])}
 // 結合のコピー、切り取り、行の追加。警告は出さずに、文だけを受け取る
 {const merges=()=>ev(`[...__i.sheet.merges.list].map(m=>Object.values(m).join()).sort()`),before=await merges(),undoAll=async()=>{await key('z',2);return JSON.stringify(await merges())===JSON.stringify(before)};
 await raw(`(window.__alert=window.alert,window.__said=[],window.alert=t=>__said.push(t),null)`);const said=()=>raw(`__said.splice(0).map(t=>t.slice(0,12))`);

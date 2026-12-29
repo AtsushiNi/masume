@@ -236,7 +236,7 @@ class Input {
     const single = this.selection.isSingle;
     if (told.sheet === sheet && told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
     this.told = { sheet, row, col, cell, single, version: history.version };
-    this.tools.show(this.sheet.styleAt(row, col));
+    this.tools.show(this.sheet.styleAt(row, col), this.hasMerge);
     this.address.textContent = colName(col) + (row + 1);
     this.bar.value = editText(this.sheet, row, col);
     const report = cell?.formula ? inspectFormula(cell.formula, this.sheet.read, this.sheet.loopOf(row, col)) : null;
@@ -663,7 +663,8 @@ class Input {
     if (!this.commit()) return;
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
-    if (tool === 'bold') this.setStyle({ bold: !style.bold });
+    if (tool === 'merge') this.toggleMerge();
+    else if (tool === 'bold') this.setStyle({ bold: !style.bold });
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else {
@@ -671,6 +672,33 @@ class Input {
       this.openTool = tool;
       this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
     }
+  }
+
+  /** 選んだ範囲に、少しでもかかる結合があるか */
+  get hasMerge() {
+    return this.sheet.merges.touching(this.selection.range()).length > 0;
+  }
+
+  /** 選んだ範囲を結合する。結合があれば、解除する。値が消えるなら、先に確かめる */
+  async toggleMerge() {
+    const { sheet, history, notice } = this;
+    const range = this.selection.range();
+    const merges = !this.hasMerge;
+    if (merges) {
+      const problem = mergeProblem(sheet, range);
+      if (problem) {
+        alert(problem);
+        return;
+      }
+      const lost = lostByMerge(sheet, range);
+      if (lost.length) {
+        const kept = placeText([range.top, range.left]);
+        const lines = [`${lost.slice(0, MAX_PLACES).map(placeText).join('、')}${lost.length > MAX_PLACES ? ` など${lost.length.toLocaleString('ja-JP')}個` : ''}`];
+        if (!(await notice.ask('中身が消えますが、結合しますか', `結合すると、残るのは左上の ${kept} だけです。結合したあとでも、取り消せば戻ります。`, '結合', [{ title: '中身が消えるセル', lines }]))) return;
+      }
+    }
+    history.run({ name: merges ? 'mergeCells' : 'unmergeCells', sheet: sheet.id, range });
+    this.refresh();
   }
 
   /** 文字の色（color）、塗り（fill）、表示形式（format）の選択肢 */
@@ -687,7 +715,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす' };
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

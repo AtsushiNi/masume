@@ -187,9 +187,10 @@ class XlsxWriter {
   sheetXml(sheet, isShown) {
     const cols = [...sheet.colInfo].sort(([a], [b]) => a - b).map(([col, { size, style }]) => `<col min="${col + 1}" max="${col + 1}" width="${(size ?? COL_W) / FILE_DIGIT}"${style === null ? '' : ` style="${this.styles.idOf(style)}"`}${size === null ? '' : ' customWidth="1"'}/>`);
     const rows = [...new Set([...sheet.rows.keys(), ...sheet.rowInfo.keys()])].sort((a, b) => a - b).map((row) => this.rowXml(sheet, row));
+    const merges = Array.from(sheet.merges.list, ({ top, left, bottom, right }) => `<mergeCell ref="${colName(left)}${top + 1}:${colName(right)}${bottom + 1}"/>`);
     return `<worksheet xmlns="${MAIN_NS}"><sheetViews><sheetView${isShown ? ' tabSelected="1"' : ''} workbookViewId="0"/></sheetViews>`
       + `<sheetFormatPr defaultColWidth="${COL_W / FILE_DIGIT}" defaultRowHeight="${ROW_H / POINT}" customHeight="1"/>`
-      + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData></worksheet>`;
+      + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}</worksheet>`;
   }
 
   rowXml(sheet, row) {

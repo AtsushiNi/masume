@@ -484,10 +484,10 @@ class Toolbar {
     }
   }
 
-  /** @param {Style} style */
-  show({ bold, color, fill, align, format }) {
+  /** @param {Style} style @param {boolean} merge 選んだ範囲に、結合があるか */
+  show({ bold, color, fill, align, format }, merge) {
     const { buttons } = this;
-    const pressed = { bold, left: align === 'left', center: align === 'center', right: align === 'right' };
+    const pressed = { bold, left: align === 'left', center: align === 'center', right: align === 'right', merge };
     for (const [tool, on] of Object.entries(pressed)) buttons[tool].setAttribute('aria-pressed', String(on));
     buttons.color.firstChild.style.background = color ?? THEME.ink;
     buttons.fill.firstChild.style.background = fill ?? '';

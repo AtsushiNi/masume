@@ -18,13 +18,15 @@ const LOSS = {
   HIDDEN: '隠れている行と列（見えるようにしました）',
   RICH: '書式「文字の一部だけの飾り」',
   FONT: '書式「文字の種類」',
+  COVERED: '結合に隠れていた値（消しました）',
+  OVERLAP: 'ほかと重なっている結合（結合しませんでした）',
 };
 
 const DAYS_1904 = 1462; // 1904年から数える日付と、1900年から数える日付の差
 
 /** シートの中の、読まないもの。要素の名前ごと */
 const SKIPPED = {
-  conditionalFormatting: '条件付き書式', dataValidations: '入力の決まり（入力規則）', autoFilter: 'フィルター', hyperlinks: 'リンク', sheetProtection: 'シートの保護', mergeCells: 'セルの結合',
+  conditionalFormatting: '条件付き書式', dataValidations: '入力の決まり（入力規則）', autoFilter: 'フィルター', hyperlinks: 'リンク', sheetProtection: 'シートの保護',
 };
 /** シートや図から行ける部品の、読まないもの。部品の種類ごと */
 const SKIPPED_PARTS = {
@@ -38,6 +40,12 @@ function childrenNamed(parent, name) {
 
 function childNamed(parent, name) {
   return childrenNamed(parent, name)[0] ?? null;
+}
+
+/** A1:B2 の形の範囲。表の外へはみ出す所は切る @returns {Range|null} */
+function rangeNamed(ref) {
+  const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref);
+  return m && { top: Number(m[2]) - 1, left: colIndex(m[1]), bottom: Math.min(Number(m[4]), MAX_ROWS) - 1, right: Math.min(colIndex(m[3]), MAX_COLS - 1) };
 }
 
 /** XMLに書けない文字は _x000D_ のように書いてある。改行は \n にそろえる */
@@ -197,9 +205,28 @@ class XlsxCells {
     const doc = this.xlsx.toXml(sieve.end());
     this.readCols(sheet, doc.documentElement);
     const lastCol = this.readCells(sheet, childNamed(doc.documentElement, 'sheetData'));
+    this.readMerges(sheet, childNamed(doc.documentElement, 'mergeCells'));
     for (const thing of await this.skippedIn(doc.documentElement, path)) this.lost.push(`${thing}（シート「${sheet.name}」）`);
     const cut = { sheet: sheet.name, rows: Math.max(0, sieve.lastCut - MAX_ROWS), cols: Math.max(0, lastCol + 1 - MAX_COLS) };
     if (cut.rows || cut.cols) this.cuts.push(cut);
+  }
+
+  /** セルを読んだあとに呼ぶ。表の外へはみ出す結合は、入る分だけにする @param {Sheet} sheet @param {Element|null} list */
+  readMerges(sheet, list) {
+    for (const node of childrenNamed(list, 'mergeCell')) {
+      const range = rangeNamed(node.getAttribute('ref') ?? '');
+      if (!range || !inTable(range.top, range.left) || isOneCell(range)) continue;
+      if (mergeProblem(sheet, range)) {
+        this.lose(LOSS.OVERLAP, sheet, range.top, range.left);
+        continue;
+      }
+      // 隠れたセルは、中身を持てない。本家も、ふつうは持たせない
+      for (const [row, col] of lostByMerge(sheet, range)) {
+        this.lose(LOSS.COVERED, sheet, row, col);
+        sheet.setCell(row, col, withStyle(null, sheet.getCell(row, col).style));
+      }
+      sheet.merges.add(range);
+    }
   }
 
   /** シートにあるもののうち、読まないもの @param {Element} root @returns {Promise<Set<string>>} */
@@ -407,9 +434,8 @@ class XlsxCells {
 
   /** 配列の式が答えを広げていたセル。値として入っているので、もう変わらないことを知らせる */
   loseSpread(sheet, { row, col, ref }) {
-    const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref);
-    if (!m) return;
-    const range = { top: Number(m[2]) - 1, left: colIndex(m[1]), bottom: Math.min(Number(m[4]), MAX_ROWS) - 1, right: Math.min(colIndex(m[3]), MAX_COLS - 1) };
+    const range = rangeNamed(ref);
+    if (!range) return;
     for (const [r, c, { value }] of sheet.cellsIn(range)) if (value !== null && (r !== row || c !== col)) this.lose(LOSS.ARRAY, sheet, r, c);
   }
 }

@@ -40,15 +40,16 @@
 - 30-7 済。xlsxを画面から開ける。入り口は `FileDoor`、知らせと確かめの箱は `Notice`（どちらも `view.js`）、流れは `Input.openFile`、取り替えは `Input.showBook` と `History.reset`。知らせの文は `reportOf`（`report.js`、画面に触らない）が作る
 - 30-8 済。xlsxで保存できる。`writeXlsx(book, 見ているシート)`（`xlsx-write.js`、画面に触らない）が `{ bytes, losses }` を返す。式は `fileFormula` が本家の書き方に直し、ZIPは `packZip`（`zip.js`）。流れは `Input.save`、名前と知らせは `saveName` と `saveReportOf`（`report.js`）、ダウンロードは `FileDoor.download`、朱印は `Stamp`
 - 30-9 済。結合の一覧は `sheet.merges`（`Merges`、`merges.js`）。`at(行, 列)` が結合の範囲、`covers` が隠れたセルか、`touching(範囲)` がかかる結合を返す。命令は `mergeCells` と `unmergeCells`（中身は `changeMerges`）。先に調べるのは `mergeProblem`（できない理由）と `lostByMerge`（消えるセル）
-- 30-10 済。結合が1つのセルとして描かれ、選べ、動ける。画面での大きさは `view.area(行, 列)`（`view.rect` は、結合を見ない1セル分）。選択は `Selection`（`selection.js`）が、`selection.sheet` の結合を見て広げる。結合を作るボタンはまだない（30-12）ので、画面の試験では命令をじかに呼ぶ
+- 30-10 済。結合が1つのセルとして描かれ、選べ、動ける。画面での大きさは `view.area(行, 列)`（`view.rect` は、結合を見ない1セル分）。選択は `Selection`（`selection.js`）が、`selection.sheet` の結合を見て広げる。
 - 30-11 済。結合が、行と列の追加と削除、コピー、切り取りで一緒に動く。行と列は `spliceMerge`（`merges.js`）で、範囲の番地と同じ `splicedEnds` を使う。貼り付けは `pasteChange` が作るものを、命令 `changeMerges` に渡す。できない理由は `pasteProblem`、`cutProblem`、`moveProblem`（`clipboard.js`）で先に調べる。試験は `test/merge-move.test.mjs`
+- 30-12 済。道具の「結合」で、結合と解除ができる（`Input.toggleMerge`）。xlsxの結合は `XlsxCells.readMerges` が読み、`sheetXml` が書く。保存したファイルの結合は、LibreOffice 24.2 でも正しく読めた
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24日目）
 
 ## 次にやること
 
-ブランチ `day-30` で、`TASKS.md` の 30-12 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+ブランチ `day-30` で、`TASKS.md` の 30-13 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -96,11 +97,10 @@
 - シートのXMLは、`RowSieve` が1万行より後ろを抜いてから、木にする。`sheetData` のほか（`cols`、`mergeCells` など）は、前も後ろも残る。大きい部品は `zip.read` ではなく `zip.flow` で少しずつ読む
 - `losses` の `cells` は、行や列のまるごとなら `[行, null]` や `[null, 列]`
 - 保存していない変更があるかは、`history.version` と `Input.savedVersion` が違うかで見る。開いたファイルの読んだ結果は `Input.opened`、名前は `Input.fileName`、伝え終えた一覧は `Input.agreed`
-- セルや書式の項目を足したら、`xlsx-write.js` にも書く。`test/xlsx-write.test.mjs` の `whole` に足せば、保存して開き直しても同じかを確かめられる。結合（30-12）は、`sheetXml` の `sheetData` のあとに `mergeCells` を書く
+- セルや書式の項目を足したら、`xlsx-write.js` にも書く。`test/xlsx-write.test.mjs` の `whole` に足せば、保存して開き直しても同じかを確かめられる
 - `selection.active` は読むだけ（結合の左上）。動かすのは `moveTo`、`select`、`move`、`advance`。1つのセルか1つの結合だけを選んでいるかは `selection.isSingle`。`range()` の高さと幅が1かどうかで見分けない
 - 行や列のまるごとの選択は、結合の途中で切れることがある（広げない決まり）。切り取りは `cutProblem` が断る
 - 結合に隠れたセルは、中身を持たない決まり。`setCells` は断るが、`sheet.setCell` と `book.putCells` は調べないので、命令の中で使うときは自分で守る。結合を残したまま貼るのは、1つのセルと文字だけ（`keepsMerges`）
-- 結合を読めるようにしたら（30-12）、`xlsx-cells.js` の `SKIPPED` から `mergeCells` を外す
 - xlsxから式を読むときに外した `_xlfn.` などの印は、`fileFunction` が付け直す。本家に新しい関数が増えたら `NEW_FUNCTIONS` に足す
 - フォーカスを戻すときは `Input.refocus`。シートの名前を打っている間は、その欄へ戻す
 - 画面の試験で季節のボタンを探すときは `#seasons [data-season=…]`。`<html>` も同じ印を持つ

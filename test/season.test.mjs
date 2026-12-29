@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from './load.mjs';
 
-const { SEASONS, seasonOf } = load('SEASONS', 'seasonOf');
+const { SEASONS, seasonOf, SCENES, staysSlim } = load('SEASONS', 'seasonOf', 'SCENES', 'staysSlim');
 const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** その季節に効く、:root の値 */
@@ -41,6 +41,13 @@ function contrast(a, b) {
 
 test('月から季節を決める', () => {
   assert.deepEqual([1, 2, 3, 5, 6, 8, 9, 11, 12].map(seasonOf), ['winter', 'winter', 'spring', 'spring', 'summer', 'summer', 'autumn', 'autumn', 'winter']);
+});
+
+test('風景は、季節の全部にある', () => assert.deepEqual(Object.keys(SCENES), SEASONS));
+
+test('風景は、少し送ったら細くなり、一番上でだけ戻る', () => {
+  let slim = false;
+  assert.deepEqual([0, 10, 24, 25, 10, 1, 0, 10, 100].map((y) => (slim = staysSlim(slim, y))), [false, false, false, true, true, true, false, false, true]);
 });
 
 test('明るさの差の計算が合っている', () => {

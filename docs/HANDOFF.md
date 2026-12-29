@@ -26,7 +26,8 @@
 - 24-7 済。表の上に数式バー（`#bar`。番地は `#address`、入力欄は `#formula`）。編集は1つだけで、セルの欄とバーの文字をそろえる。いま打っているほうは `Input.field`
 - 24-8 済。書式の道具は `Toolbar`（`view.js`、`#tools`）。操作は `Input.useTool(道具の名前)` に集め、ボタンもキーも同じものを通る。選択肢は `Input.styleChoices`、表示形式の一覧は `FORMAT_CHOICES`（`format.js`）
 - 24-9 済。色、文字、余白の値は、`style.css` の先頭の `:root` に集めた。季節で変わる5つ（`--accent`、`--accent-soft`、`--accent-tint`、`--wash`、`--line`）は、そのすぐ下に季節ごとに並ぶ。切り替えは `SeasonPicker`（`view.js`）が `<html data-season>` を変え、`THEME` を読み直す。Canvasの色は、描くたびに `THEME` から読む（変数に取っておかない）
-- 和紙は `paintWashi`（`season.js`）が640pxの1枚を描き、`layWashi` が `--washi` に入れて `body` の背景に並べる。いまは表と道具に隠れて見えない。24-10 の風景から見えるようになる。明るさの差は `test/season.test.mjs` が全部の季節で確かめる
+- 和紙は `paintWashi`（`season.js`）が640pxの1枚を描き、`layWashi` が `--washi` に入れて `body` の背景に並べる。風景の所で見える。明るさの差は `test/season.test.mjs` が全部の季節で確かめる
+- 24-10 済。風景の絵は `paintScene`、筆の線は `paintBrush`（どちらも `scenery.js`）。高さは `Scenery`（`view.js`）が `--scene-h` を変え、そのたびに `Input.paint` を呼んで、同じコマで表を描き直す。遅らせると、表が消えて見える
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
@@ -35,7 +36,7 @@
 
 見た目は、本人と決めた（2026-12-29）。ブランチは `day-24`。
 
-1. `TASKS.md` の 24-10 から 24-12 まで、順に進める。見本は `docs/look.html`、決めたことは `SPEC.md` の「見た目」
+1. `TASKS.md` の 24-11 と 24-12 を、順に進める。見本は `docs/look.html`、決めたことは `SPEC.md` の「見た目」
 2. 30日目の前に、`TASKS.md` の「30日目より先」の4つを本人に聞き、タスクを足す
 
 式の部品を使うときの注意：
@@ -66,11 +67,12 @@
 - 画面やほかのソフトに出す文字は `textAt`。`toText` は、式の中で文字につなぐときの形（日付は通し番号）
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
-- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--tools-h` と `--bar-h` の和）を変えれば、ほかはそろう。`getImageData` だけは、`view.top` を引く
+- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--scene-h`、`--tools-h`、`--bar-h` の和）を変えれば、ほかはそろう。上の高さは動くので、位置を変数に取っておかない。メニューをセルの下に出すときは、先に `scenery.settle()` を呼ぶ。`getImageData` だけは、`view.top` を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
 - 行や列を足すか消すと、`sheet.answers` は新しいものに替わる。`answers` を変数に取っておかない
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす。シートをまたぐ番地を足す30日目には、全シートの式を直すように広げる
 - 編集を始めたり終えたりするのは `editCurrent`、`commit`、`end`。フォーカスを戻すときは `editor` ではなく `field` へ。バーにフォーカスがあるのは、バーで編集している間だけ
+- 画面の試験の `ev` は、風景が落ち着くのを待ってから調べる。動いている途中を見るときは `raw` を使う
 - メニューは、開いてもフォーカスを入力欄に残す。`refresh` を呼ぶと閉じるので、開くのは `refresh` のあと
 
 ## 気づいたこと

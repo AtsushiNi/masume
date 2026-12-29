@@ -26,8 +26,8 @@ function formatKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, bar, address, message, tree, menu, sheet, history, view, selection }) {
-    Object.assign(this, { editor, tools, bar, address, message, tree, menu, sheet, history, view, selection });
+  constructor(editor, { tools, seasons, scenery, bar, address, message, tree, menu, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -71,6 +71,8 @@ class Input {
     tools.onPress((tool, x, y) => {
       if (tool !== this.pressedOpen) this.useTool(tool, x, y);
     });
+    scenery.isHeld = () => Boolean(this.drag || this.sizing || menu.isOpen);
+    scenery.moved = () => this.paint(); // 高さと表を同じコマで直す。遅れると、表が消えて見える
     seasons.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
@@ -84,7 +86,9 @@ class Input {
     view.scroller.addEventListener('mousedown', (e) => this.onDown(e));
     view.scroller.addEventListener('dblclick', (e) => this.onDouble(e));
     view.scroller.addEventListener('contextmenu', (e) => this.onMenu(e));
-    view.scroller.addEventListener('scroll', () => this.refresh());
+    view.scroller.addEventListener('scroll', () => {
+      if (!this.isShown()) this.refresh(); // 自分で動かしたあとに届いた知らせなら、開いたメニューを閉じない
+    });
     addEventListener('mousemove', (e) => this.onDrag(e));
     addEventListener('mouseup', () => {
       this.applySize();
@@ -477,6 +481,7 @@ class Input {
   openAtCell(name, itemsAt) {
     this.view.reveal(this.selection.active);
     this.refresh();
+    this.scenery.settle(); // 風景が動き終わった所に出す
     const { x, y, h } = this.view.rect(this.selection.active.row, this.selection.active.col);
     this.openTool = null;
     this.menu.open(name, itemsAt(x, y + h + 4), x, y + h + 4, 0);
@@ -525,17 +530,32 @@ class Input {
   refresh() {
     this.menu.close();
     this.view.layout();
+    const { scrollLeft, scrollTop } = this.view.scroller;
+    this.shown = { scrollLeft, scrollTop };
+    this.scenery.follow(scrollTop);
     this.tell();
     this.place();
     if (!this.frame) {
       this.frame = requestAnimationFrame(() => {
         this.frame = 0;
-        this.place();
-        const { clip } = this;
-        this.view.copied = clip && clip.version === this.history.version ? clip.range : null;
-        this.view.draw();
+        this.paint();
       });
     }
+  }
+
+  /** いまの表の位置に、もう合わせてあるか */
+  isShown() {
+    const { scrollLeft, scrollTop } = this.view.scroller;
+    return this.shown.scrollLeft === scrollLeft && this.shown.scrollTop === scrollTop;
+  }
+
+  /** すぐに描く */
+  paint() {
+    this.view.layout();
+    this.place();
+    const { clip } = this;
+    this.view.copied = clip && clip.version === this.history.version ? clip.range : null;
+    this.view.draw();
   }
 
   /** 入力欄を、選んだセルに重ねる */

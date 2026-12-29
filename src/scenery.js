@@ -1,0 +1,248 @@
+// 季節の風景と、筆の線。渡された場所に描くだけで、画面には触らない
+
+/** 季節ごとの、山の色、葉や花びらの色、日や月の色 */
+const SCENES = {
+  spring: { hill: '120 96 110', leaves: ['#eeb2c4', '#f6cdd8', '#e294ac'], sun: 'rgb(243 185 200 / 60%)', branch: '#43342f' },
+  summer: { hill: '52 96 98', leaves: ['#5c9a63', '#7fb37a', '#3f7f58'], sun: null, branch: '#43342f' },
+  autumn: { hill: '112 84 66', leaves: ['#c4401d', '#dd7a26', '#a32a18'], sun: 'rgb(232 160 74 / 40%)', branch: '#43342f' },
+  winter: { hill: '62 72 88', leaves: [], sun: 'rgb(255 255 255 / 80%)', branch: '#39404b' },
+};
+
+/**
+ * 筆の線。細い毛を束ねて引き、終わりに近いほどかすれさせる
+ * @param {{ width: number, color: string, seed: number, alpha?: number, progress?: number }} style progress は、どこまで引いたか（0〜1）
+ */
+function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progress = 1 }) {
+  const random = randomFrom(seed * 7919 + 13);
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (!length) return;
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  const hairs = Math.max(4, Math.floor(width * 1.3));
+  g.save();
+  g.strokeStyle = color;
+  g.lineCap = 'round';
+  for (let i = 0; i < hairs; i++) {
+    const side = (i / (hairs - 1) - 0.5) * width;
+    const start = random() * width * 0.35;
+    const end = length * progress - random() * width * 0.5;
+    const dry = length * (0.55 + random() * 0.5); // ここから先は、かすれる
+    g.globalAlpha = alpha * (0.55 + random() * 0.45);
+    g.lineWidth = (width / hairs) * (1.1 + random() * 0.9);
+    if (end <= start) continue;
+    const stroke = (from, to) => {
+      g.moveTo(x1 + ux * from - uy * side, y1 + uy * from + ux * side);
+      g.lineTo(x1 + ux * to - uy * side, y1 + uy * to + ux * side);
+    };
+    g.beginPath();
+    stroke(start, Math.min(end, dry));
+    let at = dry;
+    while (at < end) {
+      at += 4 + random() * 14;
+      const next = at + 5 + random() * 22;
+      if (at < end) stroke(at, Math.min(next, end));
+      at = next;
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** 桜の花びら1枚 */
+function paintPetal(g, x, y, r, angle, color) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(0, r);
+  g.bezierCurveTo(-r, r * 0.2, -r * 0.7, -r, -r * 0.15, -r * 0.8);
+  g.lineTo(0, -r * 0.55);
+  g.lineTo(r * 0.15, -r * 0.8);
+  g.bezierCurveTo(r * 0.7, -r, r, r * 0.2, 0, r);
+  g.fill();
+  g.restore();
+}
+
+/** 楓の葉1枚。7つに分かれた先と、短い柄 */
+function paintMaple(g, x, y, r, angle, color) {
+  const tips = [[-2.3, 0.55], [-1.45, 0.85], [-0.7, 1.05], [0, 1.2], [0.7, 1.05], [1.45, 0.85], [2.3, 0.55]];
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = g.strokeStyle = color;
+  g.beginPath();
+  tips.forEach(([turn, reach], i) => {
+    g.lineTo(Math.sin(turn) * r * reach, -Math.cos(turn) * r * reach);
+    const notch = turn + 0.36;
+    if (i < tips.length - 1) g.lineTo(Math.sin(notch) * r * 0.36, -Math.cos(notch) * r * 0.36);
+  });
+  g.lineTo(0, r * 0.25);
+  g.fill();
+  g.lineWidth = r * 0.1;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(0, r);
+  g.stroke();
+  g.restore();
+}
+
+/** 遠い山を3つ重ねる。左は、名前が読めるように消していく */
+function paintHills(g, w, h, hill) {
+  const left = w * 0.2;
+  [[0.34, 0.2, 34], [0.52, 0.28, 46], [0.74, 0.4, 60]].forEach(([base, alpha, tall], k) => {
+    const mist = g.createLinearGradient(0, h * base - 20, 0, h);
+    mist.addColorStop(0, `rgb(${hill} / ${alpha})`);
+    mist.addColorStop(1, `rgb(${hill} / 0)`);
+    g.fillStyle = mist;
+    g.beginPath();
+    g.moveTo(left, h);
+    for (let x = left; x <= w; x += 3) {
+      const rise = Math.min(1, (x - left) / (w * 0.22));
+      const wave = 0.5 + 0.32 * Math.sin(x / (130 - k * 22) + k * 2.1) + 0.13 * Math.sin(x / 37 + k) + 0.04 * Math.sin(x / 9);
+      g.lineTo(x, h * base + 18 - rise * tall * wave);
+    }
+    g.lineTo(w, h);
+    g.fill();
+  });
+  const fade = g.createLinearGradient(left, 0, w * 0.42, 0);
+  fade.addColorStop(0, 'rgb(0 0 0)');
+  fade.addColorStop(1, 'rgb(0 0 0 / 0)');
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = fade;
+  g.fillRect(0, 0, w * 0.42, h);
+  g.restore();
+}
+
+/** 雪をかぶる前の、遠くの木立 */
+function paintFirs(g, w, h, random) {
+  g.lineWidth = 2.4;
+  for (let i = 0; i < 9; i++) {
+    const x = w * (0.45 + i * 0.045);
+    const foot = h - 6 - random() * 8;
+    const tall = 16 + random() * 22;
+    for (let j = 0; j < 4; j++) {
+      const y = foot - tall + (j * tall) / 4;
+      const half = 3 + j * 3;
+      g.strokeStyle = `rgb(50 60 74 / ${0.5 - j * 0.06})`;
+      g.beginPath();
+      g.moveTo(x - half, y + 5);
+      g.lineTo(x, y);
+      g.lineTo(x + half, y + 5);
+      g.stroke();
+    }
+  }
+}
+
+/** 右上から伸びる枝 @returns {number[][]} 花や葉を付ける場所 */
+function paintBranch(g, w, season, random) {
+  const spots = [];
+  const color = SCENES[season].branch;
+  const grow = (x, y, angle, length, width, depth) => {
+    const x2 = x + Math.cos(angle) * length;
+    const y2 = y + Math.sin(angle) * length;
+    paintBrush(g, x, y, x2, y2, { width, color, seed: depth * 31 + Math.floor(x), alpha: 0.75 });
+    if (season === 'winter' && width > 1.6) { // 枝に積もった雪
+      const up = width * 0.7;
+      paintBrush(g, x, y - up, x2, y2 - up, { width: width * 0.6, color: '#ffffff', seed: depth + Math.floor(y) + 2, alpha: 0.95 });
+    }
+    spots.push([x2, y2], [(x + x2) / 2, (y + y2) / 2]);
+    if (depth === 4) return;
+    grow(x2, y2, angle + 0.12 + random() * 0.32, length * 0.8, width * 0.66, depth + 1);
+    grow(x2, y2, angle - 0.25 - random() * 0.35, length * 0.68, width * 0.55, depth + 1);
+  };
+  grow(w + 8, 14, Math.PI - 0.24, Math.min(92, w * 0.13), 8, 0);
+  return spots;
+}
+
+/** 手でちぎった和紙の端。風景の紙の上に、手前の紙が重なって見える @param {string[]} colors 手前の紙に塗る色。順に重ねる */
+function paintTornEdge(g, w, h, colors) {
+  const random = randomFrom(77);
+  const edge = [];
+  for (let x = 0; x <= w + 4; x += 4) edge.push([x, h - 8 + Math.sin(x / 47) * 1.8 + Math.sin(x / 13) * 1.1 + (random() - 0.5) * 2.6]);
+  const sheet = (down) => {
+    g.beginPath();
+    g.moveTo(0, h + 9);
+    for (const [x, y] of edge) g.lineTo(x, y + down);
+    g.lineTo(w + 4, h + 9);
+    g.closePath();
+  };
+  g.save();
+  g.shadowColor = 'rgb(60 40 30 / 38%)';
+  g.shadowBlur = 6;
+  g.shadowOffsetY = -2;
+  g.fillStyle = '#fffdf9';
+  sheet(0);
+  g.fill();
+  g.restore();
+  // ちぎれ目から出た繊維
+  g.strokeStyle = 'rgb(255 255 255 / 95%)';
+  g.lineWidth = 0.7;
+  g.beginPath();
+  for (const [x, y] of edge) {
+    for (let i = 0; i < 2; i++) {
+      g.moveTo(x + random() * 4, y + 1);
+      g.lineTo(x + random() * 8 - 2, y - 1 - random() * 4);
+    }
+  }
+  g.stroke();
+  sheet(3.5);
+  for (const color of colors) {
+    g.fillStyle = color;
+    g.fill();
+  }
+}
+
+/** 風景の全部。地は透きとおったままで、下の和紙が見える */
+function paintScene(g, w, h, season, edgeColors) {
+  const { hill, leaves, sun } = SCENES[season];
+  const random = randomFrom(9);
+  const pick = () => leaves[Math.floor(random() * leaves.length)];
+  g.clearRect(0, 0, w, h);
+  if (sun) {
+    g.fillStyle = sun;
+    g.beginPath();
+    g.arc(w * 0.56, 40, 24, 0, Math.PI * 2);
+    g.fill();
+  }
+  paintHills(g, w, h, hill);
+  if (season === 'winter') paintFirs(g, w, h, random);
+  if (season === 'summer') { // 水の面
+    for (let i = 0; i < 16; i++) {
+      const x = w * (0.35 + random() * 0.6);
+      const y = h - 26 + random() * 24;
+      paintBrush(g, x, y, x + 30 + random() * 90, y, { width: 1.8, color: '#2c7f88', seed: i + 3, alpha: 0.35 });
+    }
+  }
+  for (const [x, y] of paintBranch(g, w, season, random)) {
+    for (let i = 0; i < 2; i++) {
+      if (season === 'spring') {
+        const cx = x + (random() - 0.5) * 18;
+        const cy = y + (random() - 0.5) * 14;
+        const r = 3.4 + random() * 2.4;
+        const turn = random() * 6;
+        for (let petal = 0; petal < 5; petal++) {
+          const angle = turn + (petal * Math.PI * 2) / 5;
+          paintPetal(g, cx + Math.sin(angle) * r, cy - Math.cos(angle) * r, r * 0.8, angle, pick());
+        }
+        g.fillStyle = '#a83c60';
+        g.beginPath();
+        g.arc(cx, cy, 1.1, 0, Math.PI * 2);
+        g.fill();
+      } else if (leaves.length) {
+        g.save();
+        g.globalAlpha = 0.85;
+        paintMaple(g, x + (random() - 0.5) * 22, y + (random() - 0.5) * 18, 6 + random() * 5, 2 + random() * 2.4, pick());
+        g.restore();
+      }
+    }
+  }
+  paintTornEdge(g, w, h, edgeColors);
+}
+
+/**
+ * 風景を細くするか。戻すのは一番上だけにして、境目を行き来しても、ばたつかないようにする
+ * @param {boolean} slim いま細いか @param {number} scrollTop 表を下へ送った量
+ */
+const staysSlim = (slim, scrollTop) => (slim ? scrollTop > 0 : scrollTop > 24);

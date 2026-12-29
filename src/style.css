@@ -11,6 +11,7 @@
   --grid: #dfdcdc;
   --head: var(--wash);
   --head-line: var(--line);
+  --seal: #bd2f1b;
   --error: #b3202c; /* 直す所の印。朱色は、印と「動かす」と朱印だけに使う */
   --shadow: 0 4px 14px rgb(43 37 39 / 18%);
   --veil: rgb(255 255 255 / 72%); /* 和紙の色に重ねて、白に近づける */
@@ -25,6 +26,10 @@
   --pad: 6px; /* セルの文字の左右 */
   --head-w: 46px; /* 行の見出しの幅 */
   --head-h: 26px; /* 列の見出しの高さ */
+  --scene-full: 116px; /* 風景の高さ。表を下へ送ると slim になる */
+  --scene-slim: 58px;
+  --scene-h: var(--scene-full); /* いまの高さ。view.js の Scenery が変える */
+  --slim: 0; /* どこまで細くなったか（0〜1） */
   --tools-h: 46px;
   --bar-h: 36px;
 }
@@ -38,13 +43,22 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) var(--washi, none); }
 
 /* スクロールはブラウザに任せる。#space が表全体の大きさを持ち、Canvasは画面に貼り付いたまま描き直す */
-#scroller { position: fixed; inset: calc(var(--tools-h) + var(--bar-h)) 0 0; overflow: scroll; outline: 0; cursor: cell; overscroll-behavior: none; }
+#scroller { position: fixed; inset: calc(var(--scene-h) + var(--tools-h) + var(--bar-h)) 0 0; overflow: scroll; outline: 0; cursor: cell; overscroll-behavior: none; }
 #grid { position: sticky; top: 0; left: 0; display: block; }
+
+/* 印、名前、季節の風景。風景は高さを変えず、下の端に合わせて、上を隠す */
+#scenery { position: fixed; inset: 0 0 auto; height: var(--scene-h); overflow: hidden; color: var(--ink); cursor: default; }
+#scenery canvas { position: absolute; bottom: 0; left: 0; width: 100%; height: var(--scene-full); }
+#scenery div { position: relative; display: flex; align-items: center; gap: 14px; height: calc(100% - 6px); padding: 0 18px; }
+#scenery svg { flex: none; width: 44px; height: 44px; transform: scale(calc(1 - 0.28 * var(--slim))); transform-origin: 0 50%; }
+#scenery svg rect { fill: var(--seal); }
+#scenery svg path { fill: none; stroke: var(--paper); stroke-width: 2.6; }
+#scenery h1 { margin: 0; font: bold 34px/1 var(--mincho); letter-spacing: 5px; white-space: nowrap; transform: translateX(calc(-12px * var(--slim))) scale(calc(1 - 0.32 * var(--slim))); transform-origin: 0 50%; }
 
 /* 書式の道具 */
 #tools {
   position: fixed;
-  inset: 0 0 auto;
+  inset: var(--scene-h) 0 auto;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -75,7 +89,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 /* 数式バー。左に番地、右に式か値 */
 #bar {
   position: fixed;
-  inset: var(--tools-h) 0 auto;
+  inset: calc(var(--scene-h) + var(--tools-h)) 0 auto;
   box-sizing: border-box;
   display: flex;
   height: var(--bar-h);
@@ -163,7 +177,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #tree button { display: block; width: 100%; margin: 0; border: 0; padding: 5px 12px; font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
 #tree button::before { content: '▸ '; }
 #tree button[aria-expanded='true']::before { content: '▾ '; }
-#tree > div { overflow: auto; max-height: calc(100vh - 230px); border-top: 1px solid var(--grid); padding: 8px; }
+#tree > div { overflow: auto; max-height: calc(100vh - 340px); border-top: 1px solid var(--grid); padding: 8px; }
 #tree svg { display: block; margin: 0 auto; }
 #tree line { stroke: var(--line); stroke-width: 1.5; }
 #tree rect { fill: var(--paper); stroke: var(--ink-soft); }

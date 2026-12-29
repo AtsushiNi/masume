@@ -9,6 +9,8 @@ function readTheme() {
     ink: read('ink'), inkSoft: read('ink-soft'), paper: read('paper'), grid: read('grid'), line: read('line'),
     head: read('head'), headLine: read('head-line'),
     accent: read('accent'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
+    wash: read('wash'), veil: read('veil'), season: document.documentElement.dataset.season,
+    sceneFull: parseFloat(read('scene-full')), sceneSlim: parseFloat(read('scene-slim')),
     inks: colors('inks'), fills: colors('fills'),
     font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
     pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
@@ -43,7 +45,7 @@ class View {
 
   /** スクロールできる広さを、表の大きさに合わせる */
   layout() {
-    this.top = this.scroller.offsetTop; // 上に数式バーがある
+    this.top = this.scroller.offsetTop; // 上に、風景、道具、数式バーがある
     const width = HEAD_W + this.sheet.colInfo.total;
     const height = HEAD_H + this.sheet.rowInfo.total;
     if (this.width === width && this.height === height) return;
@@ -379,6 +381,73 @@ function layWashi() {
   canvas.width = canvas.height = 640;
   paintWashi(canvas.getContext('2d'), canvas.width);
   document.documentElement.style.setProperty('--washi', `url(${canvas.toDataURL()})`);
+}
+
+const SCENE_TIME = 280; // 風景が細くなるまでの、ミリ秒
+
+/** 表の上の風景。表を下へ送ると細くなり、一番上に戻すと戻る。高さが変わるたびに moved を呼ぶ */
+class Scenery {
+  constructor(element) {
+    this.canvas = element.querySelector('canvas');
+    this.still = matchMedia('(prefers-reduced-motion: reduce)');
+    this.slim = false; // これから向かう形
+    this.at = 0; // いまの形。0 で元の高さ、1 で細い
+    this.frame = 0;
+    this.last = 0;
+    this.moved = () => {};
+    this.isHeld = () => false; // 表をつかんでいる間は、止めて待つ
+    element.addEventListener('mousedown', (e) => e.preventDefault()); // 入力欄からフォーカスを外さない
+  }
+
+  get isMoving() {
+    return this.at !== Number(this.slim);
+  }
+
+  /** 表の位置に合わせる */
+  follow(scrollTop) {
+    this.paint();
+    this.slim = staysSlim(this.slim, scrollTop);
+    if (!this.isMoving || this.frame) return;
+    this.last = performance.now();
+    this.frame = requestAnimationFrame((now) => this.step(now));
+  }
+
+  step(now) {
+    this.frame = 0;
+    const passed = Math.max(0, Math.min(now - this.last, 50));
+    this.last = now;
+    if (!this.isMoving) return;
+    if (!this.isHeld()) this.moveTo(this.still.matches ? Number(this.slim) : clamp(this.at + ((this.slim ? 1 : -1) * passed) / SCENE_TIME, 0, 1));
+    if (this.isMoving && !this.frame) this.frame = requestAnimationFrame((next) => this.step(next));
+  }
+
+  /** 動きを待たずに、終わりの形にする */
+  settle() {
+    if (this.isMoving) this.moveTo(Number(this.slim));
+  }
+
+  moveTo(at) {
+    this.at = at;
+    const eased = at * at * (3 - 2 * at);
+    const { style } = document.documentElement;
+    style.setProperty('--slim', String(eased));
+    // 半端な高さだと、表の線がにじむ
+    style.setProperty('--scene-h', `${Math.round(THEME.sceneFull + (THEME.sceneSlim - THEME.sceneFull) * eased)}px`);
+    this.moved();
+  }
+
+  /** 風景を描く。幅か季節が変わったときだけ */
+  paint() {
+    const scale = devicePixelRatio || 1;
+    const picture = [innerWidth, scale, THEME.season].join();
+    if (this.picture === picture) return;
+    this.picture = picture;
+    this.canvas.width = Math.round(innerWidth * scale);
+    this.canvas.height = Math.round(THEME.sceneFull * scale);
+    const g = this.canvas.getContext('2d');
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    paintScene(g, innerWidth, THEME.sceneFull, THEME.season, [THEME.wash, THEME.veil]);
+  }
 }
 
 /** 押した所に出るメニュー。フォーカスは入力欄に残し、キーは Input から受け取る */

@@ -380,6 +380,12 @@ await click(1,3);await pressAt('formula',300);await send('Input.imeSetCompositio
 await click(13,6);await send('Input.imeSetComposition',{text:'にし',selectionStart:2,selectionEnd:2});ok('セルの変換中も、バーにそろう',await both(),['にし','にし','editor']);await send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});ok('変換の取りやめ',[JSON.parse(await st()).mode,await bar()],[null,['G14','']]);
 await click(6,1);await pressAt('address');ok('番地を押しても、何も起きない',[await both(),JSON.parse(await st()).mode],[['','650','editor'],null]);
 while(JSON.parse(await st()).n>n0)await key('z',4)}
+// シートをまたぐ番地（見出しはまだないので、シートは命令で足す）
+await ev(`(()=>{__h.run({name:'addSheet',title:'4月 売上'});__h.run({name:'setCells',sheet:__b.sheets[1].id,cells:[[1,1,makeCellX(12)]]});__s.moveTo(40,5);__i.view.reveal(__s.active);__i.refresh()})()`);
+await type("='4月 売上'!B2*2");await key('Enter');await type('=なし!A1');await key('Enter');await key('ArrowUp');
+ok('ほかのシートを読む',[await get(40,5),await ev(`document.getElementById('message').hidden`),(await ev(`document.getElementById('message').textContent`)).includes('「なし」というシートはありません')],[24,false,true]);
+await ev(`(()=>{__h.run({name:'deleteSheet',sheet:__b.sheets[1].id});__s.moveTo(40,5);__i.refresh()})()`);ok('消すと #REF!',[await ev(`__i.bar.value`),await ev(`toTextX(__b.sheets[0].get(40,5))`)],['=#REF!*2','#REF!']);
+await ev(`(()=>{for(let i=0;i<5;i++)__h.undo();__i.refresh()})()`);ok('全部取り消す',[await ev(`__b.sheets.length`),await get(40,5)],[1,null]);
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

@@ -16,7 +16,7 @@ const start = () => {
 };
 
 test('式が読む番地と範囲を、もれなく取り出す', () => {
-  const { cells, ranges } = readsOf(parseFormula('=-A1%+(B2*$C$3)&SUM(D4:E5,F6,IF(G7,"x",H8))+A1+CW1+SUM(A1:CW1)'));
+  const { cells, ranges } = readsOf(parseFormula('=-A1%+(B2*$C$3)&SUM(D4:E5,F6,IF(G7,"x",H8))+A1+CW1+SUM(A1:CW1)'), new Book().sheets[0]);
   assert.deepEqual([...cells].sort((a, b) => a - b), [0, 101, 202, 505, 606, 707], '表の外は入らない。同じ番地は1つ');
   assert.deepEqual(ranges, [{ top: 3, left: 3, bottom: 4, right: 4 }]);
 });

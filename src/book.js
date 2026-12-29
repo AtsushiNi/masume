@@ -1,13 +1,54 @@
-/** シートの集まり。いまは1枚だけ。命令は、シートを変わらない番号（id）で指す */
+/** シートの集まり。命令は、シートを変わらない番号（id）で指す。並びや名前を変えるのも、命令だけ */
 class Book {
   constructor() {
     this.styles = new Styles();
-    this.sheets = [new Sheet(1, 'シート1', this.styles)];
+    this.lastId = 0; // 消したシートの番号も、使い回さない
+    this.sheets = [this.newSheet('シート1')];
+  }
+
+  /** 並びには入れない @returns {Sheet} */
+  newSheet(name) {
+    return new Sheet(++this.lastId, name, this.styles);
   }
 
   sheet(id) {
-    const found = this.sheets.find((s) => s.id === id);
-    if (!found) throw new Error(`シートがありません：${id}`);
-    return found;
+    return this.sheets[this.placeOf(id)];
   }
+
+  /** シートの並びの、何番目か */
+  placeOf(id) {
+    const at = this.sheets.findIndex((s) => s.id === id);
+    if (at < 0) throw new Error(`シートがありません：${id}`);
+    return at;
+  }
+
+  /** 名前で探す。大文字と小文字は区別しない @returns {Sheet|null} */
+  named(name) {
+    return this.sheets.find((s) => sameName(s.name, name)) ?? null;
+  }
+}
+
+const MAX_NAME = 31; // 本家と同じ
+
+function sameName(a, b) {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/** シートの名前に使えない理由。使えるなら null @param {number|null} [id] 名前を変えるシート。自分の今の名前とは、重なってよい */
+function nameProblem(book, name, id = null) {
+  if (!name.trim()) return 'シートの名前が空です。';
+  if (name.length > MAX_NAME) return `シートの名前は${MAX_NAME}文字までです（いまは${name.length}文字）。`;
+  const bad = name.match(/[:\\/?*[\]]/);
+  if (bad) return `シートの名前に「${bad[0]}」は使えません。`;
+  if (/[\u0000-\u001f]/.test(name)) return 'シートの名前に、改行やタブは使えません。';
+  if (/^'|'$/.test(name)) return "シートの名前の始まりと終わりに「'」は使えません。";
+  const other = book.named(name);
+  return other && other.id !== id ? `「${other.name}」という名前のシートが、もうあります。` : null;
+}
+
+/** 新しいシートの名前。シート2、シート3…のうち、空いているもの */
+function freeName(book) {
+  let n = book.sheets.length + 1;
+  while (book.named(`シート${n}`)) n++;
+  return `シート${n}`;
 }

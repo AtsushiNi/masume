@@ -269,6 +269,7 @@ class Input {
   show(place) {
     if (!place) return;
     const { range } = place;
+    if (!range) return;
     this.selection.select(range);
     this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
   }

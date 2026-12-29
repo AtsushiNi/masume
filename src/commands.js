@@ -59,7 +59,52 @@ const COMMANDS = {
   deleteRows: (book, command) => splice(book, command, 'row', -1, 'insertRows'),
   insertCols: (book, command) => splice(book, command, 'col', 1, 'deleteCols'),
   deleteCols: (book, command) => splice(book, command, 'col', -1, 'insertCols'),
+
+  // シートの名前は title（name は命令の名前）。使えるかは、先に nameProblem で調べられる
+
+  /** at は、足す場所。なければ最後。restore は、元に戻すときだけ付く、消したシートそのもの */
+  addSheet(book, { title, at = book.sheets.length, restore }) {
+    checkPlace(at, book.sheets.length);
+    if (!restore) checkName(book, title);
+    const sheet = restore ?? book.newSheet(title);
+    book.sheets.splice(at, 0, sheet);
+    return { name: 'deleteSheet', sheet: sheet.id };
+  },
+
+  deleteSheet(book, { sheet: id }) {
+    const at = book.placeOf(id);
+    if (book.sheets.length === 1) throw new RangeError('最後の1枚のシートは消せません。');
+    const [restore] = book.sheets.splice(at, 1);
+    return { name: 'addSheet', sheet: id, at, restore };
+  },
+
+  renameSheet(book, { sheet: id, title }) {
+    const sheet = book.sheet(id);
+    checkName(book, title, id);
+    const old = sheet.name;
+    if (old === title) return null;
+    sheet.name = title;
+    return { name: 'renameSheet', sheet: id, title: old };
+  },
+
+  /** at は、動かしたあとの場所 */
+  moveSheet(book, { sheet: id, at }) {
+    const from = book.placeOf(id);
+    checkPlace(at, book.sheets.length - 1);
+    if (from === at) return null;
+    book.sheets.splice(at, 0, ...book.sheets.splice(from, 1));
+    return { name: 'moveSheet', sheet: id, at: from };
+  },
 };
+
+function checkName(book, title, id) {
+  const problem = nameProblem(book, title, id);
+  if (problem) throw new RangeError(problem);
+}
+
+function checkPlace(at, last) {
+  if (!(Number.isInteger(at) && at >= 0 && at <= last)) throw new RangeError(`シートを置けない場所です：${at}`);
+}
 
 function splice(book, { sheet: id, at, count, restore }, axis, sign, inverse) {
   if (!(count > 0)) throw new RangeError(`数が正しくありません：${count}`);
@@ -134,7 +179,7 @@ class History {
     return commands.reverse().map((c) => this.apply(c)).filter(Boolean);
   }
 
-  /** @returns {{ sheet: number, range: Range }|null} 変わった場所。取り消すものがなければ null */
+  /** @returns {{ sheet: number, range: Range|null }|null} 変わった場所。シートの追加や名前だけなら、range は null。取り消すものがなければ null */
   undo() {
     return this.shift(this.undos, this.redos);
   }
@@ -147,13 +192,15 @@ class History {
     if (this.marks.length || !from.length) return null;
     const inverse = this.revert(from.pop());
     to.push(inverse);
-    return changedPlace(inverse);
+    return changedPlace(this.book, inverse);
   }
 }
 
 /** 最後に変わったシートと、そこで変わったセルを囲む範囲。つられて直した式は、ほかに変わったものがあれば入れない */
-function changedPlace(commands) {
-  const sheet = commands.at(-1).sheet;
+function changedPlace(book, commands) {
+  const { sheet, at } = commands.at(-1);
+  // シートがなくなったら、その場所に来たシート
+  if (!book.sheets.some((s) => s.id === sheet)) return { sheet: book.sheets[Math.min(at, book.sheets.length - 1)].id, range: null };
   const range = { top: Infinity, left: Infinity, bottom: -1, right: -1 };
   const inSheet = commands.filter((command) => command.sheet === sheet);
   const main = inSheet.filter((command) => !command.follow);
@@ -169,5 +216,5 @@ function changedPlace(commands) {
     for (const [row] of rows) include(row, 0, row, MAX_COLS - 1);
     for (const [col] of cols) include(0, col, MAX_ROWS - 1, col);
   }
-  return { sheet, range };
+  return { sheet, range: range.bottom < 0 ? null : range };
 }

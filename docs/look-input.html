@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ますめ 入力の動き</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--ink:#2b2527;--sub:#64585b;--acc:#a83c60;--wash:#f8f1f0;--line:#dccfd0;--on:#f0dde2;--seal:#bd2f1b;--min:'Hiragino Mincho ProN','Yu Mincho',serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--wash) var(--washi);color:var(--ink);font:14px/1.6 'Hiragino Sans','Yu Gothic UI','Yu Gothic',sans-serif;transition:background-color .8s;overflow-x:clip}
+header{position:relative;height:116px;flex:none;overflow:hidden;transition:height .28s}
+header.slim{height:58px}h1,#mark{transition:transform .28s;transform-origin:0 50%}.slim #mark{transform:scale(.72)}.slim h1{transform:translateX(-12px) scale(.68)}
+#scene,#air{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#scene{inset:auto 0 0;height:116px}#air{position:fixed;z-index:5}
+header>div{position:relative;height:calc(100% - 6px);padding:0 18px;display:flex;align-items:center;gap:14px}
+h1{margin:0;font:700 34px/1 var(--min);letter-spacing:5px}
+#mark{width:44px;height:44px;flex:none}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:4px;min-height:36px;min-width:36px;padding:0 10px;cursor:pointer}
+button:hover{background:var(--on)}
+#sheet{outline:0}button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+button[aria-pressed=true],[aria-selected=true]{background:var(--on);font-weight:700}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:5px 12px;border-bottom:1px solid var(--line);background:linear-gradient(#ffffffb8,#ffffffb8) var(--wash)}
+nav .k{font:700 18px var(--min)}
+nav i{width:1px;height:22px;background:var(--line);margin:0 6px}
+#seasons{margin-left:auto;display:flex;gap:2px}
+#seasons button{font:700 18px var(--min)}
+#bar{display:flex;align-items:center;height:36px;flex:none;border-bottom:1px solid var(--line);background:#fff}
+#bar b{width:84px;text-align:center}#bar span{font:700 17px var(--min);color:var(--acc);padding-right:14px}
+main{flex:1;min-height:0;display:flex}
+#wrap{position:relative;flex:1;overflow:hidden;background:#fff}
+#sheet{display:block;cursor:cell}
+#leaf{position:absolute;inset:0;pointer-events:none}
+#edit{position:absolute;display:none;border:0;outline:0;padding:0 7px;font:14px 'Hiragino Sans','Yu Gothic UI',sans-serif;background:#fff;color:var(--ink)}
+#stamp{position:absolute;right:40px;bottom:36px;width:112px;height:112px;opacity:0;pointer-events:none}
+aside{width:330px;flex:none;border-left:1px solid var(--line);padding:0 0 12px}
+aside>div{display:flex;justify-content:space-between;align-items:center;padding:12px 16px}
+h2{margin:0;font:700 20px var(--min);letter-spacing:2px}
+#run{background:var(--seal);color:#fff;font-weight:700;padding:0 20px}#run:hover{background:#9f2413}
+ol{margin:0;padding:0;list-style:none;counter-reset:n;background:#ffffff9e}
+li{counter-increment:n;height:34px;line-height:34px;white-space:pre;border-top:1px solid var(--line);background:linear-gradient(90deg,var(--on),transparent) no-repeat 36px 0/0 100%;transition:background-size .3s}
+li.now{background-size:100% 100%}
+li::before{content:counter(n);display:inline-block;width:36px;margin-right:10px;text-align:center;font-size:13px;color:var(--sub)}
+li b{color:var(--acc)}
+#modes{display:grid;justify-content:stretch;align-items:stretch;gap:6px;padding:0 16px 12px}#modes button{text-align:left;min-height:44px;border:1px solid var(--line);background:#ffffffc0}#modes button[aria-pressed=true]{border-color:var(--acc);background:var(--on)}#go{background:var(--seal);color:#fff;font-weight:700;min-height:44px;padding:0 20px}#go:hover{background:#9f2413}#slow{min-height:44px;border:1px solid var(--line);background:#ffffffc0}#slow[aria-pressed=true]{border-color:var(--acc);background:var(--on)}.tip{margin:0;padding:0 16px;color:var(--sub);font-size:13px}#say{margin:0;background:#ffffff9e;padding:12px 16px;border-top:1px solid var(--line);min-height:70px}
+footer{display:flex;flex-wrap:wrap;align-items:center;flex:none;padding:0 14px 0 46px;border-top:1px solid var(--line)}
+footer p{margin:0 0 0 auto;font-size:13px;color:var(--sub)}
+@media(max-width:860px){html,body{height:auto}main{display:block}#wrap{height:460px;overflow-x:auto}aside{width:auto;border:0;border-top:1px solid var(--line)}#seasons{margin-left:0}footer{padding-left:14px}h1{font-size:28px}}
+</style></head><body>
+<header><canvas id="scene" aria-hidden="true"></canvas><div><svg id="mark" viewBox="0 0 44 44" aria-hidden="true"><defs><filter id="rough"><feTurbulence baseFrequency=".09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs><g filter="url(#rough)"><rect x="3" y="3" width="38" height="38" rx="4" fill="#bd2f1b"/><path d="M10 10h24v24H10zM22 10v24M10 22h24" fill="none" stroke="#fff" stroke-width="2.6"/></g></svg><h1>ますめ</h1></div></header>
+<nav aria-label="道具"><button class="k" aria-label="太字">太</button><button class="k" aria-label="文字の色">字</button><button class="k" aria-label="塗り">塗</button><i></i><button id="save">保存</button><button id="calm" aria-pressed="true">演出</button><div id="seasons" role="group" aria-label="季節"></div></nav>
+<div id="bar"><b id="addr">D8</b><span>式</span><div id="fx"></div></div>
+<main><div id="wrap"><canvas id="sheet" tabindex="0" aria-label="売上の表"></canvas><input id="edit" aria-label="セルの入力"><svg id="stamp" viewBox="0 0 112 112" aria-hidden="true"><g filter="url(#rough)"><rect x="8" y="8" width="96" height="96" rx="8" fill="none" stroke="#bd2f1b" stroke-width="7"/><text x="56" y="80" text-anchor="middle" font-size="66" font-weight="700" font-family="'Hiragino Mincho ProN','Yu Mincho',serif" fill="#bd2f1b">済</text></g></svg></div>
+<aside><div><h2>確定したときの動き</h2></div>
+<div id="modes" role="group" aria-label="動き"></div>
+<p id="say" role="status"></p>
+<div><button id="go">B2 を変えてみる</button><button id="slow" aria-pressed="false">ゆっくり</button></div>
+<p class="tip">表の数を選んで、じかに打っても試せます。Enter で確定です。</p></aside></main>
+<footer><div role="tablist" aria-label="シート"><button role="tab" id="t0" aria-selected="true">売上</button><button role="tab" id="t1" aria-selected="false">集計</button></div><p>動きの見本です。計算は「金額」と「合計」だけ。太・字・塗は飾りです。</p></footer>
+<canvas id="air" aria-hidden="true"></canvas>
+<script>{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion: reduce)');
+const S={spring:{n:'春',acc:'#a83c60',wash:'#f8f1f0',line:'#dccfd0',on:'#f0dde2',hill:'120,96,110',leaf:['#eeb2c4','#f6cdd8','#e294ac']},
+summer:{n:'夏',acc:'#17656d',wash:'#eff5f2',line:'#c8d6d1',on:'#d5e7e2',hill:'52,96,98',leaf:['#5c9a63','#7fb37a','#3f7f58']},
+autumn:{n:'秋',acc:'#a03a14',wash:'#f8f2e8',line:'#dfd1bd',on:'#f1dfc6',hill:'112,84,66',leaf:['#c4401d','#dd7a26','#a32a18']},
+winter:{n:'冬',acc:'#34465c',wash:'#eef0f3',line:'#ccd2da',on:'#dbe1e9',hill:'62,72,88',leaf:['#ffffff','#ffffff','#e6edf5']}};
+let season='spring',lively=!still.matches,tab=0,sel=[7,3],selT=0,red={},redT={},inkT={},wind=0,busy=false,W=0,H=0;
+const data=[['顧客','単価','数量','金額'],['あおば商店',480,120],['港デザイン',35,2000],['北山工務店',2200,14],['ひなた書房',160,750],['川辺印刷',28,1500],['みどり園芸',650,40],['合計']];
+const rng=s=>()=>((s=Math.imul(s^s>>>15,s|1),s^=s+Math.imul(s^s>>>7,s|61),((s^s>>>14)>>>0)/4294967296));
+const amount=r=>(+data[r][1]||0)*(+data[r][2]||0),fmt=v=>typeof v==='number'?v.toLocaleString('en-US'):v??'';
+const value=(r,c)=>c===3&&r>0&&r<7?amount(r):c===3&&r===7?[1,2,3,4,5,6].reduce((a,x)=>a+amount(x),0):data[r]?.[c];
+const formula=(r,c)=>c===3&&r>0&&r<7?`=B${r+1}*C${r+1}`:c===3&&r===7?'=SUM(D2:D7)':String(data[r]?.[c]??'');
+function fit(c,w,h){const d=devicePixelRatio||1;c.width=w*d;c.height=h*d;const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);return g}
+// 筆の線。細い毛を束ねて引き、終わりに近いほどかすれさせる
+function brush(g,x1,y1,x2,y2,w,col,seed,p=1,a=.8){const R=rng(seed*7919+13),L=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/L,uy=(y2-y1)/L,n=Math.max(4,w*1.3|0);g.save();g.strokeStyle=col;g.lineCap='round';
+for(let i=0;i<n;i++){const o=(i/(n-1)-.5)*w,s=R()*w*.35,e=L*p-R()*w*.5,dry=L*(.55+R()*.5);g.globalAlpha=a*(.55+R()*.45);g.lineWidth=w/n*(1.1+R()*.9);g.beginPath();
+const at=(t)=>[x1+ux*t-uy*o,y1+uy*t+ux*o];if(e>s){g.moveTo(...at(s));g.lineTo(...at(Math.min(e,dry)));let t=dry;while(t<e){t+=4+R()*14;const q=t+5+R()*22;if(t<e){g.moveTo(...at(t));g.lineTo(...at(Math.min(q,e)))}t=q}g.stroke()}}g.restore()}
+// 和紙の繊維
+function washi(){const N=640,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),R=rng(42);
+// 端をまたぐものは反対側にも描き、並べても継ぎ目が出ないようにする
+const wrap=(x,y,m,f)=>{for(const X of[x,x-N,x+N])for(const Y of[y,y-N,y+N])if(X>-m&&X<N+m&&Y>-m&&Y<N+m){g.save();g.translate(X,Y);f();g.restore()}};
+for(let i=0;i<90;i++){const r=30+R()*80,w=i%2,al=w?.3:.045;wrap(R()*N,R()*N,r,()=>{const q=g.createRadialGradient(0,0,0,0,0,r);q.addColorStop(0,w?`rgba(255,255,255,${al})`:`rgba(110,84,56,${al})`);q.addColorStop(1,w?'rgba(255,255,255,0)':'rgba(110,84,56,0)');g.fillStyle=q;g.fillRect(-r,-r,2*r,2*r)})}
+for(let i=0;i<900;i++){const l=14+R()*(i%9?34:90),t=R()*6.3,b=(R()-.5)*l*.7,d=(R()-.5)*l*.5,dark=i%3===0;g.lineCap='round';g.lineWidth=.5+R()*(i%9?.8:1.3);g.strokeStyle=dark?`rgba(120,92,62,${.09+R()*.14})`:`rgba(255,255,255,${.4+R()*.45})`;wrap(R()*N,R()*N,l,()=>{g.rotate(t);g.beginPath();g.moveTo(-l/2,0);g.bezierCurveTo(-l/6,b,l/6,d,l/2,0);g.stroke()})}
+for(let i=0;i<70;i++){g.fillStyle=`rgba(104,74,44,${.18+R()*.22})`;const z=.6+R()*1.1;wrap(R()*N,R()*N,4,()=>{g.beginPath();g.ellipse(0,0,z*1.9,z*.7,i,0,7);g.fill()})}
+document.documentElement.style.setProperty('--washi',`url(${c.toDataURL()})`)}
+// 手でちぎった和紙の端。風景の紙の上に、手前の紙が重なって見える
+function torn(g,w,h,s){const R=rng(77),e=[];for(let x=0;x<=w+4;x+=4)e.push([x,h-8+Math.sin(x/47)*1.8+Math.sin(x/13)*1.1+(R()-.5)*2.6]);const path=o=>{g.beginPath();g.moveTo(0,h+9);e.forEach(([x,y])=>g.lineTo(x,y+o));g.lineTo(w+4,h+9);g.closePath()};
+g.save();g.shadowColor='rgba(60,40,30,.38)';g.shadowBlur=6;g.shadowOffsetY=-2;g.fillStyle='#fffdf9';path(0);g.fill();g.restore();g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=.7;e.forEach(([x,y])=>{for(let i=0;i<2;i++){g.beginPath();g.moveTo(x+R()*4,y+1);g.lineTo(x+R()*8-2,y-1-R()*4);g.stroke()}});g.fillStyle=s.wash;path(3.5);g.fill();g.fillStyle='#ffffffb8';g.fill()}
+function leaf(g,kind,x,y,r,a,col){g.save();g.translate(x,y);g.rotate(a);g.fillStyle=col;g.beginPath();
+if(kind==='petal'){g.moveTo(0,r);g.bezierCurveTo(-r,r*.2,-r*.7,-r,-r*.15,-r*.8);g.lineTo(0,-r*.55);g.lineTo(r*.15,-r*.8);g.bezierCurveTo(r*.7,-r,r,r*.2,0,r)}
+else if(kind==='maple'){[-2.3,-1.45,-.7,0,.7,1.45,2.3].forEach((t,i)=>{const l=r*[.55,.85,1.05,1.2,1.05,.85,.55][i],m=t+.36;g.lineTo(Math.sin(t)*l,-Math.cos(t)*l);if(i<6)g.lineTo(Math.sin(m)*r*.36,-Math.cos(m)*r*.36)});g.lineTo(0,r*.25)}
+else g.arc(0,0,r,0,7);g.fill();if(kind==='maple'){g.strokeStyle=col;g.lineWidth=r*.1;g.beginPath();g.moveTo(0,0);g.lineTo(0,r);g.stroke()}g.restore()}
+function scene(){const c=$('scene'),w=c.clientWidth,h=c.clientHeight,g=fit(c,w,h),s=S[season],R=rng(9);
+if(season!=='summer'){g.fillStyle=season==='autumn'?'#e8a04a66':season==='winter'?'#ffffffcc':'#f3b9c899';g.beginPath();g.arc(w*.56,40,24,0,7);g.fill()}
+[[.34,.20,34],[.52,.28,46],[.74,.4,60]].forEach(([b,a,amp],k)=>{const grd=g.createLinearGradient(0,h*b-20,0,h);grd.addColorStop(0,`rgba(${s.hill},${a})`);grd.addColorStop(1,`rgba(${s.hill},0)`);g.fillStyle=grd;g.beginPath();g.moveTo(w*.2,h);for(let x=w*.2;x<=w;x+=3){const f=Math.min(1,(x-w*.2)/(w*.22)),y=h*b+18-f*amp*(.5+.32*Math.sin(x/(130-k*22)+k*2.1)+.13*Math.sin(x/37+k)+.04*Math.sin(x/9));g.lineTo(x,y)}g.lineTo(w,h);g.fill()});
+{const m=g.createLinearGradient(w*.2,0,w*.42,0);m.addColorStop(0,'#000');m.addColorStop(1,'#0000');g.globalCompositeOperation='destination-out';g.fillStyle=m;g.fillRect(0,0,w*.42,h);g.globalCompositeOperation='source-over'}
+if(season==='winter'){for(let i=0;i<9;i++){const x=w*(.45+i*.045),y=h-6-R()*8,t=16+R()*22;for(let j=0;j<4;j++){g.strokeStyle=`rgba(50,60,74,${.5-j*.06})`;g.lineWidth=2.4;const q=y-t+j*t/4,z=3+j*3;g.beginPath();g.moveTo(x-z,q+5);g.lineTo(x,q);g.lineTo(x+z,q+5);g.stroke()}}}
+if(season==='summer')for(let i=0;i<16;i++){const x=w*(.35+R()*.6),y=h-26+R()*24,l=30+R()*90;brush(g,x,y,x+l,y,1.8,'#2c7f88',i+3,1,.35)}
+const tips=[];const grow=(x,y,a,l,t,d)=>{const X=x+Math.cos(a)*l,Y=y+Math.sin(a)*l;brush(g,x,y,X,Y,t,season==='winter'?'#39404b':'#43342f',d*31+(x|0),1,.75);if(season==='winter'&&t>1.6)brush(g,x,y-t*.7,X,Y-t*.7,t*.6,'#fff',d+(y|0)+2,1,.95);tips.push([X,Y],[(x+X)/2,(y+Y)/2]);if(d<4){grow(X,Y,a+.12+R()*.32,l*.8,t*.66,d+1);grow(X,Y,a-.25-R()*.35,l*.68,t*.55,d+1)}};
+grow(w+8,14,Math.PI-.24,Math.min(92,w*.13),8,0);
+if(season==='spring')tips.forEach(([x,y])=>{for(let q=0;q<2;q++){const X=x+(R()-.5)*18,Y=y+(R()-.5)*14,z=3.4+R()*2.4,a=R()*6;for(let i=0;i<5;i++){const t=a+i*1.257;leaf(g,'petal',X+Math.sin(t)*z,Y-Math.cos(t)*z,z*.8,t,s.leaf[(R()*3)|0])}g.fillStyle='#a83c60';g.beginPath();g.arc(X,Y,1.1,0,7);g.fill()}});
+else if(season!=='winter')tips.forEach(([x,y])=>{for(let q=0;q<2;q++){g.globalAlpha=.85;leaf(g,'maple',x+(R()-.5)*22,y+(R()-.5)*18,6+R()*5,2+R()*2.4,s.leaf[(R()*3)|0]);g.globalAlpha=1}})
+torn(g,w,h,s)}
+const CW=c=>[150,104,104,132][c]??104,CX=c=>{let x=46;for(let i=0;i<c;i++)x+=CW(i);return x},RH=28,TOP=26;let sy=0,OY=TOP,sceneW=0;
+// 表を下へ送ると、上の風景を細くして表を広く見せる。一番上に戻すと元の高さ
+function scrollTo(y){y=Math.max(0,Math.min(y,TOP+60*RH-H));if(y===sy)return;commit(false);sy=y;OY=TOP-sy;document.querySelector('header').classList.toggle('slim',sy>0);paint()}
+function drawSheet(now){const g=$('sheet').getContext('2d'),s=S[season],F="'Hiragino Sans','Yu Gothic UI',sans-serif";g.fillStyle='#fff';g.fillRect(0,0,W,H);let cols=0;while(CX(cols)<W)cols++;const rows=Math.ceil((H-OY)/RH);let live=false;
+const prog=(t,ms)=>{const p=lively?Math.min(1,(now-t)/ms):1;if(p<1)live=true;return 1-(1-p)**2};
+if(!tab){g.fillStyle=s.on+'99';g.fillRect(46,OY,CX(4)-46,RH);for(const r in red){brush(g,48,OY+r*RH+RH/2,CX(4)-2,OY+r*RH+RH/2,22,'#f08a76',+r+5,prog(redT[r],520),.5)}}
+g.lineWidth=1;g.strokeStyle='#dfdcdc';g.beginPath();for(let c=0;c<=cols;c++){g.moveTo(CX(c)-.5,0);g.lineTo(CX(c)-.5,H)}for(let r=0;r<=rows;r++){g.moveTo(0,OY+r*RH-.5);g.lineTo(W,OY+r*RH-.5)}g.stroke();
+g.textBaseline='middle';
+if(!tab){if(drawTrails(g,now))live=true;for(let r=0;r<8;r++)for(let c=0;c<4;c++){const f=fx[[r,c]],u=f&&lively?(now-f.t)/f.ms:1,v=u<0?f.was:value(r,c),num=typeof v==='number'||r===0&&c;if(v==null)continue;if(u<1)live=true;g.font=(r===0||r===7?'700 ':'')+'14px '+F;g.textAlign=num?'right':'left';const x=num?CX(c)+CW(c)-8:CX(c)+7,y=OY+r*RH+14;if(u>=0&&u<1){drawFx(g,f,u,fmt(v),x,y,num,c,r);continue}g.save();g.beginPath();g.rect(CX(c),OY+r*RH,CW(c),RH);g.clip();g.fillStyle='#2b2527';g.fillText(fmt(v),x,y);g.restore()}}
+else{g.textAlign='left';g.fillStyle='#fff';g.fillRect(60,OY+14,Math.min(W-74,560),300);g.fillStyle='#2b2527';g.font="700 18px 'Hiragino Mincho ProN','Yu Mincho',serif";g.fillText('顧客ごとの金額',74,OY+38);const m=Math.max(...[1,2,3,4,5,6].map(amount),1),bw=Math.min(W-280,360);for(let r=1;r<7;r++){const y=OY+34+r*38,l=amount(r)/m*bw,p=prog(selT+r*70,600);g.font='14px '+F;g.fillStyle='#2b2527';g.fillText(data[r][0],74,y);if(l>4&&p>0)brush(g,168,y,168+l,y,20,r===4?s.acc:'#4b4648',r+20,Math.max(.02,p),.75);g.fillText(fmt(amount(r)),178+l,y)}}
+g.font='12px '+F;g.textAlign='center';g.fillStyle=s.wash;g.fillRect(0,0,45,H);
+for(let r=0;r<rows;r++){const on=r===sel[0];if(on){g.fillStyle=s.on;g.fillRect(0,OY+r*RH,45,RH-1)}g.fillStyle=on?s.acc:'#64585b';g.fillText(r+1,23,OY+r*RH+14)}
+g.fillStyle=s.wash;g.fillRect(0,0,W,TOP-1);
+for(let c=0;c<cols;c++){const on=c===sel[1];if(on){g.fillStyle=s.on;g.fillRect(CX(c),0,CW(c)-1,TOP-1)}g.fillStyle=on?s.acc:'#64585b';g.fillText(String.fromCharCode(65+c),CX(c)+CW(c)/2,13)}
+if(!tab){g.save();g.beginPath();g.rect(sy?40:0,sy?TOP-4:0,W,H);g.clip();const [r,c]=sel,x=CX(c)-1,y=OY+r*RH-1,X=x+CW(c),Y=y+RH,p=prog(selT,240)*4;[[x-3,y-1,X+3,y-1],[X+1,y-3,X+1,Y+3],[X+3,Y+1,x-3,Y+1],[x-1,Y+3,x-1,y-3]].forEach((q,i)=>{const z=Math.min(1,p-i);if(z>0)brush(g,...q,3,s.acc,i+2,Math.max(.05,z),1)});g.restore()}
+return live}
+let need=true,hold=0;const paint=()=>{need=true;tick()};
+function size(){const w=$('wrap');W=Math.max(w.clientWidth,580);H=w.clientHeight;const c=$('sheet');fit(c,W,H);c.style.width=W+'px';c.style.height=H+'px';AG=fit($('air'),innerWidth,innerHeight);AW=innerWidth;AH=innerHeight;if(sceneW!==innerWidth){sceneW=innerWidth;scene()}drawSheet(performance.now());paint()}
+let fx={},trails=[],mode='both',slow=1;
+const MODES={blot:['にじみ','墨が紙に染みて、文字がくっきりします。変わったセルが同時に動きます。'],write:['筆書き','左から右へ、筆で書かれるように現れます。変わったセルが同時に動きます。'],wave:['波及','打ったセルから、つられて変わるセルへ、筆の線が順に伝わります。'],both:['にじみ＋波及（おすすめ）','筆の線が順に伝わり、届いたセルで文字がにじみます。']};
+// was は変わる前の値。順に伝わる動きでは、墨が届くまで前の値を出しておく
+function change(r,c,v){const was=[value(r,c),value(r,3),value(7,3)],t=performance.now();data[r][c]=v;fx={};trails=[];if(!lively||!r)return paint();const path=[[r,c]];if(c)path.push([r,3],[7,3]);
+const now=[value(r,c),value(r,3),value(7,3)],step=mode==='wave'||mode==='both';path.forEach((p,i)=>{if(was[i]===now[i])return;fx[p]={t:t+(step?i*130*slow:0),ms:(mode==='write'?300:240)*slow,kind:mode,was:was[i]};if(step&&i)trails.push({a:path[i-1],b:p,t:t+(i-1)*130*slow+30*slow,ms:120*slow})});paint()}
+const mid=([r,c])=>[CX(c)+CW(c)-4,OY+r*RH+RH-4];
+function drawTrails(g,now){let live=false;for(const q of trails){const u=(now-q.t)/q.ms;if(u>3.5)continue;live=true;if(u<=0)continue;const [x1,y1]=mid(q.a),[x2,y2]=mid(q.b);brush(g,x1,y1,x2,y2,4.5,S[season].acc,31,Math.min(1,Math.max(.03,u)),.8*Math.min(1,(3.5-u)/1.8))}return live}
+// 1つのセルの文字。u は 0 から 1
+function drawFx(g,f,u,v,x,y,num,c,r){const ink='#2b2527',e=1-(1-u)**2,w=g.measureText(v).width,l=num?x-w:x,m=l+w/2;
+if(f.kind==='write'){const X=l-4+(w+10)*e;g.save();g.beginPath();g.moveTo(l-8,y-14);g.lineTo(X+5,y-14);g.lineTo(X,y-4);g.lineTo(X+4,y+3);g.lineTo(X-2,y+14);g.lineTo(l-8,y+14);g.clip();g.shadowColor=ink;g.shadowBlur=(1-u)*5;g.fillStyle=ink;g.fillText(v,x,y);g.restore();if(u<.95)brush(g,X-3,y-9,X+3,y+9,6,ink,r*9+c,1,.55*(1-u*.6));return}
+if(f.kind==='wave'){const q=g.createLinearGradient(CX(c),0,CX(c)+CW(c),0),k=S[season].acc;q.addColorStop(0,k+'00');q.addColorStop(1,k);g.globalAlpha=.34*(1-u);g.fillStyle=q;g.fillRect(CX(c),OY+r*RH,CW(c)-1,RH-1);g.globalAlpha=.3+.7*e;g.fillStyle=ink;g.fillText(v,x,y);g.globalAlpha=1;return}
+const R=10+(w*.62+12)*e,q=g.createRadialGradient(0,0,0,0,0,R),a=.42*(1-u)**1.3;q.addColorStop(0,`rgba(43,37,39,${a})`);q.addColorStop(.62,`rgba(43,37,39,${a*.55})`);q.addColorStop(.86,`rgba(43,37,39,${a*.75})`);q.addColorStop(1,'rgba(43,37,39,0)');g.save();g.beginPath();g.rect(CX(c),OY+r*RH,CW(c)-1,RH-1);g.clip();g.translate(m,y);g.scale(1,.6);g.fillStyle=q;const Q=rng(r*31+c*7+3);for(let i=0;i<7;i++){const k=.38+Q()*.42,h=Q()*6.3,d=R*.62*(i?1:0);g.save();g.translate(Math.cos(h)*d,Math.sin(h)*d);g.scale(k,k);g.globalAlpha=i?.6:.9;g.fillRect(-R,-R,2*R,2*R);g.restore()}g.restore();g.shadowColor=ink;g.shadowBlur=(1-e)*12;g.globalAlpha=.3+.7*e;g.fillStyle=ink;g.fillText(v,x,y);g.shadowBlur=0;g.globalAlpha=1}
+let AG,AW,AH,bits=[],raf=0,last=0;
+function tick(){if(!raf)raf=requestAnimationFrame(loop)}
+function loop(now){raf=0;if(need&&now>=hold)need=drawSheet(now);if(now-last>30){last=now;air(now)}if(lively&&!document.hidden||need)tick()}
+// ふだんは上の風景の中だけ。季節を変えたときだけ、一度だけ画面を渡る
+function air(now){AG.clearRect(0,0,AW,AH);if(!lively)return;const gust=now<wind,hh=$('scene').getBoundingClientRect().bottom,kind={spring:'petal',summer:'ring',autumn:'maple',winter:'snow'}[season];
+if(bits.length<(gust?110:season==='winter'?40:16)&&Math.random()<(gust?1:.25))for(let i=0;i<(gust?4:1);i++)bits.push(kind==='ring'?{x:AW*(gust?Math.random():.35+Math.random()*.6),y:gust?Math.random()*AH:hh-22+Math.random()*16,r:1,g:gust}:{x:AW*(gust?Math.random()*1.3:.35+Math.random()*.7),y:-10,r:kind==='snow'?1.5+Math.random()*2:kind==='maple'?5+Math.random()*4:3+Math.random()*2.5,a:Math.random()*6,v:(gust?5:.5)*(.7+Math.random()*.7),d:(gust?-3:-.5)*Math.random()-.15,c:S[season].leaf[Math.random()*3|0],g:gust});
+bits=bits.filter(b=>{if(kind==='ring'){b.r+=b.g?1.6:.7;const m=b.g?70:44;AG.strokeStyle=`rgba(23,101,109,${.5*(1-b.r/m)})`;AG.lineWidth=1.4;for(const k of[1,.6]){AG.beginPath();AG.ellipse(b.x,b.y,b.r*k,b.r*k*.32,0,0,7);AG.stroke()}return b.r<m-1}
+b.y+=b.v;b.x+=b.d+Math.sin(b.y/22+b.a)*.5;b.a+=.03;const end=b.g?AH:hh;AG.globalAlpha=Math.max(0,Math.min(.9,(end-b.y)/24));if(kind==='snow'){AG.shadowColor='#8a9ab0';AG.shadowBlur=3}leaf(AG,kind,b.x,b.y,b.r,b.a,b.c);AG.shadowBlur=0;AG.globalAlpha=1;return b.y<end})}
+function setSeason(k,quiet){season=k;bits=[];const s=S[k],st=document.documentElement.style;for(const v of['acc','wash','line','on'])st.setProperty('--'+v,s[v]);for(const b of $('seasons').children)b.setAttribute('aria-pressed',b.id===k);if(!quiet&&lively)wind=performance.now()+1600;scene();paint()}
+function pick(r,c){sel=[Math.max(0,Math.min(r,59)),Math.max(0,Math.min(c,11))];selT=performance.now();{const y=sel[0]*RH;if(y<sy)scrollTo(y);else if(y+RH+TOP+6>sy+H)scrollTo(y+RH+TOP+6-H)}$('addr').textContent=String.fromCharCode(65+sel[1])+(sel[0]+1);$('fx').textContent=formula(...sel);paint()}
+function edit(first){const[r,c]=sel;if(tab||r>6||c>2)return;const e=$('edit');Object.assign(e.style,{display:'block',left:CX(c)+1+'px',top:OY+r*RH+1+'px',width:CW(c)-3+'px',height:RH-3+'px'});e.value=first??formula(r,c);e.focus()}
+function commit(ok){const e=$('edit');if(e.style.display!=='block')return;e.style.display='none';if(ok){const[r,c]=sel,v=e.value.trim();change(r,c,v!==''&&!isNaN(v)?+v:v);return}paint()}
+const wait=ms=>new Promise(r=>setTimeout(r,lively?ms:0));
+// 紙をめくる。右下の角を左上へ引き、折れ目で紙を折り返して裏面を見せる。back のときは逆再生で、紙がかぶさる
+let leafId=0,back=null;
+function flip(page,rev){const my=++leafId;$('leaf')?.remove();const c=document.createElement('canvas');c.id='leaf';const g=fit(c,W,H);c.style.cssText=`width:${W}px;height:${H}px`;$('wrap').append(c);
+if(!back){back=new Image();back.src=getComputedStyle(document.documentElement).getPropertyValue('--washi').trim().slice(4,-1).replace(/^"|"$/g,'')}
+const T=Math.atan2(-.42,-1),far=-(W*Math.cos(T)+H*Math.sin(T)),D=W+H,ms=850,t0=performance.now();
+const flat=()=>{g.rotate(-T);g.translate(-W,-H)},grad=(x0,x1,st)=>{const q=g.createLinearGradient(x0,0,x1,0);st.forEach(([p,k])=>q.addColorStop(p,k));return q};
+const step=now=>{if(my!==leafId)return;const u=Math.min(1,Math.max(0,(now-t0)/ms)),e=u<.5?2*u*u:1-2*(1-u)**2,p=rev?1-e:e,f=far*p,roll=Math.min(110,f*.5+1);g.clearRect(0,0,W,H);
+g.save();g.translate(W,H);g.rotate(T);
+// まだめくれていない側
+g.save();g.beginPath();g.rect(f,-D,D*2,D*2);g.clip();flat();g.drawImage(page,0,0,W,H);g.restore();
+// 下から現れた紙に落ちる影
+g.fillStyle=grad(f,f-roll*.9,[[0,'rgba(40,28,24,.42)'],[.35,'rgba(40,28,24,.16)'],[1,'rgba(40,28,24,0)']]);g.fillRect(f-roll*.9,-D,roll*.9,D*2);
+// 折り返した裏面
+g.save();g.translate(2*f,0);g.scale(-1,1);g.beginPath();g.rect(-D,-D,D+f,D*2);g.clip();flat();
+g.save();g.shadowColor='rgba(40,28,24,.5)';g.shadowBlur=26;g.fillStyle=S[season].wash;g.fillRect(0,0,W,H);g.restore();g.beginPath();g.rect(0,0,W,H);g.clip();
+if(back.complete&&back.naturalWidth){g.fillStyle=g.createPattern(back,'repeat');g.fillRect(0,0,W,H)}
+g.globalAlpha=.1;g.drawImage(page,0,0,W,H);g.globalAlpha=1;g.translate(W,H);g.rotate(T);
+g.fillStyle=grad(f,f-roll*1.5,[[0,'rgba(50,34,28,.32)'],[.18,'rgba(50,34,28,.13)'],[.45,'rgba(255,255,255,.28)'],[.75,'rgba(50,34,28,.05)'],[1,'rgba(50,34,28,.03)']]);g.fillRect(-D,-D,D*2,D*2);g.restore();
+g.restore();if(u<1)requestAnimationFrame(step);else c.remove()};step(t0)}
+function turn(i){if(i===tab)return;commit(false);const copy=()=>{const o=$('sheet'),c=document.createElement('canvas');c.width=o.width;c.height=o.height;c.getContext('2d').drawImage(o,0,0);return c},rev=i<tab,old=copy(),t=performance.now();
+tab=i;sy=0;OY=TOP;document.querySelector('header').classList.remove('slim');selT=rev?0:t+(lively?380:0);$('addr').textContent=i?'':String.fromCharCode(65+sel[1])+(sel[0]+1);$('fx').textContent=i?'':formula(...sel);[0,1].forEach(j=>$('t'+j).setAttribute('aria-selected',j===i));$('sheet').setAttribute('aria-label',i?'顧客ごとの金額のグラフ':'売上の表');
+if(lively){if(rev){drawSheet(t);const page=copy();$('sheet').getContext('2d').drawImage(old,0,0,W,H);flip(page,true);const my=leafId;hold=t+850;setTimeout(()=>{if(my===leafId)paint()},860)}else{hold=0;flip(old,false)}}paint()}
+function save(){$('say').textContent='保存の印を押しました（見本なので、実際には保存しません）。';$('stamp').getAnimations().forEach(a=>a.cancel());$('stamp').animate(lively?[{opacity:0,transform:'scale(1.9) rotate(-14deg)'},{opacity:.95,transform:'scale(.95) rotate(-6deg)',offset:.09},{opacity:.9,transform:'scale(1) rotate(-6deg)',offset:.13},{opacity:.9,transform:'scale(1) rotate(-6deg)',offset:.8},{opacity:0,transform:'scale(1) rotate(-6deg)'}]:[{opacity:.9},{opacity:.9}],{duration:2200})}
+for(const k in S){const b=document.createElement('button');b.id=k;b.textContent=S[k].n;b.onclick=()=>setSeason(k);$('seasons').append(b)}
+$('sheet').onpointerdown=e=>{commit(true);if(tab)return;let c=0;while(CX(c+1)<=e.offsetX)c++;pick(Math.floor((e.offsetY-OY)/RH),c)};$('wrap').addEventListener('wheel',e=>{if(innerWidth<=860||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;e.preventDefault();if(!$('leaf'))scrollTo(sy+e.deltaY*(e.deltaMode?RH:1))},{passive:false});$('sheet').ondblclick=()=>edit();
+$('sheet').onkeydown=e=>{const m={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],Enter:[1,0]}[e.key];if(tab)return;if(m){e.preventDefault();pick(sel[0]+m[0],sel[1]+m[1])}else if(e.key.length===1&&!e.metaKey&&!e.ctrlKey){e.preventDefault();edit(e.key)}};
+$('edit').onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter'||e.key==='Escape'){commit(e.key==='Enter');$('sheet').focus();if(e.key==='Enter')pick(sel[0]+1,sel[1])}};$('edit').onblur=()=>commit(true);
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}});
+$('save').onclick=save;$('t0').onclick=()=>turn(0);$('t1').onclick=()=>turn(1);
+const calm=v=>{lively=v;$('calm').setAttribute('aria-pressed',v);$('calm').textContent=v?'演出 入':'演出 切';bits=[];paint()};$('calm').onclick=()=>calm(!lively);still.onchange=()=>calm(!still.matches);
+document.onvisibilitychange=tick;
+washi();new ResizeObserver(size).observe($('wrap'));size();calm(lively);
+const show=k=>{mode=k;for(const b of $('modes').children)b.setAttribute('aria-pressed',b.id===k);$('say').textContent=MODES[k][1]};
+for(const k in MODES){const b=document.createElement('button');b.id=k;b.textContent=MODES[k][0];b.onclick=()=>{show(k);demo()};$('modes').append(b)}
+const demo=()=>{commit(false);turn(0);if(sel[0]!==9)pick(9,1);change(1,1,data[1][1]===480?500:480)};$('go').onclick=demo;$('slow').onclick=()=>{slow=slow===1?5:1;$('slow').setAttribute('aria-pressed',slow>1);demo()};
+setSeason('spring',true);show('both');pick(9,1);setTimeout(demo,900);
+}</script></body></html>

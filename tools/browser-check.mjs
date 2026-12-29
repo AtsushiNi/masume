@@ -23,6 +23,8 @@ const send=(method,params={})=>new Promise((a,b)=>{wait.set(++id,[a,b]);p.stdio[
 const {targetInfos}=await send('Target.getTargets');const t=targetInfos.find(x=>x.type==='page');
 sid=(await send('Target.attachToTarget',{targetId:t.targetId,flatten:true})).sessionId;
 await send('Page.enable');await send('Runtime.enable');
+// 試験中にほかの窓を触っても、フォーカスが外れたことにしない（外れると、アプリは正しくメニューを閉じる）
+await send('Emulation.setFocusEmulationEnabled',{enabled:true});
 await send('Page.navigate',{url:'file://'+D+'/probe.html'});await new Promise(r=>setTimeout(r,800));
 const raw=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value};
 // 位置を調べる前に、風景の高さが落ち着くのを待つ
@@ -281,7 +283,10 @@ await click(5,1);await type('12');await raw(`__i.view.scroller.scrollTo(0,60)`);
 // つかんでいる間は動かさない
 {const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(4,1))`));await mouse('mousePressed',q.x+30,q.y+12);await raw(`__i.view.scroller.scrollTo(0,100)`);await new Promise(r=>setTimeout(r,400));const held=await high();await mouse('mouseReleased',q.x+30,q.y+12);ok('セルをつかんでいる間は待ち、放すと動く',[held,await high()],[116,58]);await to(0)}
 // 画面の外のセルでキーを押しても、メニューが閉じない
-await click(9,1);await to(3000);await key('-',4);await new Promise(r=>setTimeout(r,400));ok('画面の外から開いたメニューが、セルの下に残る',await ev(`(()=>{const m=document.getElementById('menu'),q=__i.view.rect(9,1);return[m.hidden,Math.round(m.getBoundingClientRect().top-q.y-q.h)]})()`),[false,4]);await key('Escape');await to(0);
+await click(9,1);await to(3000);
+await raw(`(()=>{const m=__i.menu,close=m.close;window.__closed=[];for(const n of['blur','resize'])addEventListener(n,()=>__closed.push(n));m.close=function(){if(this.isOpen)__closed.push(new Error().stack);close.call(this)}})()`);
+await key('-',4);await new Promise(r=>setTimeout(r,400));{const why=await raw(`(()=>{delete __i.menu.close;return __closed})()`);if(why.length)console.log('メニューを閉じたもの',why)}
+ok('画面の外から開いたメニューが、セルの下に残る',await ev(`(()=>{const m=document.getElementById('menu'),q=__i.view.rect(9,1);return[m.hidden,Math.round(m.getBoundingClientRect().top-q.y-q.h)]})()`),[false,4]);await key('Escape');await to(0);
 await raw(`document.getElementById('scenery').querySelector('h1').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}))`);{await mouse('mousePressed',100,50);await mouse('mouseReleased',100,50);ok('風景を押しても、入力欄のまま',await ev(`document.activeElement.id`),'editor')}
 await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});w=await watch(200);ok('動きを減らす設定なら、すぐ変わる',[w.end,w.middle,w.bad],[58,0,[]]);await send('Emulation.setEmulatedMedia',{features:[]});await to(0);
 console.log('風景を描く時間',await ev(`(()=>{const o=[];for(const s of['spring','summer','autumn','winter']){const c=document.createElement('canvas');c.width=1600;c.height=116;const g=c.getContext('2d');const t=performance.now();paintSceneX(g,1600,116,s,['#ffffff']);g.getImageData(0,0,1,1);o.push(s+' '+(performance.now()-t).toFixed(1))}return o.join('、')})()`));
@@ -318,9 +323,9 @@ window.__pixels=()=>[...v.g.getImageData(0,0,v.canvas.width,v.canvas.height).dat
 const sum=await get(7,3),paid=await get(1,3),next=sum-paid+500*120;
 ok('順ににじみ、届くまでは前の値',await raw(`(()=>{__set(1,1,500);const out=[0,100,200,300,700].map(__at);__h.undo();__i.paint();return out})()`),[['500',paid,sum],['500',paid,sum],['500',500*120,sum],['500',500*120,next],['500',500*120,next]].map(a=>a.map(String)));
 ok('動いている間も、答え、バー、コピーは新しい',await raw(`(()=>{__set(1,1,500);__s.moveTo(7,3);__i.refresh();__at(10);const d=new DataTransfer();__s.moveTo(1,3);__i.editor.dispatchEvent(new ClipboardEvent('copy',{clipboardData:d,bubbles:true,cancelable:true}));__i.clip=null;__s.moveTo(7,3);__i.refresh();const out=[__b.sheets[0].get(7,3),__i.bar.value,__i.view.isRippling,d.getData('text/plain'),__i.editor.getAttribute('aria-label')];__h.undo();__i.paint();__s.moveTo(9,1);__i.refresh();return out})()`),[next,'=SUM(D2:D7)',true,String(500*120),'セル D8 '+next]);
-// 線。罫線のきわを通り、間のセルの数字の所は何も変わらない
-const line=await raw(`(()=>{const v=__i.view,s=devicePixelRatio,part=(r,c,a,b)=>{const q=v.rect(r,c);return[...v.g.getImageData((q.x+a)*s,(q.y+2-v.top)*s,(b-a)*s,(q.h-4)*s).data].join()};const w=v.rect(4,3).w,edge=()=>part(4,3,w-6,w-1),body=()=>[2,3,4,5,6].map(r=>part(r,3,0,w-7)).join(),mid=()=>part(1,2,20,60);__at(9999);const none=[edge(),body(),mid()];
-__set(1,1,500);__at(120);const a=[edge()!==none[0],mid()!==none[2]];__at(290);const b=[edge()!==none[0],body()===none[1]];__at(700);const c=[edge()===none[0],body()===none[1],v.isRippling];__h.undo();__i.paint();return[a,b,c]})()`);
+// 線。罫線のきわを通り、間のセルの数字の所は何も変わらない。Chromeは描き直すと文字の濃さを1だけ変えることがあるので、2までの差は同じとみなす
+const line=await raw(`(()=>{const v=__i.view,s=devicePixelRatio,part=(r,c,a,b)=>{const q=v.rect(r,c);return[...v.g.getImageData((q.x+a)*s,(q.y+2-v.top)*s,(b-a)*s,(q.h-4)*s).data]};const w=v.rect(4,3).w,edge=()=>part(4,3,w-6,w-1),body=()=>[2,3,4,5,6].flatMap(r=>part(r,3,0,w-7)),same=(a,b)=>a.length===b.length&&a.every((x,i)=>Math.abs(x-b[i])<=2),mid=()=>part(1,2,20,60);__at(9999);const none=[edge(),body(),mid()];
+__set(1,1,500);__at(120);const a=[!same(edge(),none[0]),!same(mid(),none[2])];__at(290);const b=[!same(edge(),none[0]),same(body(),none[1])];__at(700);const c=[same(edge(),none[0]),same(body(),none[1]),v.isRippling];__h.undo();__i.paint();return[a,b,c]})()`);
 ok('線が伝わり、数字に重ならず、消える',line,[[false,true],[true,true],[true,true,false]]);
 // 写真
 for(const ms of[60,190,290]){await raw(`(()=>{if(!__i.ripple)__set(1,1,500);__at(${ms});cancelAnimationFrame(__i.frame);__i.frame=0})()`);await new Promise(r=>setTimeout(r,60));writeFileSync(`${D}/ripple-${ms}.png`,Buffer.from((await send('Page.captureScreenshot',{clip:{x:0,y:0,width:640,height:480,scale:2}})).data,'base64'))}

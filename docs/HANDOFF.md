@@ -30,7 +30,7 @@
 - 24-10 済。風景の絵は `paintScene`、筆の線は `paintBrush`（どちらも `scenery.js`）。高さは `Scenery`（`view.js`）が `--scene-h` を変え、そのたびに `Input.paint` を呼んで、同じコマで表を描き直す。遅らせると、表が消えて見える
 - 24-11 済。選択枠は `View.drawBrushFrame`。引いている途中は `isStroking` が真で、`Input.paint` が次のコマも描く。長い枠は、`paintBrush` の `seen` で見える所だけを描く。動きを入れるかは `Motion`（`view.js`）の `isOn` を見る。これから足す動きも、必ずこれに従う。ブラウザに覚えさせるときは `remember` と `recall` を使う
 - 24-12 済。確定したときの動きは、順番を `rippleOf`（`ripple.js`、画面に触らない）が決め、`View.draw` がにじみ（`paintBlot`）と線（`drawTrails`）を描く。始めるのは `Input.setCells` だけ。`sheet.get` はいつも新しい値で、前の値を見せるのは絵だけ。`history.version` が変わると、残りは捨てる
-- 24-13 済。24日目「それらしくなった」のタスクは全部済で、**本人の確認待ち**。手順は `TASKS.md` の24日目の下。場面は `test/scene.test.mjs` と画面の試験で、346,400 と、行を足したあとの 376,400 まで確かめた。四季の写真は `docs/look.html` と見比べて、合っていた（舞う花びらなどは、`TASKS.md` の「余裕があれば」）
+- 24-13 済。24日目「それらしくなった」のタスクは全部済で、本人の確認に合格（2026-12-29）。`main` に取り込み済み。場面は `test/scene.test.mjs` と画面の試験で、346,400 と、行を足したあとの 376,400 まで確かめた。四季の写真は `docs/look.html` と見比べて、合っていた（舞う花びらなどは、`TASKS.md` の「余裕があれば」）
 - 30-1 済。シートの命令は `addSheet`、`deleteSheet`、`renameSheet`、`moveSheet`。シートの名前は `title`（`name` は命令の名前）、場所は `at`。名前が使えるかは `nameProblem`（`book.js`）で先に調べられ、理由の文が返る。新しい名前は `freeName`
 - 30-2 済。`=売上!B2` や `='4月 売上'!B2:B9` が計算でき、シートの操作、行と列、切り取りで、全シートの式が直る。試験は `test/cross.test.mjs`。答えと直り方は LibreOffice 24.2 と比べた
 - 30-3 済。下の帯の見出しは `SheetTabs`、紙めくりは `Leaf`（どちらも `view.js`。絵は `scenery.js` の `paintLeaf`）。シートを切り替えるのは `Input.openSheet` だけで、選んだ所とスクロールは `Input.places` が覚える
@@ -40,12 +40,11 @@
 - 30-7 済。xlsxを画面から開ける。入り口は `FileDoor`、知らせと確かめの箱は `Notice`（どちらも `view.js`）、流れは `Input.openFile`、取り替えは `Input.showBook` と `History.reset`。知らせの文は `reportOf`（`report.js`、画面に触らない）が作る
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
-- 残した版は `releases/`（1、7、12、18日目）
+- 残した版は `releases/`（1、7、12、18、24日目）
 
 ## 次にやること
 
-1. 24日目の本人の確認。確認のあとに、`npm run release -- 24` と、`main` への取り込み
-2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-8 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+ブランチ `day-30` で、`TASKS.md` の 30-8 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -107,6 +106,7 @@
 - 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか。シートの切り替え（Mac の Option + ↓、Windows の Alt + PageDown）と、名前を日本語変換で打つこと
 - 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
+- 画面の試験で、メニューが勝手に閉じて落ちたことが1回だけある（130回近く繰り返しても再現せず）。窓がフォーカスを失ったためとみて、試験中はフォーカスを保つようにした。また起きたら、「メニューを閉じたもの」という行に原因が出る
 
 ## 環境の用意
 

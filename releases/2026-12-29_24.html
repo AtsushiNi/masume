@@ -1,0 +1,4268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ますめ</title>
+<style>/*
+ * 見た目の値は、全部ここに集める。Canvasに描く表も、ここから読む（view.js の THEME）。
+ * --inks と --fills は、選べる文字の色と塗り。「名前 色」をカンマで並べる。色は #rrggbb で書く
+ */
+/* どの季節でも同じもの。季節で変わる色は、すぐ下 */
+:root {
+  color-scheme: light;
+  --ink: #2b2527;
+  --ink-soft: #64585b;
+  --paper: #ffffff;
+  --grid: #dfdcdc;
+  --head: var(--wash);
+  --head-line: var(--line);
+  --seal: #bd2f1b;
+  --error: #b3202c; /* 直す所の印。朱色は、印と「動かす」と朱印だけに使う */
+  --shadow: 0 4px 14px rgb(43 37 39 / 18%);
+  --veil: rgb(255 255 255 / 72%); /* 和紙の色に重ねて、白に近づける */
+  --inks: 赤 #b52a1f, 橙 #a35200, 緑 #2f6b3a, 青 #1f5a96, 紫 #6f3f93, 灰 #6a6265, 白 #ffffff;
+  --fills: 黄 #fbe8b0, 橙 #f9d7b8, 赤 #f5cbc6, 緑 #d3e6cc, 青 #cfe0ee, 紫 #e0d4ea, 灰 #e6e2e1, 黒 #2b2527;
+  --font: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", sans-serif;
+  --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --size: 14px;
+  --small: 13px;
+  --tiny: 12px;
+  --kanji: 18px; /* 道具の明朝の漢字 */
+  --pad: 6px; /* セルの文字の左右 */
+  --head-w: 46px; /* 行の見出しの幅 */
+  --head-h: 26px; /* 列の見出しの高さ */
+  --scene-full: 116px; /* 風景の高さ。表を下へ送ると slim になる */
+  --scene-slim: 58px;
+  --scene-h: var(--scene-full); /* いまの高さ。view.js の Scenery が変える */
+  --slim: 0; /* どこまで細くなったか（0〜1） */
+  --tools-h: 46px;
+  --bar-h: 36px;
+}
+
+/* 季節の色。wash は和紙の地、soft は選んだ所、tint は選んだ範囲に重ねる色 */
+:root, :root[data-season='spring'] { --accent: #a83c60; --accent-soft: #f0dde2; --accent-tint: rgb(168 60 96 / 10%); --wash: #f8f1f0; --line: #dccfd0; }
+:root[data-season='summer'] { --accent: #17656d; --accent-soft: #d5e7e2; --accent-tint: rgb(23 101 109 / 10%); --wash: #eff5f2; --line: #c8d6d1; }
+:root[data-season='autumn'] { --accent: #a03a14; --accent-soft: #f1dfc6; --accent-tint: rgb(160 58 20 / 10%); --wash: #f8f2e8; --line: #dfd1bd; }
+:root[data-season='winter'] { --accent: #34465c; --accent-soft: #dbe1e9; --accent-tint: rgb(52 70 92 / 10%); --wash: #eef0f3; --line: #ccd2da; }
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) var(--washi, none); }
+
+/* スクロールはブラウザに任せる。#space が表全体の大きさを持ち、Canvasは画面に貼り付いたまま描き直す */
+#scroller { position: fixed; inset: calc(var(--scene-h) + var(--tools-h) + var(--bar-h)) 0 0; overflow: scroll; outline: 0; cursor: cell; overscroll-behavior: none; }
+#grid { position: sticky; top: 0; left: 0; display: block; }
+
+/* 印、名前、季節の風景。風景は高さを変えず、下の端に合わせて、上を隠す */
+#scenery { position: fixed; inset: 0 0 auto; height: var(--scene-h); overflow: hidden; color: var(--ink); cursor: default; }
+#scenery canvas { position: absolute; bottom: 0; left: 0; width: 100%; height: var(--scene-full); }
+#scenery div { position: relative; display: flex; align-items: center; gap: 14px; height: calc(100% - 6px); padding: 0 18px; }
+#scenery svg { flex: none; width: 44px; height: 44px; transform: scale(calc(1 - 0.28 * var(--slim))); transform-origin: 0 50%; }
+#scenery svg rect { fill: var(--seal); }
+#scenery svg path { fill: none; stroke: var(--paper); stroke-width: 2.6; }
+#scenery h1 { margin: 0; font: bold 34px/1 var(--mincho); letter-spacing: 5px; white-space: nowrap; transform: translateX(calc(-12px * var(--slim))) scale(calc(1 - 0.32 * var(--slim))); transform-origin: 0 50%; }
+
+/* 書式の道具 */
+#tools {
+  position: fixed;
+  inset: var(--scene-h) 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--tools-h);
+  padding: 0 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  font: var(--small)/1.6 var(--font);
+  color: var(--ink);
+  background: linear-gradient(var(--veil), var(--veil)) var(--wash);
+  cursor: default;
+}
+
+#tools button { position: relative; flex: none; margin: 0; border: 1px solid transparent; border-radius: 4px; padding: 2px 8px; font: inherit; color: inherit; background: none; white-space: nowrap; }
+#tools button:hover { background: var(--accent-soft); }
+#tools button[aria-pressed='true'] { background: var(--accent-soft); }
+#tools button[aria-haspopup]::after { content: ' ▾'; font: var(--small) var(--font); color: var(--ink-soft); }
+#tools button.kanji { padding: 0 9px; font: bold var(--kanji)/32px var(--mincho); }
+#tools .kanji .swatch { position: absolute; bottom: 3px; left: 9px; width: var(--kanji); height: 4px; margin: 0; }
+#tools #motion { margin-left: auto; }
+#seasons { display: flex; flex: none; gap: 2px; margin-left: 8px; }
+#tools [data-tool='format'] { min-width: 100px; text-align: left; }
+#tools hr { flex: none; width: 1px; height: 18px; margin: 0 6px; border: 0; background: var(--line); }
+
+/* 色の見本 */
+.swatch { display: inline-block; box-sizing: border-box; width: 1em; height: 1em; margin-right: 6px; border: 1px solid var(--line); vertical-align: -0.12em; pointer-events: none; }
+
+/* 数式バー。左に番地、右に式か値 */
+#bar {
+  position: fixed;
+  inset: calc(var(--scene-h) + var(--tools-h)) 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  height: var(--bar-h);
+  border-bottom: 1px solid var(--line);
+  font: var(--size) var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  cursor: default;
+}
+
+#address { box-sizing: border-box; flex: none; width: 88px; border-right: 1px solid var(--line); line-height: calc(var(--bar-h) - 1px); font-weight: bold; text-align: center; }
+#bar span { flex: none; padding-left: 12px; font: bold 17px/calc(var(--bar-h) - 1px) var(--mincho); color: var(--accent); }
+#formula { flex: 1; min-width: 0; margin: 0; border: 0; border-radius: 0; padding: 0 10px; outline: 0; font: inherit; color: inherit; background: none; }
+#formula:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+
+#editor {
+  position: fixed;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0 var(--pad);
+  outline: 0;
+  font: var(--size) var(--font);
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  pointer-events: none;
+}
+
+#editor.editing { color: var(--ink); caret-color: var(--ink); background: var(--paper); pointer-events: auto; box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* 式が読めないときの理由 */
+#message {
+  position: fixed;
+  box-sizing: border-box;
+  max-width: 360px;
+  padding: 8px 12px;
+  border: 1px solid var(--error);
+  border-radius: 4px;
+  font: var(--small)/1.6 var(--font);
+  color: var(--ink);
+  background: linear-gradient(var(--veil), var(--veil)), var(--wash) var(--washi, none);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+#message code { display: block; font: inherit; font-size: var(--size); overflow-wrap: anywhere; white-space: pre-wrap; }
+#message code { max-height: 8em; overflow: hidden; }
+#message mark { color: var(--paper); background: var(--error); }
+
+/* 押した所に出るメニュー */
+#menu {
+  position: fixed;
+  box-sizing: border-box;
+  min-width: 160px;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: var(--small)/1.6 var(--font);
+  color: var(--ink);
+  background: linear-gradient(var(--veil), var(--veil)), var(--wash) var(--washi, none);
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+
+#menu div { padding: 4px 14px; white-space: nowrap; }
+#menu .chosen { background: var(--accent-soft); }
+#menu [aria-checked='true']::after { content: ' ✓'; }
+
+/* 式の木のパネル。式のセルを選んでいる間だけ、画面の下の角に出る */
+#tree {
+  position: fixed;
+  bottom: 24px;
+  box-sizing: border-box;
+  max-width: calc(50vw - 36px);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: var(--small)/1.6 var(--font);
+  color: var(--ink);
+  background: linear-gradient(var(--veil), var(--veil)), var(--wash) var(--washi, none);
+  box-shadow: var(--shadow);
+}
+
+#tree button { display: block; width: 100%; margin: 0; border: 0; padding: 5px 12px; font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
+#tree button { font: bold 16px/1.6 var(--mincho); letter-spacing: 1px; }
+#tree button:hover { background: var(--accent-soft); }
+#tree button::before { content: '▸ '; }
+#tree button[aria-expanded='true']::before { content: '▾ '; }
+#tree > div { overflow: auto; max-height: calc(100vh - 340px); border-top: 1px solid var(--line); padding: 8px; }
+#tree svg { display: block; margin: 0 auto; }
+#tree line { stroke: var(--line); stroke-width: 1.5; }
+#tree rect { fill: var(--paper); stroke: var(--ink-soft); }
+#tree .step rect { fill: var(--head); }
+#tree .cause rect { fill: var(--error); stroke: var(--error); }
+#tree text { font-size: var(--size); text-anchor: middle; dominant-baseline: central; fill: var(--ink); }
+#tree .answer { font-size: var(--tiny); fill: var(--ink-soft); }
+#tree .error .answer { fill: var(--error); }
+#tree .cause text:not(.answer) { fill: var(--paper); }
+</style>
+</head>
+<body>
+<header id="scenery"><canvas aria-hidden="true"></canvas><div>
+<svg viewBox="0 0 44 44" aria-hidden="true"><defs><filter id="rough"><feTurbulence baseFrequency=".09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs><g filter="url(#rough)"><rect x="3" y="3" width="38" height="38" rx="4"/><path d="M10 10h24v24H10zM22 10v24M10 22h24"/></g></svg>
+<h1>ますめ</h1>
+</div></header>
+<div id="tools" role="toolbar" aria-label="書式">
+<button type="button" tabindex="-1" data-tool="bold" title="太字（Ctrl / Cmd + B）" aria-label="太字" aria-pressed="false" class="kanji">太</button>
+<button type="button" tabindex="-1" data-tool="color" title="文字の色" aria-label="文字の色" aria-haspopup="menu" class="kanji"><span class="swatch"></span>字</button>
+<button type="button" tabindex="-1" data-tool="fill" title="塗りつぶしの色" aria-label="塗りつぶしの色" aria-haspopup="menu" class="kanji"><span class="swatch"></span>塗</button>
+<hr>
+<button type="button" tabindex="-1" data-tool="left" title="左に寄せる" aria-pressed="false">左</button>
+<button type="button" tabindex="-1" data-tool="center" title="中央に寄せる" aria-pressed="false">中央</button>
+<button type="button" tabindex="-1" data-tool="right" title="右に寄せる" aria-pressed="false">右</button>
+<hr>
+<button type="button" tabindex="-1" data-tool="format" title="表示形式" aria-haspopup="menu">標準</button>
+<button type="button" tabindex="-1" data-tool="less" title="小数の桁を減らす">小数 −</button>
+<button type="button" tabindex="-1" data-tool="more" title="小数の桁を増やす">小数 ＋</button>
+<button type="button" tabindex="-1" id="motion" title="動きの入り切り" aria-label="演出"></button>
+<div id="seasons" role="group" aria-label="季節">
+<button type="button" tabindex="-1" data-season="spring" title="春の色" aria-pressed="false" class="kanji">春</button>
+<button type="button" tabindex="-1" data-season="summer" title="夏の色" aria-pressed="false" class="kanji">夏</button>
+<button type="button" tabindex="-1" data-season="autumn" title="秋の色" aria-pressed="false" class="kanji">秋</button>
+<button type="button" tabindex="-1" data-season="winter" title="冬の色" aria-pressed="false" class="kanji">冬</button>
+</div>
+</div>
+<div id="bar"><div id="address"></div><span aria-hidden="true">式</span><input id="formula" aria-label="数式バー" autocomplete="off" spellcheck="false"></div>
+<div id="scroller" tabindex="-1"><div id="space"><canvas id="grid" aria-hidden="true"></canvas></div></div>
+<input id="editor" aria-label="セル A1" autocomplete="off" spellcheck="false">
+<div id="message" role="alert" hidden></div>
+<div id="menu" role="menu" hidden></div>
+<section id="tree" aria-label="式の木" hidden>
+<button type="button" aria-expanded="false">式の木</button>
+<div hidden></div>
+</section>
+<script>'use strict';{
+// ---- sheet.js ----
+const MAX_ROWS = 10000;
+const MAX_COLS = 100;
+
+/**
+ * セル。ユーザーが決めたことだけを持つ。作ったあとは書き換えず、新しいものに差し替える
+ * style は書式の番号。null なら、行か列の書式に従う
+ * @typedef {{ value: number|string|boolean|null, formula: string|null, style: number|null }} Cell
+ *
+ * 行や列をまるごと決めたもの。size は行の高さか列の幅。決めていない項目は null
+ * @typedef {{ style: number|null, size: number|null }} LineInfo
+ *
+ * 範囲。両端を含む
+ * @typedef {{ top: number, left: number, bottom: number, right: number }} Range
+ */
+
+/** 式のセルでは、value は null。答えは Sheet が別に持つ @returns {Cell|null} 値も式も書式もなければ、空のセル（null） */
+function makeCell(value, formula = null, style = null) {
+  return value === null && formula === null && style === null ? null : Object.freeze({ value, formula, style });
+}
+
+/**
+ * 書式を差し替えたセル
+ * @param {Cell|null} cell @param {number|null} style @param {number|null} [under] 行と列から来る書式。同じなら、セルには書かない
+ */
+function withStyle(cell, style, under = null) {
+  return makeCell(cell?.value ?? null, cell?.formula ?? null, style === under ? null : style);
+}
+
+/** @param {LineInfo|undefined} info @param {Partial<LineInfo>} change @returns {LineInfo|null} 決めたことがなくなれば null */
+function withInfo(info, change) {
+  const next = { style: null, size: null, ...info, ...change };
+  return Object.values(next).every((v) => v === null) ? null : Object.freeze(next);
+}
+
+function sameInfo(a, b) {
+  return a === b || (!!a && !!b && a.style === b.style && a.size === b.size);
+}
+
+/** 式だけを差し替えたセル。同じなら、元のセルのまま @param {Cell} cell @returns {Cell} */
+function withFormula(cell, formula) {
+  return formula === cell.formula ? cell : Object.freeze({ ...cell, formula });
+}
+
+function sameCell(a, b) {
+  if (a === b) return true;
+  return !!a && !!b && a.value === b.value && a.formula === b.formula && a.style === b.style;
+}
+
+function inTable(row, col) {
+  return Number.isInteger(row) && Number.isInteger(col) && row >= 0 && row < MAX_ROWS && col >= 0 && col < MAX_COLS;
+}
+
+/** 表1枚の中身。値か書式のあるセルだけを、行ごとに分けて持つ。行と列は0から数える */
+class Sheet {
+  /** @param {Styles} styles Book の書式の一覧 */
+  constructor(id, name, styles) {
+    this.id = id;
+    this.name = name;
+    this.styles = styles;
+    /** @type {Map<number, Map<number, Cell>>} */
+    this.rows = new Map();
+    /** 行と列をまるごと決めたもの @type {Lines} */
+    this.rowInfo = new Lines(MAX_ROWS, ROW_H);
+    /** @type {Lines} */
+    this.colInfo = new Lines(MAX_COLS, COL_W);
+    /** 式の答え。いつ捨てても作り直せる */
+    this.answers = new Answers(this);
+  }
+
+  /** @returns {Cell|null} */
+  getCell(row, col) {
+    return this.rows.get(row)?.get(col) ?? null;
+  }
+
+  /** セルの値。式のセルなら、その答え @returns {Value} */
+  get(row, col) {
+    const cell = this.getCell(row, col);
+    return cell?.formula ? this.answers.get(row, col) : cell?.value ?? null;
+  }
+
+  /** 命令だけが呼ぶ */
+  setCell(row, col, cell) {
+    if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
+    const old = this.getCell(row, col);
+    // 書式だけの変化では、計算し直さない
+    if ((old?.value ?? null) !== (cell?.value ?? null) || (old?.formula ?? null) !== (cell?.formula ?? null)) this.answers.mark(row, col, cell);
+    let line = this.rows.get(row);
+    if (cell) {
+      if (!line) this.rows.set(row, (line = new Map()));
+      line.set(col, cell);
+    } else if (line) {
+      line.delete(col);
+      if (!line.size) this.rows.delete(row);
+    }
+  }
+
+  /** @param {'row'|'col'} axis */
+  linesOf(axis) {
+    return axis === 'row' ? this.rowInfo : this.colInfo;
+  }
+
+  /** 命令だけが呼ぶ。at から後ろを count だけ動かす。負なら前へ詰め、重なる所と、端からはみ出す所は捨てる。式の文字は変えない */
+  moveLines(axis, at, count) {
+    const lines = this.linesOf(axis);
+    /** @template T @param {Map<number, T>} map */
+    const shift = (map) => {
+      const entries = [...map];
+      map.clear();
+      for (const [n, item] of entries) {
+        if (n >= at && n < at - count) continue;
+        const to = movedLine(n, at, count);
+        if (to < lines.count) map.set(to, item);
+      }
+    };
+    shift(lines);
+    if (axis === 'row') shift(this.rows);
+    else {
+      for (const [row, cells] of this.rows) {
+        shift(cells);
+        if (!cells.size) this.rows.delete(row);
+      }
+    }
+    // 答えもつながりも場所で覚えているので、全部作り直す
+    this.answers = new Answers(this);
+    for (const [row, cells] of this.rows) for (const [col, cell] of cells) if (cell.formula) this.answers.mark(row, col, cell);
+  }
+
+  /** 行と列から来る書式の番号。行が先 */
+  lineStyle(row, col) {
+    return this.rowInfo.get(row)?.style ?? this.colInfo.get(col)?.style ?? 0;
+  }
+
+  /** 見た目を決める書式の番号。セル、行、列の順に探す */
+  styleId(row, col) {
+    return this.getCell(row, col)?.style ?? this.lineStyle(row, col);
+  }
+
+  /** @returns {Style} */
+  styleAt(row, col) {
+    return this.styles.list[this.styleId(row, col)];
+  }
+
+  /** 表示形式のとおりの文字。日付にできない数は、数のまま */
+  textAt(row, col) {
+    const value = this.get(row, col);
+    return formatValue(value, this.styleAt(row, col).format) ?? toText(value);
+  }
+
+  /** 範囲の中の、行か列から書式が来る所 @returns {Generator<[number, number]>} */
+  *lineStyled({ top, left, bottom, right }) {
+    const cols = [...this.colInfo].filter(([col, { style }]) => style && col >= left && col <= right).map(([col]) => col);
+    if (!cols.length && !this.rowInfo.size) return;
+    for (let row = top; row <= bottom; row++) {
+      const style = this.rowInfo.get(row)?.style ?? null;
+      if (style) for (let col = left; col <= right; col++) yield [row, col];
+      else if (style === null) for (const col of cols) yield [row, col];
+    }
+  }
+
+  /** 範囲の中の、値か書式のあるセルを順に返す @returns {Generator<[number, number, Cell]>} */
+  *cellsIn({ top, left, bottom, right }) {
+    for (let row = top; row <= bottom; row++) {
+      const line = this.rows.get(row);
+      if (!line) continue;
+      for (let col = left; col <= right; col++) {
+        const cell = line.get(col);
+        if (cell) yield [row, col, cell];
+      }
+    }
+  }
+}
+
+/** 列の番号を記号にする。0 → A、26 → AA */
+function colName(col) {
+  let name = '';
+  for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
+}
+
+/** 列の記号を番号にする。A → 0、AA → 26 */
+function colIndex(name) {
+  let n = 0;
+  for (const c of name.toUpperCase()) n = n * 26 + c.charCodeAt(0) - 64;
+  return n - 1;
+}
+
+/** 打ち込まれた文字を、セルの値にする */
+function readInput(text) {
+  return readTyped(text).value;
+}
+
+/** 打ち込まれた文字を、書式のないセルにする。= で始まれば式。書式も決めるときは enterCell @returns {Cell|null} @throws {ReadError} 式が読めないとき */
+function readCell(text) {
+  if (!/^[=＝]/.test(text)) return makeCell(readInput(text));
+  parseFormula(text);
+  return makeCell(null, text);
+}
+
+// ---- lines.js ----
+// 行の並びと列の並び。1つずつ高さや幅が違っても、位置と番号をすぐに引ける
+
+const COL_W = 104;
+const ROW_H = 26;
+/** 幅と高さの限り。0（隠した行や列）は、まだない */
+const MIN_SIZE = 10;
+const MAX_SIZE = 2000;
+
+/** 番号から LineInfo を引く表に、位置の計算を足したもの。決めたことのある行や列だけを持つ。大きさは、画面のピクセル */
+class Lines extends Map {
+  /** @param {number} count 全部の数 @param {number} normal ふつうの大きさ */
+  constructor(count, normal) {
+    super();
+    this.count = count;
+    this.normal = normal;
+    this.edges = null;
+  }
+
+  set(n, info) {
+    this.edges = null;
+    return super.set(n, info);
+  }
+
+  delete(n) {
+    this.edges = null;
+    return super.delete(n);
+  }
+
+  clear() {
+    this.edges = null;
+    super.clear();
+  }
+
+  sizeOf(n) {
+    return this.get(n)?.size ?? this.normal;
+  }
+
+  /** n番の始まりの位置。count 番なら、全体の終わり */
+  startOf(n) {
+    if (!this.edges) {
+      this.edges = new Uint32Array(this.count + 1);
+      for (let i = 0; i < this.count; i++) this.edges[i + 1] = this.edges[i] + this.sizeOf(i);
+    }
+    return this.edges[n];
+  }
+
+  get total() {
+    return this.startOf(this.count);
+  }
+
+  /** その位置にある番号。前へはみ出したら -1、後ろなら count */
+  at(position) {
+    if (position < 0) return -1;
+    if (position >= this.total) return this.count;
+    const next = firstFrom(this.edges, position);
+    return this.edges[next] === position ? next : next - 1;
+  }
+
+  /** その位置から near 以内に、終わりの線がある番号。重なれば、手前の行や列。なければ null */
+  edgeNear(position, near) {
+    const n = this.at(position);
+    if (n > 0 && position - this.startOf(n) < near) return n - 1;
+    return n >= 0 && n < this.count && this.startOf(n + 1) - position <= near ? n : null;
+  }
+}
+
+// ---- styles.js ----
+// セルの書式。同じ書式は1つだけ持ち、セル、行、列は番号で指す
+
+/**
+ * align が null なら、値の種類に合わせる（数は右、文字は左）
+ * format は表示形式の書き方（format.js）。null なら値のまま
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null }} Style
+ */
+
+const isColor = (v) => v === null || (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v));
+
+/** 書式の項目と、入れてよい値 */
+const STYLE_ITEMS = {
+  bold: { normal: false, allows: (v) => typeof v === 'boolean' },
+  color: { normal: null, allows: isColor },
+  fill: { normal: null, allows: isColor },
+  align: { normal: null, allows: (v) => [null, 'left', 'center', 'right'].includes(v) },
+  format: { normal: null, allows: (v) => v === null || readFormat(v) !== null },
+};
+
+/** 書式の一覧。0番は、何も決めていない書式。増えるだけで、取り消しても消さない */
+class Styles {
+  constructor() {
+    /** @type {Style[]} */
+    this.list = [];
+    this.ids = new Map(); // 書式の中身から番号を引く
+    this.idOf({});
+  }
+
+  /** @param {Partial<Style>} style 書いていない項目は、ふつうの値 */
+  idOf(style) {
+    const whole = Object.fromEntries(Object.entries(STYLE_ITEMS).map(([name, { normal }]) => [name, style[name] ?? normal]));
+    const key = JSON.stringify(whole);
+    if (!this.ids.has(key)) this.ids.set(key, this.list.push(Object.freeze(whole)) - 1);
+    return this.ids.get(key);
+  }
+
+  /** 一部の項目だけを変えた書式の番号を返す関数を作る @param {Partial<Style>} change @throws 知らない項目や、入れられない値のとき */
+  changer(change) {
+    for (const [name, value] of Object.entries(change)) {
+      if (!Object.hasOwn(STYLE_ITEMS, name) || !STYLE_ITEMS[name].allows(value)) throw new Error(`書式にできません：${name} ${value}`);
+    }
+    const known = new Map();
+    return (id) => {
+      if (!known.has(id)) known.set(id, this.idOf({ ...this.list[id], ...change }));
+      return known.get(id);
+    };
+  }
+}
+
+/**
+ * 範囲の書式を変えたときの、新しいセル、行、列。setCells に渡す形。
+ * 列や行をまるごと変えるときは、セルではなく列や行に付ける。行と列の書式が交わる所だけ、セルに書く
+ * @param {Sheet} sheet @param {Range} range @param {(id: number) => number} change
+ */
+function restyle(sheet, range, change) {
+  const { top, left, bottom, right } = range;
+  const wholeCols = top === 0 && bottom === MAX_ROWS - 1;
+  const wholeRows = left === 0 && right === MAX_COLS - 1;
+  const count = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const styled = (lines, from, to) => [...lines].filter(([n, { style }]) => style !== null && n >= from && n <= to).map(([n]) => n);
+  const styledRows = styled(sheet.rowInfo, top, bottom);
+  const styledCols = styled(sheet.colInfo, left, right);
+  const changeLines = (lines, numbers) =>
+    new Map(numbers.map((n) => [n, withInfo(lines.get(n), { style: change(lines.get(n)?.style ?? 0) || null })]));
+  // 表の全体なら、全部の列と、書式のある行を変える
+  const cols = changeLines(sheet.colInfo, wholeCols ? count(left, right) : []);
+  const rows = changeLines(sheet.rowInfo, wholeRows ? (wholeCols ? styledRows : count(top, bottom)) : []);
+
+  const cells = new Map();
+  const visit = (row, col) => {
+    const key = keyOf(row, col);
+    if (cells.has(key)) return;
+    const under = (rows.has(row) ? rows.get(row) : sheet.rowInfo.get(row))?.style ?? (cols.has(col) ? cols.get(col) : sheet.colInfo.get(col))?.style ?? 0;
+    cells.set(key, [row, col, withStyle(sheet.getCell(row, col), change(sheet.styleId(row, col)), under)]);
+  };
+  if (wholeCols || wholeRows) {
+    for (const [row, col, cell] of sheet.cellsIn(range)) if (cell.style !== null) visit(row, col);
+    const crossRows = wholeCols ? styledRows : count(top, bottom);
+    const crossCols = wholeRows ? styledCols : count(left, right);
+    for (const row of crossRows) for (const col of crossCols) visit(row, col);
+  } else {
+    for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) visit(row, col);
+  }
+  return { cells: [...cells.values()], rows: [...rows], cols: [...cols] };
+}
+
+// ---- format.js ----
+// 表示形式。中の値は変えずに、見せる文字だけを作る。書き方は本家（xlsx）と同じ記号で持つ
+
+/** よく使う表示形式。null は、値のまま */
+const FORMATS = {
+  number: '0',
+  comma: '#,##0',
+  percent: '0%',
+  yen: '"¥"#,##0',
+  date: 'yyyy/m/d',
+  monthDay: 'm"月"d"日"',
+  longDate: 'yyyy"年"m"月"d"日"',
+};
+
+/** 選べる表示形式 */
+const FORMAT_CHOICES = [
+  { name: '標準', code: null },
+  { name: '数値', code: FORMATS.number },
+  { name: '桁区切り', code: FORMATS.comma },
+  { name: '円', code: FORMATS.yen },
+  { name: 'パーセント', code: FORMATS.percent },
+  { name: '日付', code: FORMATS.date },
+  { name: '日付（1月4日）', code: FORMATS.monthDay },
+  { name: '日付（2027年1月4日）', code: FORMATS.longDate },
+];
+const MAX_DIGITS = 30;
+
+const LAST_DAY = 2958465; // 9999/12/31
+const DAY_MS = 86400000;
+const LITERAL = String.raw`(?:"[^"]*"|[¥$ ()\-])*`;
+const NUMBER_FORMAT = new RegExp(String.raw`^(${LITERAL})(#,##)?0(?:\.(0{1,30}))?(%?)(${LITERAL})$`);
+const DATE_FORMAT = /^(?:yyyy|yy|mm?|dd?|"[^"]*"|[/\-. 年月日])+$/;
+const DATE_PART = /yyyy|yy|mm?|dd?|"[^"]*"|./g;
+const unquote = (text) => text.replaceAll('"', '');
+
+const knownFormats = new Map();
+
+/**
+ * @typedef {{ kind: 'number', before: string, comma: boolean, digits: number, percent: boolean, after: string } | { kind: 'date', parts: string[] }} Format
+ * @param {string|null} code @returns {Format|null} 読めない書き方なら null
+ */
+function readFormat(code) {
+  if (typeof code !== 'string') return null;
+  if (!knownFormats.has(code)) knownFormats.set(code, parseFormat(code));
+  return knownFormats.get(code);
+}
+
+function parseFormat(code) {
+  const m = NUMBER_FORMAT.exec(code);
+  if (m) return { kind: 'number', before: unquote(m[1]), comma: !!m[2], digits: m[3]?.length ?? 0, percent: !!m[4], after: unquote(m[5]) };
+  if (DATE_FORMAT.test(code) && /[ymd]/.test(code.replace(/"[^"]*"/g, ''))) return { kind: 'date', parts: code.match(DATE_PART) };
+  return null;
+}
+
+/** 画面に出す文字 @param {Value} value @param {string|null} code @returns {string|null} 日付にできない数なら null */
+function formatValue(value, code) {
+  const format = typeof value === 'number' ? readFormat(code) : null;
+  if (!format) return toText(value);
+  if (format.kind === 'date') return dateText(value, format.parts);
+  let text = fixedText(Math.abs(value), format.digits, format.percent ? 2 : 0);
+  const minus = value < 0 && /[1-9]/.test(text) ? '-' : ''; // 丸めて0になったら、マイナスは付けない
+  if (format.comma) text = text.replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ','));
+  return `${minus}${format.before}${text}${format.percent ? '%' : ''}${format.after}`;
+}
+
+/** 0以上の数を、小数の桁をそろえて書く。15桁の10進数にしてから四捨五入するので、1.005 は 1.01 になる。shift は、先に10を掛ける回数 */
+function fixedText(n, digits, shift) {
+  const [mantissa, exponent] = n.toExponential(14).split('e');
+  const all = mantissa.replace('.', '');
+  const keep = Number(exponent) + shift + 1 + digits; // 残す桁数
+  let kept = keep > 0 ? BigInt(all.slice(0, keep).padEnd(keep, '0')) : 0n;
+  if (keep >= 0 && keep < all.length && all[keep] >= '5') kept += 1n;
+  const text = String(kept).padStart(digits + 1, '0');
+  return digits ? `${text.slice(0, -digits)}.${text.slice(-digits)}` : text;
+}
+
+/** 小数の桁だけを差し替えた書き方 @param {(digits: number) => number} change */
+function withDigits(code, change) {
+  return code.replace(NUMBER_FORMAT, (_, before, comma = '', zeros = '', percent, after) => {
+    const digits = change(zeros.length);
+    return `${before}${comma}0${digits ? `.${'0'.repeat(digits)}` : ''}${percent}${after}`;
+  });
+}
+
+/** 小数の桁を1つ増やすか（1）減らした（-1）表示形式。日付は変えない。標準なら、いま見えている桁から数える */
+function shiftDigits(code, value, step) {
+  const shown = code === null && typeof value === 'number' ? /\.(\d+)$/.exec(numberText(value))?.[1].length ?? 0 : 0;
+  if (code === null && shown + step < 0) return null;
+  return withDigits(code ?? FORMATS.number, (digits) => Math.max(0, Math.min(MAX_DIGITS, digits + shown + step)));
+}
+
+/** いまの表示形式が、選べるもののどれか。小数の桁の違いは見ない。どれでもなければ undefined */
+function formatChoice(code) {
+  const base = code === null ? null : withDigits(code, () => 0);
+  return FORMAT_CHOICES.find((choice) => choice.code === base);
+}
+
+// ---- 日付 ----
+// 日付は、1900/1/1 を 1 とする通し番号。本家は 1900/2/29 があったことにしているので、それに合わせる
+
+/** @returns {{ year: number, month: number, day: number }|null} 日付にできない数なら null */
+function dateOf(n) {
+  const serial = Math.floor(n);
+  if (!(serial >= 0 && serial <= LAST_DAY)) return null;
+  if (serial === 0) return { year: 1900, month: 1, day: 0 };
+  if (serial === 60) return { year: 1900, month: 2, day: 29 };
+  const date = new Date(Date.UTC(1899, 11, serial < 60 ? 31 : 30) + serial * DAY_MS);
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+/** @returns {number|null} 存在しない日付や、1900年より前なら null */
+function serialOf(year, month, day) {
+  if (year < 1900 || year > 9999) return null;
+  if (year === 1900 && month === 2 && day === 29) return 60;
+  const time = Date.UTC(year, month - 1, day);
+  const date = new Date(time);
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  const serial = Math.round((time - Date.UTC(1899, 11, 30)) / DAY_MS);
+  return serial > 60 ? serial : serial - 1;
+}
+
+function dateText(n, parts) {
+  const date = dateOf(n);
+  if (!date) return null;
+  const two = (v) => String(v).padStart(2, '0');
+  const words = {
+    yyyy: String(date.year), yy: two(date.year % 100), m: String(date.month), mm: two(date.month), d: String(date.day), dd: two(date.day),
+  };
+  return parts.map((part) => words[part] ?? unquote(part)).join('');
+}
+
+/**
+ * 日付の文字を読む。年を省いたら今年。2桁の年は、00〜29 が 2000年代、30〜99 が 1900年代（本家と同じ）
+ * @param {string} s 半角にそろえた文字 @returns {{ value: number, format: string }|null}
+ */
+function readDate(s, thisYear = new Date().getFullYear()) {
+  const m = /^(?:(\d{4}|\d{2})([/-]))?(\d{1,2})([/-])(\d{1,2})$/.exec(s);
+  const kanji = m ? null : /^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/.exec(s);
+  if (!m && !kanji) return null;
+  if (m?.[1] && m[2] !== m[4]) return null;
+  const [yearText, month, day] = m ? [m[1], m[3], m[5]] : kanji.slice(1);
+  let year = yearText ? Number(yearText) : thisYear;
+  if (yearText?.length === 2) year += year < 30 ? 2000 : 1900;
+  const value = serialOf(year, Number(month), Number(day));
+  if (value === null) return null;
+  return { value, format: !yearText ? FORMATS.monthDay : m ? FORMATS.date : FORMATS.longDate };
+}
+
+// ---- 打ち込み ----
+
+/**
+ * 打ち込まれた文字を、値と、書き方から分かる表示形式にする。1,234 は桁区切り、10% は 0.1、1/4 は日付
+ * @returns {{ value: number|string|null, format: string|null }}
+ */
+function readTyped(text, thisYear) {
+  if (text.trim() === '') return { value: null, format: null };
+  const s = text.normalize('NFKC').trim();
+  const m = /^([+-]?)(¥?)([+-]?)((?:\d+|\d{1,3}(?:,\d{3})+)(\.\d+)?|\.\d+)(%?)$/.exec(s);
+  if (m && !(m[1] && m[3]) && !(m[3] && !m[2]) && !(m[2] && m[6])) {
+    const [, sign, yen, inner, digits, decimals, percent] = m;
+    const size = Number(digits.replaceAll(',', ''));
+    const value = sign === '-' || inner === '-' ? -size : size;
+    const base = yen ? FORMATS.yen : digits.includes(',') ? FORMATS.comma : null;
+    if (percent) return { value: percentOf(value), format: digits.includes('.') ? '0.00%' : FORMATS.percent };
+    return { value, format: base && decimals ? `${base}.00` : base };
+  }
+  return readDate(s, thisYear) ?? { value: text, format: null };
+}
+
+/** 10 を 0.1 にする。12.3 が 0.12300000000000001 にならないよう、10進数の桁をずらす */
+function percentOf(n) {
+  const [mantissa, exponent = 0] = String(n).split('e');
+  return Number(`${mantissa}e${Number(exponent) - 2}`);
+}
+
+/** いまの表示形式のセルに、打った文字の表示形式を合わせる */
+function chooseFormat(current, typed) {
+  if (current === null || typed === null) return current ?? typed;
+  const isDate = (code) => readFormat(code)?.kind === 'date';
+  return isDate(typed) && !isDate(current) ? typed : current; // 日付が大きな数に見えないように
+}
+
+/** 日付を読む式の表示形式。日付そのもの、日付に足し引きしたものは日付。日付どうしの引き算は日数なので、ふつうの数 */
+function formulaFormat(sheet, tree) {
+  const formatOf = (wrapped) => {
+    const node = ungroup(wrapped);
+    if (node.type === 'cell' && inTable(node.row, node.col)) {
+      const { format } = sheet.styleAt(node.row, node.col);
+      return readFormat(format)?.kind === 'date' ? format : null;
+    }
+    if (node.type !== 'binary' || (node.op !== '+' && node.op !== '-')) return null;
+    // 長い式は左に深いので、左をたどる
+    const steps = [];
+    let left = node;
+    while (left.type === 'binary' && (left.op === '+' || left.op === '-')) {
+      steps.push(left);
+      left = ungroup(left.left);
+    }
+    let format = left.type === 'binary' ? null : formatOf(left);
+    for (const { op, right } of steps.reverse()) {
+      const other = formatOf(right);
+      format = op === '+' ? format ?? other : other ? null : format;
+    }
+    return format;
+  };
+  return formatOf(tree);
+}
+
+/** 表示形式を差し替えたセル。いまの書式のほかの項目は残す */
+function withFormat(sheet, row, col, cell, format) {
+  const style = sheet.styleAt(row, col);
+  if (format === style.format) return withStyle(cell, sheet.getCell(row, col)?.style ?? null);
+  return withStyle(cell, sheet.styles.idOf({ ...style, format }), sheet.lineStyle(row, col));
+}
+
+/** セルに打ち込んだときの、新しいセル。書式は残し、日付などなら表示形式も決める @returns {Cell|null} @throws {ReadError} 式が読めないとき */
+function enterCell(sheet, row, col, text) {
+  const current = sheet.styleAt(row, col).format;
+  if (/^[=＝]/.test(text)) {
+    const cell = readCell(text);
+    return withFormat(sheet, row, col, cell, current ?? formulaFormat(sheet, parseFormula(text)));
+  }
+  const typed = readTyped(text);
+  // % のセルに 10 と打ったら 10%
+  if (typeof typed.value === 'number' && !typed.format && readFormat(current)?.percent) typed.value = percentOf(typed.value);
+  return withFormat(sheet, row, col, makeCell(typed.value), chooseFormat(current, typed.format));
+}
+
+/** 編集欄に出す文字。そのまま確定すれば、同じ値に戻る */
+function editText(sheet, row, col) {
+  const cell = sheet.getCell(row, col);
+  if (!cell || cell.formula) return cell?.formula ?? '';
+  if (typeof cell.value === 'number') {
+    const format = readFormat(sheet.styleAt(row, col).format);
+    if (format?.percent) {
+      const [mantissa, exponent = 0] = String(cell.value).split('e');
+      return `${Number(`${mantissa}e${Number(exponent) + 2}`)}%`;
+    }
+    if (format?.kind === 'date' && cell.value >= 1 && Number.isInteger(cell.value)) return formatValue(cell.value, FORMATS.date) ?? String(cell.value);
+  }
+  return String(cell.value ?? '');
+}
+
+// ---- book.js ----
+/** シートの集まり。いまは1枚だけ。命令は、シートを変わらない番号（id）で指す */
+class Book {
+  constructor() {
+    this.styles = new Styles();
+    this.sheets = [new Sheet(1, 'シート1', this.styles)];
+  }
+
+  sheet(id) {
+    const found = this.sheets.find((s) => s.id === id);
+    if (!found) throw new Error(`シートがありません：${id}`);
+    return found;
+  }
+}
+
+// ---- commands.js ----
+/**
+ * 表を変える操作の一覧。どの命令も、実行すると「元に戻す命令」を返す。何も変わらなければ null。
+ * 先に全部を確かめてから書き始める。ボタン、キー操作、マクロは、すべてここを通る。
+ */
+const COMMANDS = {
+  /**
+   * cells は [行, 列, Cell または null]、rows と cols は [番号, LineInfo または null] の並び。
+   * follow は、ほかのセルが動いたのにつられて直した式の印
+   */
+  setCells(book, { sheet: id, cells, rows = [], cols = [], follow = false }) {
+    const sheet = book.sheet(id);
+    for (const [row, col] of cells) {
+      if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
+    }
+    for (const [row] of rows) if (!inTable(row, 0)) throw new RangeError(`表の外です：${row}行`);
+    for (const [col] of cols) if (!inTable(0, col)) throw new RangeError(`表の外です：${col}列`);
+    const before = [];
+    for (const [row, col, cell] of cells) {
+      const old = sheet.getCell(row, col);
+      if (sameCell(old, cell)) continue;
+      before.push([row, col, old]);
+      sheet.setCell(row, col, cell);
+    }
+    const swap = (lines, changes) => {
+      const old = [];
+      for (const [n, info] of changes) {
+        const was = lines.get(n) ?? null;
+        if (sameInfo(was, info)) continue;
+        old.push([n, was]);
+        if (info) lines.set(n, info);
+        else lines.delete(n);
+      }
+      return old.reverse();
+    };
+    const oldRows = swap(sheet.rowInfo, rows);
+    const oldCols = swap(sheet.colInfo, cols);
+    if (!before.length && !oldRows.length && !oldCols.length) return null;
+    return { name: 'setCells', sheet: id, cells: before.reverse(), rows: oldRows, cols: oldCols, follow };
+  },
+
+  /** style は、変える項目だけ。例：{ bold: true } */
+  setStyle(book, { sheet: id, range, style }) {
+    if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');
+    return COMMANDS.setCells(book, { sheet: id, ...restyle(book.sheet(id), range, book.styles.changer(style)) });
+  },
+
+  /** sizes は [行, 高さ] の並び。null なら、ふつうの高さに戻す */
+  setRowInfo(book, { sheet: id, sizes }) {
+    return COMMANDS.setCells(book, { sheet: id, cells: [], rows: resize(book.sheet(id).rowInfo, sizes) });
+  },
+
+  /** sizes は [列, 幅] の並び。null なら、ふつうの幅に戻す */
+  setColInfo(book, { sheet: id, sizes }) {
+    return COMMANDS.setCells(book, { sheet: id, cells: [], cols: resize(book.sheet(id).colInfo, sizes) });
+  },
+
+  // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く
+  insertRows: (book, command) => splice(book, command, 'row', 1, 'deleteRows'),
+  deleteRows: (book, command) => splice(book, command, 'row', -1, 'insertRows'),
+  insertCols: (book, command) => splice(book, command, 'col', 1, 'deleteCols'),
+  deleteCols: (book, command) => splice(book, command, 'col', -1, 'insertCols'),
+};
+
+function splice(book, { sheet: id, at, count, restore }, axis, sign, inverse) {
+  if (!(count > 0)) throw new RangeError(`数が正しくありません：${count}`);
+  const back = spliceLines(book.sheet(id), axis, at, sign * count, restore);
+  return { name: inverse, sheet: id, at, count, restore: back, range: bandOf(axis, at, count) };
+}
+
+/** 大きさを変えた行や列。setCells に渡す形 @param {Lines} lines */
+function resize(lines, sizes) {
+  return sizes.map(([n, size]) => {
+    if (size !== null && !(Number.isInteger(size) && size >= MIN_SIZE && size <= MAX_SIZE)) throw new RangeError(`幅や高さにできません：${size}`);
+    return [n, withInfo(lines.get(n), { size: size === lines.normal ? null : size })];
+  });
+}
+
+const MAX_UNDO = 100;
+
+/** 取り消しの列。1回分は「元に戻す命令」の束 */
+class History {
+  constructor(book) {
+    this.book = book;
+    this.undos = [];
+    this.redos = [];
+    this.open = []; // 開いている束の、元に戻す命令
+    this.marks = []; // begin したときの open の長さ
+    this.version = 0; // 表が変わるたびに増える
+  }
+
+  apply(command) {
+    const run = COMMANDS[command.name];
+    if (!run) throw new Error(`知らない命令です：${command.name}`);
+    const inverse = run(this.book, command);
+    if (inverse) this.version++;
+    return inverse;
+  }
+
+  run(command) {
+    const inverse = this.apply(command);
+    if (!inverse) return;
+    this.open.push(inverse);
+    if (!this.marks.length) this.close();
+  }
+
+  /** ここから end までを、取り消し1回分にする。中でもう一度呼んだら、外側にまとまる */
+  begin() {
+    this.marks.push(this.open.length);
+  }
+
+  end() {
+    if (!this.marks.length) throw new Error('begin していません');
+    this.marks.pop();
+    if (!this.marks.length) this.close();
+  }
+
+  /** 対になる begin の前まで戻す */
+  cancel() {
+    if (!this.marks.length) throw new Error('begin していません');
+    this.revert(this.open.splice(this.marks.pop()));
+    if (!this.marks.length) this.close();
+  }
+
+  close() {
+    if (!this.open.length) return;
+    this.undos.push(this.open);
+    if (this.undos.length > MAX_UNDO) this.undos.shift();
+    this.open = [];
+    this.redos = [];
+  }
+
+  /** 束を後ろから実行し、その逆の束を返す */
+  revert(commands) {
+    return commands.reverse().map((c) => this.apply(c)).filter(Boolean);
+  }
+
+  /** @returns {{ sheet: number, range: Range }|null} 変わった場所。取り消すものがなければ null */
+  undo() {
+    return this.shift(this.undos, this.redos);
+  }
+
+  redo() {
+    return this.shift(this.redos, this.undos);
+  }
+
+  shift(from, to) {
+    if (this.marks.length || !from.length) return null;
+    const inverse = this.revert(from.pop());
+    to.push(inverse);
+    return changedPlace(inverse);
+  }
+}
+
+/** 最後に変わったシートと、そこで変わったセルを囲む範囲。つられて直した式は、ほかに変わったものがあれば入れない */
+function changedPlace(commands) {
+  const sheet = commands.at(-1).sheet;
+  const range = { top: Infinity, left: Infinity, bottom: -1, right: -1 };
+  const inSheet = commands.filter((command) => command.sheet === sheet);
+  const main = inSheet.filter((command) => !command.follow);
+  const include = (top, left, bottom, right) => {
+    range.top = Math.min(range.top, top);
+    range.left = Math.min(range.left, left);
+    range.bottom = Math.max(range.bottom, bottom);
+    range.right = Math.max(range.right, right);
+  };
+  for (const { cells = [], rows = [], cols = [], range: band } of main.length ? main : inSheet) {
+    if (band) include(band.top, band.left, band.bottom, band.right);
+    for (const [row, col] of cells) include(row, col, row, col);
+    for (const [row] of rows) include(row, 0, row, MAX_COLS - 1);
+    for (const [col] of cols) include(0, col, MAX_ROWS - 1, col);
+  }
+  return { sheet, range };
+}
+
+// ---- selection.js ----
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
+/** 選択範囲。active は入力されるセル、anchor と head は範囲の両端 */
+class Selection {
+  constructor() {
+    this.moveTo(0, 0);
+  }
+
+  moveTo(row, col) {
+    this.active = { row: clamp(row, 0, MAX_ROWS - 1), col: clamp(col, 0, MAX_COLS - 1) };
+    this.anchor = this.active;
+    this.head = this.active;
+    this.tabCol = null; // Tabで進み始めた列。Enterでここへ戻る
+  }
+
+  extendTo(row, col) {
+    this.anchor = this.active;
+    this.head = { row: clamp(row, 0, MAX_ROWS - 1), col: clamp(col, 0, MAX_COLS - 1) };
+    this.tabCol = null;
+  }
+
+  /** @param {Range} range */
+  select({ top, left, bottom, right }) {
+    this.moveTo(top, left);
+    this.extendTo(bottom, right);
+  }
+
+  /** 行か列をまるごと選ぶ。extend なら、入力するセルの行や列から広げる @param {'row'|'col'} axis */
+  selectLines(axis, n, extend = false) {
+    const from = extend ? this.active[axis] : n;
+    if (axis === 'row') this.select({ top: from, left: 0, bottom: n, right: MAX_COLS - 1 });
+    else this.select({ top: 0, left: from, bottom: MAX_ROWS - 1, right: n });
+  }
+
+  /** @returns {Range} */
+  range() {
+    const { anchor: a, head: h } = this;
+    return {
+      top: Math.min(a.row, h.row),
+      left: Math.min(a.col, h.col),
+      bottom: Math.max(a.row, h.row),
+      right: Math.max(a.col, h.col),
+    };
+  }
+
+  /** 矢印キー。extend は Shift、jump は Cmd/Ctrl */
+  move(sheet, dr, dc, { extend = false, jump = false } = {}) {
+    let { row, col } = extend ? this.head : this.active;
+    if (jump) ({ row, col } = jumpFrom(sheet, row, col, dr, dc));
+    else {
+      row += dr;
+      col += dc;
+    }
+    if (extend) this.extendTo(row, col);
+    else this.moveTo(row, col);
+  }
+
+  /** Tab は横、Enter は縦。範囲を選んでいれば、その中を回る */
+  advance(dr, dc) {
+    const { top, left, bottom, right } = this.range();
+    const h = bottom - top + 1;
+    const w = right - left + 1;
+    const { row, col } = this.active;
+    if (h * w > 1) {
+      const size = h * w;
+      const r = row - top;
+      const c = col - left;
+      if (dc) {
+        const i = (r * w + c + dc + size) % size;
+        this.active = { row: top + Math.floor(i / w), col: left + (i % w) };
+      } else {
+        const i = (c * h + r + dr + size) % size;
+        this.active = { row: top + (i % h), col: left + Math.floor(i / h) };
+      }
+      return;
+    }
+    const start = this.tabCol ?? col;
+    this.moveTo(row + dr, dc ? col + dc : start);
+    if (dc) this.tabCol = start;
+  }
+}
+
+/** 値の続きの端、または次の値まで飛ぶ。なければ表の端 */
+function jumpFrom(sheet, row, col, dr, dc) {
+  const filled = (r, c) => sheet.get(r, c) !== null;
+  let r = row + dr;
+  let c = col + dc;
+  if (!inTable(r, c)) return { row, col };
+  const inRun = filled(row, col) && filled(r, c);
+  while (inTable(r + dr, c + dc) && (inRun ? filled(r + dr, c + dc) : !filled(r, c))) {
+    r += dr;
+    c += dc;
+  }
+  return { row: r, col: c };
+}
+
+// ---- clipboard.js ----
+/**
+ * コピーした四角。行と列は、左上を0として数える。値も書式もないセルは入れない。
+ * styled なら書式も持つ。セルの style は、行と列の書式も合わせた、見たままの番号。
+ * 列をまるごとコピーしたときだけ cols を、行なら rows を持ち、そのときのセルの style は元のまま
+ * styled でないとき、4つ目に、文字の書き方から分かる表示形式が入ることがある
+ * @typedef {{ height: number, width: number, cells: [number, number, Cell, string?][], styled: boolean, rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
+ */
+
+const isWholeCols = ({ top, bottom }) => top === 0 && bottom === MAX_ROWS - 1;
+const isWholeRows = ({ left, right }) => left === 0 && right === MAX_COLS - 1;
+
+/** @returns {Block} */
+function copyBlock(sheet, range) {
+  const { top, left, bottom, right } = range;
+  const block = { height: bottom - top + 1, width: right - left + 1, styled: true };
+  const infos = (lines, from, count) => Array.from({ length: count }, (_, i) => [i, lines.get(from + i) ?? null]);
+  if (isWholeCols(range)) block.cols = infos(sheet.colInfo, left, block.width);
+  if (isWholeRows(range)) block.rows = infos(sheet.rowInfo, top, block.height);
+  const whole = block.cols || block.rows;
+  block.cells = Array.from(sheet.cellsIn(range), ([row, col, cell]) => [row - top, col - left, whole ? cell : withStyle(cell, sheet.styleId(row, col), 0)]).filter(([, , cell]) => cell);
+  if (!whole) {
+    for (const [row, col] of sheet.lineStyled(range)) {
+      if (!sheet.getCell(row, col)) block.cells.push([row - top, col - left, makeCell(null, null, sheet.lineStyle(row, col))]);
+    }
+  }
+  return block;
+}
+
+/** 範囲を、タブ区切りの文字にする。式のセルは答えを、表示形式のとおりに書く。タブ、改行、引用符を含むセルは引用符で囲む */
+function blockToText(sheet, range) {
+  const { top, left, bottom, right } = range;
+  const lines = Array.from({ length: bottom - top + 1 }, () => Array(right - left + 1).fill(''));
+  for (const [row, col] of sheet.cellsIn(range)) {
+    const s = sheet.textAt(row, col);
+    lines[row - top][col - left] = /[\t\n\r"]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  }
+  return lines.map((line) => line.join('\t')).join('\n');
+}
+
+const normalizeNewlines = (text) => text.replace(/\r\n?/g, '\n');
+
+/** 貼り付けでは直し方を聞けないので、読めない式は文字として入れる @returns {[Cell|null, string|null]} セルと、書き方から分かる表示形式 */
+function readPasted(text) {
+  if (!/^[=＝]/.test(text)) {
+    const { value, format } = readTyped(text);
+    return [makeCell(value), format];
+  }
+  try {
+    return [readCell(text), null];
+  } catch (e) {
+    if (!(e instanceof ReadError)) throw e;
+    return [makeCell(text), null];
+  }
+}
+
+/** タブ区切りの文字を読む @returns {Block|null} */
+function textToBlock(source) {
+  const text = normalizeNewlines(source).replace(/\n$/, '');
+  if (text === '') return null;
+  const quoted = /"((?:[^"]|"")*)"(?=\t|\n|$)/y;
+  const plain = /[^\t\n]*/y;
+  const cells = [];
+  let row = 0;
+  let col = 0;
+  let width = 1;
+  let at = 0;
+  for (;;) {
+    quoted.lastIndex = plain.lastIndex = at;
+    const q = text[at] === '"' ? quoted.exec(text) : null;
+    const field = q ? q[1].replaceAll('""', '"') : plain.exec(text)[0];
+    at = q ? quoted.lastIndex : plain.lastIndex;
+    const [cell, format] = readPasted(field);
+    if (cell) cells.push(format ? [row, col, cell, format] : [row, col, cell]);
+    width = Math.max(width, col + 1);
+    if (at >= text.length) return { height: row + 1, width, cells, styled: false };
+    if (text[at] === '\t') col++;
+    else {
+      row++;
+      col = 0;
+    }
+    at++;
+  }
+}
+
+/**
+ * 貼り付け先を決める。選択範囲が四角のちょうど何倍かなら、繰り返して埋める
+ * @returns {Range|null} 表からはみ出すなら null
+ */
+function pasteRange({ height, width }, { top, left, bottom, right }) {
+  const h = bottom - top + 1;
+  const w = right - left + 1;
+  const fits = h % height === 0 && w % width === 0;
+  const range = { top, left, bottom: top + (fits ? h : height) - 1, right: left + (fits ? w : width) - 1 };
+  return inTable(range.bottom, range.right) ? range : null;
+}
+
+/** 空になったセル。書式を持つ四角を貼るなら書式も消し、文字を貼るなら書式は残す */
+function emptied(sheet, row, col, styled) {
+  return styled ? withStyle(null, 0, sheet.lineStyle(row, col)) : withStyle(null, sheet.getCell(row, col)?.style ?? null);
+}
+
+/** 四角の中のセルを、貼り付け先のセルにする */
+function placed(sheet, block, row, col, cell, format = null) {
+  if (!block.styled) return withFormat(sheet, row, col, cell, chooseFormat(sheet.styleAt(row, col).format, format));
+  return block.rows || block.cols ? cell : withStyle(cell, cell.style ?? 0, sheet.lineStyle(row, col));
+}
+
+/**
+ * 貼り付けで変わるセル。setCells に渡す形
+ * @param {Range|null} [source] この表からコピーしたなら、元の範囲。式の番地を、動いた分だけずらす。ほかのソフトの文字なら、ずらさない
+ */
+function pasteCells(sheet, block, range, source = null) {
+  const out = new Map();
+  const whole = block.rows || block.cols;
+  for (const [row, col] of sheet.cellsIn(range)) out.set(keyOf(row, col), [row, col, whole ? null : emptied(sheet, row, col, block.styled)]);
+  if (block.styled && !whole) for (const [row, col] of sheet.lineStyled(range)) out.set(keyOf(row, col), [row, col, emptied(sheet, row, col, true)]);
+  const { top, left, bottom, right } = range;
+  for (let r = top; r <= bottom; r += block.height) {
+    for (let c = left; c <= right; c += block.width) {
+      for (const [row, col, cell, format] of block.cells) {
+        const pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r - source.top, c - source.left)) : cell;
+        out.set(keyOf(r + row, c + col), [r + row, c + col, placed(sheet, block, r + row, c + col, pasted, format)]);
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** まるごとコピーした行や列の、貼り付け先での書式。setCells に渡す形 */
+function pasteLines(block, { top, left, bottom, right }) {
+  const repeat = (infos, from, to) => (infos ? Array.from({ length: to - from + 1 }, (_, i) => [from + i, infos[i % infos.length][1]]) : []);
+  return { rows: repeat(block.rows, top, bottom), cols: repeat(block.cols, left, right) };
+}
+
+/**
+ * 切り取った四角を動かす。式の文字はそのままで、動いたセルを読む式のほうが追いかける。書式も動く。全部で取り消し1回分
+ * @param {History} history @param {Sheet} sheet @param {Range} source @param {{ top: number, left: number }} target 動かす先の左上
+ * @returns {Range} 動いた先
+ */
+function runMove(history, sheet, source, { top, left }) {
+  const rows = top - source.top;
+  const cols = left - source.left;
+  const dest = { top, left, bottom: source.bottom + rows, right: source.right + cols };
+  if (!rows && !cols) return dest;
+  const follow = (cell) => (cell.formula ? withFormula(cell, followFormula(cell.formula, source, rows, cols)) : cell);
+  const inside = (range, row, col) => row >= range.top && row <= range.bottom && col >= range.left && col <= range.right;
+
+  const block = copyBlock(sheet, source);
+  block.cells = block.cells.map(([row, col, cell]) => [row, col, follow(cell)]);
+  const moved = new Map(); // 動く四角と動いた先の、新しい中身
+  for (const [row, col] of sheet.cellsIn(source)) moved.set(keyOf(row, col), [row, col, null]);
+  for (const item of pasteCells(sheet, block, dest)) moved.set(keyOf(item[0], item[1]), item);
+  // 動いたあとの行と列は、書式だけを空ける
+  const vacated = (lines, infos, from) => (infos ?? []).map(([i]) => [from + i, withInfo(lines.get(from + i), { style: null })]);
+  const lines = pasteLines(block, dest);
+  const followers = [];
+  for (const [row, col, cell] of sheet.cellsIn({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 })) {
+    if (!cell.formula || inside(source, row, col) || inside(dest, row, col)) continue;
+    const next = follow(cell);
+    if (next !== cell) followers.push([row, col, next]);
+  }
+
+  history.begin();
+  history.run({ name: 'setCells', sheet: sheet.id, cells: followers, follow: true });
+  history.run({
+    name: 'setCells',
+    sheet: sheet.id,
+    cells: [...moved.values()],
+    rows: [...vacated(sheet.rowInfo, block.rows, source.top), ...lines.rows],
+    cols: [...vacated(sheet.colInfo, block.cols, source.left), ...lines.cols],
+  });
+  history.end();
+  return dest;
+}
+
+// ---- lexer.js ----
+// 式を字句に分ける。セルの数式と、ますめ語の両方から使う
+
+/**
+ * start と end は、渡された文字の中での位置（end は含まない）。編集欄の文字とそのまま対応する
+ * @typedef {{ type: 'cell', row: number, col: number, absRow: boolean, absCol: boolean, start: number, end: number }} CellToken
+ * @typedef {{ type: 'range', from: CellToken, to: CellToken, start: number, end: number }} RangeToken
+ * @typedef {{ type: 'number', value: number, start: number, end: number }} NumberToken
+ * @typedef {{ type: 'string'|'error'|'name'|'op'|'open'|'close'|'comma', value: string, start: number, end: number }} TextToken
+ * @typedef {CellToken|RangeToken|NumberToken|TextToken} Token
+ */
+
+/** 式が読めなかったことを、場所と日本語の理由で伝える */
+class ReadError extends Error {
+  constructor(message, start, end) {
+    super(message);
+    this.start = start;
+    this.end = end;
+  }
+}
+
+// 番地とみなす広さは、本家と同じ（XFD1048576 まで）。この表より外の番地は、計算のときに #REF! にする
+const LAST_REF_ROW = 1048576;
+const LAST_REF_COL = 16384;
+
+const SPACE = /\s+/y;
+const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?/y;
+const NAME = /[\p{L}_][\p{L}\p{M}\p{N}_.]*/uy;
+const CELL = /(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\p{L}\p{M}\p{N}_.$])/uy;
+const OPERATOR = /<=|>=|<>|[-+*/^&%=<>≦≧≠]/y;
+const ERROR = /#(?:REF!|DIV\/0!|VALUE!|NUM!|NAME\?)/iy;
+const COLON = /\s*:\s*/y;
+const CALL = /\s*\(/y;
+
+const ONE_CHAR = { '(': 'open', ')': 'close', ',': 'comma' };
+const SAME_OPERATOR = { '≦': '<=', '≧': '>=', '≠': '<>' };
+const SAME_CHAR = { '×': '*', '÷': '/', '−': '-' };
+
+/** 全角の英数字と記号を半角にする。位置がずれないよう、必ず1文字を1文字に置き換える */
+function toHalf(text) {
+  return text.replace(/[\uFF01-\uFF5E×÷−]/g, (c) => SAME_CHAR[c] ?? String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+}
+
+/**
+ * @param {string} text
+ * @param {number} from 読み始める位置。セルの数式では、先頭の = の次
+ * @returns {Token[]}
+ * @throws {ReadError}
+ */
+function tokenize(text, from = 0) {
+  const half = toHalf(text);
+  const tokens = [];
+  let pos = from;
+
+  /** pos から始まるときだけ当てる */
+  const match = (pattern, at = pos) => {
+    pattern.lastIndex = at;
+    return pattern.exec(half);
+  };
+  const cellAt = (at) => {
+    const m = match(CELL, at);
+    if (!m) return null;
+    const [all, absCol, letters, absRow, digits] = m;
+    const row = Number(digits) - 1;
+    const col = colIndex(letters);
+    if (row < 0 || row >= LAST_REF_ROW || col >= LAST_REF_COL) return null;
+    const end = at + all.length;
+    // LOG10( のような関数の名前
+    if (!absCol && !absRow && match(CALL, end)) return null;
+    return { type: 'cell', row, col, absRow: absRow !== '', absCol: absCol !== '', start: at, end };
+  };
+  const push = (type, value, end) => {
+    tokens.push({ type, value, start: pos, end });
+    pos = end;
+  };
+
+  while (pos < text.length) {
+    const c = half[pos];
+    let m;
+    if ((m = match(SPACE))) {
+      pos += m[0].length;
+    } else if (c === '"' || c === '“' || c === '”') {
+      const [value, end] = readString(text, half, pos);
+      push('string', value, end);
+    } else if ((m = match(NUMBER))) {
+      const end = pos + m[0].length;
+      const value = Number(m[0]);
+      if (!Number.isFinite(value)) throw new ReadError('数が大きすぎます', pos, end);
+      push('number', value, end);
+    } else if ((m = match(ERROR))) {
+      push('error', m[0].toUpperCase(), pos + m[0].length);
+    } else if (ONE_CHAR[c]) {
+      push(ONE_CHAR[c], c, pos + 1);
+    } else if ((m = match(OPERATOR))) {
+      push('op', SAME_OPERATOR[m[0]] ?? m[0], pos + m[0].length);
+    } else {
+      const cell = cellAt(pos);
+      if (cell) {
+        const colon = match(COLON, cell.end);
+        const to = colon && cellAt(cell.end + colon[0].length);
+        const token = to ? { type: 'range', from: cell, to, start: cell.start, end: to.end } : cell;
+        tokens.push(token);
+        pos = token.end;
+      } else if (c !== 'ー' && (m = match(NAME))) {
+        push('name', m[0], pos + m[0].length);
+      } else {
+        throw unreadable(text, half, pos);
+      }
+    }
+  }
+  return tokens;
+}
+
+/** 引用符で囲まれた文字。引用符を2つ続けると、引用符そのものになる @returns {[string, number]} 中身と、終わりの位置 */
+function readString(text, half, start) {
+  const closes = half[start] === '"' ? '"' : '“”';
+  let value = '';
+  for (let i = start + 1; i < text.length; i++) {
+    if (closes.includes(half[i])) {
+      if (i + 1 >= text.length || !closes.includes(half[i + 1])) return [value, i + 1];
+      i++;
+    }
+    value += text[i];
+  }
+  throw new ReadError('文字の終わりに、閉じる「"」がありません', start, text.length);
+}
+
+function unreadable(text, half, pos) {
+  const char = String.fromCodePoint(text.codePointAt(pos));
+  const reason = {
+    ー: '「ー」は、のばす音の記号です。引き算には「-」を使います',
+    $: '「$」は、$A$1 のように番地の中で使います',
+    ':': '「:」は、A1:B3 のように番地と番地の間で使います',
+  }[half[pos]] ?? `「${char}」は、式では使えない文字です`;
+  return new ReadError(reason, pos, pos + char.length);
+}
+
+// ---- parser.js ----
+// 字句の並びを、計算の順番を表す木にする。セルの数式と、ますめ語の両方から使う
+
+/**
+ * 木の1か所。start と end は、字句と同じく元の文字の中での位置。番地と範囲は、字句をそのまま使う
+ * @typedef {{ start: number, end: number } & (
+ *   { type: 'number', value: number } | { type: 'string', value: string } | { type: 'error', value: string } | { type: 'boolean', value: boolean } |
+ *   { type: 'name', name: string } | { type: 'empty' } | { type: 'group', value: Node } |
+ *   { type: 'unary', op: '+'|'-', value: Node } | { type: 'percent', value: Node } |
+ *   { type: 'binary', op: string, left: Node, right: Node } | { type: 'call', name: string, args: Node[] }
+ * ) | CellToken | RangeToken} Node
+ */
+
+// どちらも本家と同じ上限
+const MAX_FORMULA = 8192;
+const MAX_NEST = 64;
+
+/** 演算子の強さ。大きいほど先に計算する。符号と % は、どれよりも先 */
+const STRENGTH = { '=': 1, '<>': 1, '<': 1, '>': 1, '<=': 1, '>=': 1, '&': 2, '+': 3, '-': 3, '*': 4, '/': 4, '^': 5 };
+
+/**
+ * セルの数式を読む
+ * @param {string} text 先頭の = を含む @param {number} [max] 長さの上限。セルに入ったあとの式は、番地がずれて長くなることがあるので、上限なしで読む
+ * @returns {Node} @throws {ReadError}
+ */
+function parseFormula(text, max = MAX_FORMULA) {
+  if (text.length > max) throw new ReadError(`式が長すぎます。${max}文字までにしてください`, max, text.length);
+  return parseTokens(tokenize(text, 1), text);
+}
+
+/** @param {Token[]} tokens 1つの式になる字句 @param {string} text 字句の位置が指す、元の文字 @returns {Node} @throws {ReadError} */
+function parseTokens(tokens, text) {
+  return new Parser(tokens, text).whole();
+}
+
+class Parser {
+  constructor(tokens, text) {
+    this.tokens = tokens;
+    this.text = text;
+    this.pos = 0;
+    this.nest = 0;
+  }
+
+  get token() {
+    return this.tokens[this.pos];
+  }
+
+  isOp(...ops) {
+    return this.token?.type === 'op' && ops.includes(this.token.value);
+  }
+
+  /** エラーの文に出す、打たれたままの文字 */
+  quote({ start, end }) {
+    return `「${this.text.slice(start, end)}」`;
+  }
+
+  fail(message, { start, end }) {
+    throw new ReadError(message, start, end);
+  }
+
+  whole() {
+    if (!this.tokens.length) this.fail('式がありません。「=1+2」のように、続けて書きます', { start: this.text.length, end: this.text.length });
+    const node = this.binary(1);
+    if (this.token) this.unexpected();
+    return node;
+  }
+
+  /** 式が続かない所に、まだ字句がある */
+  unexpected() {
+    const token = this.token;
+    if (token.type === 'close') this.fail(`${this.quote(token)}に対応する「(」がありません`, token);
+    if (token.type === 'comma') this.fail(`${this.quote(token)}は、SUM(1,2) のように、関数の括弧の中で使います`, token);
+    const before = this.tokens[this.pos - 1];
+    this.fail(`${this.quote(before)}と${this.quote(token)}の間に、「+」や「*」などの記号がありません`, token);
+  }
+
+  /** strength 以上の強さの演算子でつながる所まで。同じ強さなら、左から先にまとめる */
+  binary(strength) {
+    let left = this.operand();
+    while (this.token?.type === 'op' && STRENGTH[this.token.value] >= strength) {
+      const { value: op } = this.token;
+      this.pos++;
+      const right = this.binary(STRENGTH[op] + 1);
+      left = { type: 'binary', op, left, right, start: left.start, end: right.end };
+    }
+    return left;
+  }
+
+  /** 値1つと、その前の符号、後ろの %。符号が先に付くので、-2^2 は (-2)^2 になる */
+  operand() {
+    const signs = [];
+    while (this.isOp('+', '-')) signs.push(this.tokens[this.pos++]);
+    let node = this.value();
+    for (const { value: op, start } of signs.reverse()) node = { type: 'unary', op, value: node, start, end: node.end };
+    while (this.isOp('%')) node = { type: 'percent', value: node, start: node.start, end: this.tokens[this.pos++].end };
+    return node;
+  }
+
+  value() {
+    const token = this.token;
+    if (!token || token.type === 'op' || token.type === 'close' || token.type === 'comma') this.missing();
+    this.pos++;
+    if (token.type === 'open') return this.group(token);
+    if (token.type !== 'name') return token;
+    if (this.token?.type === 'open') return this.call(token);
+    const { value: name, start, end } = token;
+    const upper = name.toUpperCase();
+    if (upper === 'TRUE' || upper === 'FALSE') return { type: 'boolean', value: upper === 'TRUE', start, end };
+    return { type: 'name', name, start, end };
+  }
+
+  /** 値が要る所に、値がない */
+  missing() {
+    const token = this.token;
+    const before = this.tokens[this.pos - 1];
+    if (token?.type === 'op') this.fail(`${this.quote(token)}の前に、数や番地などがありません`, token);
+    if (before?.type === 'op') this.fail(`${this.quote(before)}のあとに、数や番地などがありません`, before);
+    if (token?.type === 'close' && before) this.fail('括弧の中に、式がありません', { start: before.start, end: token.end });
+    if (token) this.unexpected();
+    this.unclosed(before);
+  }
+
+  /** @param {{ start: number, end: number }} open 開き括弧。関数なら、名前から */
+  unclosed(open) {
+    this.fail(`${this.quote(open)}を閉じる「)」がありません`, open);
+  }
+
+  /** 括弧の中へ入る。深すぎると、読むときも計算するときも落ちるので、先に断る */
+  enter(open) {
+    if (++this.nest > MAX_NEST) this.fail(`括弧が深すぎます。${MAX_NEST}重までにしてください`, open);
+  }
+
+  group(open) {
+    this.enter(open);
+    const value = this.binary(1);
+    if (!this.token) this.unclosed(open);
+    if (this.token.type !== 'close') this.unexpected();
+    this.nest--;
+    return { type: 'group', value, start: open.start, end: this.tokens[this.pos++].end };
+  }
+
+  /** 関数の呼び出し。IF(A1,,3) のように、中身を省いた所は empty にする */
+  call({ value, start }) {
+    const open = { start, end: this.token.end };
+    this.enter(open);
+    this.pos++;
+    const args = [];
+    const isEnd = () => this.token?.type === 'comma' || this.token?.type === 'close';
+    if (this.token?.type !== 'close') {
+      for (;;) {
+        if (!this.token) this.unclosed(open);
+        args.push(isEnd() ? { type: 'empty', start: this.token.start, end: this.token.start } : this.binary(1));
+        if (!this.token) this.unclosed(open);
+        if (!isEnd()) this.unexpected();
+        if (this.token.type === 'close') break;
+        this.pos++;
+      }
+    }
+    this.nest--;
+    const node = { type: 'call', name: value.toUpperCase(), args, start, end: this.tokens[this.pos++].end };
+    const reason = wrongCount(node.name, args.length);
+    if (reason) this.fail(reason, node);
+    return node;
+  }
+}
+
+// ---- calc.js ----
+// 式の木をたどって、答えを出す
+
+/** 答えとしてのエラー。文字列と混ざらないように、専用の値にする。同じ記号のものは1つだけ作る */
+class CellError {
+  constructor(code) {
+    this.code = code;
+    Object.freeze(this);
+  }
+}
+
+const ERRORS = {
+  DIV: new CellError('#DIV/0!'),
+  VALUE: new CellError('#VALUE!'),
+  NUM: new CellError('#NUM!'),
+  NAME: new CellError('#NAME?'),
+  REF: new CellError('#REF!'),
+  LOOP: new CellError('#循環!'), // 番地が輪になっている。本家には記号がない
+};
+
+/** @typedef {number|string|boolean|null|CellError} Value 計算の途中と答えの値。null は空のセル */
+
+/** 木の、左か中へ続く枝。長い式ではここだけが深くなる */
+function inner(node) {
+  if (node.type === 'binary') return node.left;
+  return node.type === 'unary' || node.type === 'percent' || node.type === 'group' ? node.value : null;
+}
+
+/** 括弧を外した中身 */
+function ungroup(node) {
+  while (node.type === 'group') node = node.value;
+  return node;
+}
+
+/** @typedef {(row: number, col: number) => Value} ReadValue 表の中のセルの値を読む */
+
+/** 式の答え。空のセルだけを指す式（=A1）は、本家と同じく 0 @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value} */
+function answerOf(node, read, note) {
+  return evaluate(node, read, note) ?? 0;
+}
+
+/**
+ * @typedef {(node: Node, value: Value, from?: { row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル
+ * @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value}
+ */
+function evaluate(node, read, note) {
+  // 1+1+1+… のような長い式で呼び出しが深くならないよう、左の端まで下りてから、上へ戻りながら計算する
+  const path = [];
+  let leaf = node;
+  for (let next = inner(leaf); next; next = inner(leaf)) {
+    path.push(leaf);
+    leaf = next;
+  }
+  let value = leafValue(leaf, read, note);
+  note?.(leaf, value);
+  while (path.length) {
+    const parent = path.pop();
+    if (!(value instanceof CellError)) {
+      if (parent.type === 'binary') value = calculate(parent.op, value, evaluate(parent.right, read, note));
+      else if (parent.type === 'percent') value = withNumbers((n) => n / 100, value);
+      else if (parent.type === 'unary' && parent.op === '-') value = withNumbers((n) => -n, value);
+    }
+    note?.(parent, value);
+  }
+  return value;
+}
+
+/** 範囲を、左上と右下にそろえる @param {RangeToken} token @returns {Range|CellError} 表の外なら #REF! */
+function rangeOf({ from, to }) {
+  if (!inTable(from.row, from.col) || !inTable(to.row, to.col)) return ERRORS.REF;
+  return {
+    top: Math.min(from.row, to.row),
+    left: Math.min(from.col, to.col),
+    bottom: Math.max(from.row, to.row),
+    right: Math.max(from.col, to.col),
+  };
+}
+
+/** @returns {Value} */
+function leafValue(node, read, note) {
+  switch (node.type) {
+    case 'number':
+    case 'string':
+    case 'boolean':
+      return node.value;
+    case 'error':
+      return Object.values(ERRORS).find(({ code }) => code === node.value);
+    case 'empty':
+      return null;
+    case 'name':
+      return ERRORS.NAME;
+    case 'cell':
+      return inTable(node.row, node.col) ? read(node.row, node.col) : ERRORS.REF;
+    case 'range':
+      return rangeOf(node) === ERRORS.REF ? ERRORS.REF : ERRORS.VALUE; // 範囲をそのまま使えるのは、関数の中だけ
+    case 'call': {
+      const found = functionNamed(node.name);
+      return found ? found.run(node.args, read, note) : ERRORS.NAME;
+    }
+  }
+  throw new Error(`知らない種類です：${node.type}`);
+}
+
+const ARITHMETIC = {
+  '+': (a, b) => a + b,
+  '-': (a, b) => a - b,
+  '*': (a, b) => a * b,
+  '/': (a, b) => (b === 0 ? ERRORS.DIV : a / b),
+  '^': (a, b) => {
+    if (a === 0 && b === 0) return ERRORS.NUM;
+    return a === 0 && b < 0 ? ERRORS.DIV : a ** b;
+  },
+};
+
+const COMPARE = {
+  '=': (order) => order === 0,
+  '<>': (order) => order !== 0,
+  '<': (order) => order < 0,
+  '>': (order) => order > 0,
+  '<=': (order) => order <= 0,
+  '>=': (order) => order >= 0,
+};
+
+/** 演算子1つ分の計算 @param {Value} a @param {Value} b @returns {Value} */
+function calculate(op, a, b) {
+  if (a instanceof CellError) return a;
+  if (b instanceof CellError) return b;
+  if (op === '&') return toText(a) + toText(b);
+  if (COMPARE[op]) return COMPARE[op](compareValues(a, b));
+  return withNumbers(ARITHMETIC[op], a, b);
+}
+
+/** 値を数にそろえて計算する。数にできなければ #VALUE!、答えが大きすぎるか実数でなければ #NUM! */
+function withNumbers(run, ...values) {
+  const numbers = values.map(toNumber);
+  const error = numbers.find((n) => n instanceof CellError);
+  if (error) return error;
+  const answer = run(...numbers);
+  return answer instanceof CellError || Number.isFinite(answer) ? answer : ERRORS.NUM;
+}
+
+/** @param {Value} value @returns {number|CellError} */
+function toNumber(value) {
+  if (typeof value !== 'string') return value instanceof CellError ? value : Number(value);
+  const s = value.normalize('NFKC').trim();
+  const m = /^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d*)?(?:E[+-]?\d+)?)(%?)$/i.exec(s);
+  if (!m || !/^[+-]?\.?\d/.test(s)) return readDate(s)?.value ?? ERRORS.VALUE;
+  const n = Number(m[1].replaceAll(',', ''));
+  if (!Number.isFinite(n)) return ERRORS.VALUE;
+  return m[2] ? n / 100 : n;
+}
+
+/** 画面に出す文字と同じ @param {Value} value */
+function toText(value) {
+  if (value === null) return '';
+  if (value instanceof CellError) return value.code;
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+  return typeof value === 'number' ? numberText(value) : value;
+}
+
+/** 15桁に丸める。0.1+0.2 を 0.3 とみなすため */
+function round15(n) {
+  return Number(n.toPrecision(15));
+}
+
+/** 数を文字にする。桁が多すぎるときは、本家のように 1.5E+30 と書く */
+function numberText(n) {
+  return String(round15(n)).replace(/e([+-])(\d+)$/, (_, sign, digits) => `E${sign}${digits.padStart(2, '0')}`);
+}
+
+/** 枠に入るまで、小数の桁を減らす @param {(text: string) => boolean} fits @returns {string|null} 整数の部分も入らなければ null */
+function fitNumber(n, fits) {
+  const size = Math.abs(n);
+  const least = size >= 1 && size < 1e21 ? Math.min(15, String(Math.trunc(size)).length) : 1;
+  for (let digits = 15; digits >= least; digits--) {
+    const text = numberText(Number(n.toPrecision(digits)));
+    if (fits(text)) return text;
+  }
+  return null;
+}
+
+const TYPE_ORDER = { number: 0, string: 1, boolean: 2 };
+const EMPTY_AS = { number: 0, string: '', boolean: false, object: 0 };
+const collator = new Intl.Collator('ja');
+
+/** 大小を比べる。負なら a が小さい。大文字と小文字は区別しない。空は、相手に合わせて 0 か空の文字か FALSE とみなす */
+function compareValues(a, b) {
+  const left = a ?? EMPTY_AS[typeof b];
+  const right = b ?? EMPTY_AS[typeof a];
+  if (typeof left !== typeof right) return TYPE_ORDER[typeof left] - TYPE_ORDER[typeof right];
+  if (typeof left !== 'string') return round15(Number(left)) - round15(Number(right));
+  const [x, y] = [left.toLowerCase(), right.toLowerCase()];
+  return x === y ? 0 : collator.compare(x, y) || (x < y ? -1 : 1);
+}
+
+// ---- refs.js ----
+// 式の文字の中の番地だけを書き換える。コピーのずらしと、切り取りの追いかけに使う
+
+/** 番地を文字にする。$ も付ける @param {CellToken} cell */
+function refText({ row, col, absRow, absCol }) {
+  return `${absCol ? '$' : ''}${colName(col)}${absRow ? '$' : ''}${row + 1}`;
+}
+
+/**
+ * 番地を書き換える。番地のほかは、空白も全角も打ったまま残す
+ * @param {string} text 先頭の = を含む式
+ * @param {(ref: CellToken|RangeToken) => (cell: CellToken) => { row: number, col: number }} moverOf 番地か範囲を受け取り、その端の動かし方を返す
+ */
+function rewriteRefs(text, moverOf) {
+  let out = '';
+  let done = 0;
+  const replace = ({ start, end }, by) => {
+    out += text.slice(done, start) + by;
+    done = end;
+  };
+  for (const ref of tokenize(text, 1)) {
+    if (ref.type !== 'cell' && ref.type !== 'range') continue;
+    const move = moverOf(ref);
+    const changes = (ref.type === 'range' ? [ref.from, ref.to] : [ref])
+      .map((cell) => [cell, { ...cell, ...move(cell) }])
+      .filter(([old, cell]) => old.row !== cell.row || old.col !== cell.col);
+    // 範囲は、片方の端だけが表の外へ出ても、全部を #REF! にする
+    if (changes.some(([, { row, col }]) => !inTable(row, col))) replace(ref, ERRORS.REF.code);
+    else for (const [old, cell] of changes) replace(old, refText(cell));
+  }
+  return out + text.slice(done);
+}
+
+/** 式をコピーしたときのずらし。$ の付いた側は動かさない */
+function shiftFormula(text, rows, cols) {
+  const move = ({ row, col, absRow, absCol }) => ({ row: absRow ? row : row + rows, col: absCol ? col : col + cols });
+  return rewriteRefs(text, () => move);
+}
+
+/**
+ * 並び [first, last] の片方の端だけが、動く並び [from, to] に入っているとき、by だけ動いたあとの両端。
+ * 端は動いた先まで伸び縮みする。反対の端を通り越すなら、変えない
+ * @returns {[number, number]}
+ */
+function pullEdge([first, last], [from, to], by) {
+  const hasFirst = from <= first && first <= to;
+  const hasLast = from <= last && last <= to;
+  if (hasFirst === hasLast) return [first, last];
+  if (hasFirst) {
+    // 上の端は、裏返して下の端として解く
+    const [a, b] = pullEdge([-last, -first], [-to, -from], -by);
+    return [-b, -a];
+  }
+  if (to + by < first) return [first, last];
+  if (from + by > first) return [first, last + by];
+  // 動いた先が反対の端にかぶるときは、残ったセルと動いたセルの両方を囲む
+  return [Math.min(first, from + by), Math.max(last + by, from - 1)];
+}
+
+/**
+ * セルを切り取って動かしたとき、それを読む式を直す。$ は関係ない。
+ * まるごと動いた番地と範囲は追う。範囲の端の行か列だけが、範囲の向きに沿って動いたら、範囲が伸び縮みする
+ * @param {Range} source
+ */
+function followFormula(text, source, rows, cols) {
+  const stay = (cell) => cell;
+  const move = ({ row, col }) => ({ row: row + rows, col: col + cols });
+  const inside = ({ row, col }) => row >= source.top && row <= source.bottom && col >= source.left && col <= source.right;
+  return rewriteRefs(text, (ref) => {
+    if (ref.type !== 'range') return inside(ref) ? move : stay;
+    const { from, to } = ref;
+    if (inside(from) && inside(to)) return move;
+    if (rows && cols) return stay;
+    const axis = rows ? 'row' : 'col';
+    const cross = rows ? 'col' : 'row';
+    const moving = { row: [source.top, source.bottom], col: [source.left, source.right] };
+    const ends = [Math.min(from[axis], to[axis]), Math.max(from[axis], to[axis])];
+    // 端の一部だけが動いても、範囲は四角のままにできないので変えない
+    if ([from[cross], to[cross]].some((n) => n < moving[cross][0] || n > moving[cross][1])) return stay;
+    const [first, last] = pullEdge(ends, moving[axis], rows || cols);
+    return (cell) => ({ row: cell.row, col: cell.col, [axis]: cell[axis] === ends[0] ? first : last });
+  });
+}
+
+/**
+ * 行や列を足すか消したとき、式の番地を直す。$ は関係ない。
+ * 範囲は、途中に足せば広がり、消せば残った分に縮む。全部消えたら #REF!
+ * @param {'row'|'col'} axis @param {number} count 正なら at の前に足した数、負なら at から消した数
+ */
+function spliceFormula(text, axis, at, count) {
+  const limit = axis === 'row' ? MAX_ROWS : MAX_COLS;
+  const gone = (n) => n >= at && n < at - count;
+  const to = (cell, n) => ({ row: cell.row, col: cell.col, [axis]: n });
+  return rewriteRefs(text, (ref) => {
+    if (ref.type !== 'range') return (cell) => to(cell, !inTable(cell.row, cell.col) ? cell[axis] : gone(cell[axis]) ? -1 : movedLine(cell[axis], at, count));
+    const { from, to: end } = ref;
+    if (!inTable(from.row, from.col) || !inTable(end.row, end.col)) return (cell) => cell;
+    const low = Math.min(from[axis], end[axis]);
+    const high = Math.max(from[axis], end[axis]);
+    const first = gone(low) ? at : movedLine(low, at, count);
+    // 端の行まで読む範囲は、押し出されても端で止まる
+    const last = gone(high) ? at - 1 : Math.min(movedLine(high, at, count), limit - 1);
+    return (cell) => to(cell, first > last ? -1 : cell[axis] === low ? first : last);
+  });
+}
+
+// ---- splice.js ----
+// 行と列の追加と削除。セル、式の番地、幅と高さ、書式をまとめて動かす。count が正なら at の前に足し、負なら at から消す
+
+/** 並びの中の、行や列をまるごと囲む範囲 @param {'row'|'col'} axis @returns {Range} */
+function bandOf(axis, first, count) {
+  return axis === 'row'
+    ? { top: first, left: 0, bottom: first + count - 1, right: MAX_COLS - 1 }
+    : { top: 0, left: first, bottom: MAX_ROWS - 1, right: first + count - 1 };
+}
+
+/** 足すと、値か式のあるセルが表の端からはみ出すか */
+function overflows(sheet, axis, count) {
+  const limit = sheet.linesOf(axis).count;
+  if (count > limit) return true;
+  for (const [, , cell] of sheet.cellsIn(bandOf(axis, limit - count, count))) if (cell.value !== null || cell.formula) return true;
+  return false;
+}
+
+/** 動いたあとの番号。消える所の番号は渡さない */
+const movedLine = (n, at, count) => (n >= at ? n + count : n);
+
+/**
+ * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル
+ * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][] }} Restore
+ *
+ * @param {Sheet} sheet @param {'row'|'col'} axis
+ * @param {Restore|null} restore 取り消しとやり直しでは、式を直さず、これを書き戻す
+ * @returns {Restore} この操作を元に戻すのに要るもの
+ */
+function spliceLines(sheet, axis, at, count, restore = null) {
+  const lines = sheet.linesOf(axis);
+  const size = Math.abs(count);
+  if (!Number.isInteger(at) || !Number.isInteger(count) || at < 0 || size < 1 || at + size > lines.count) throw new RangeError(`表の外です：${at} から ${size}`);
+  if (count > 0 && overflows(sheet, axis, count)) throw new RangeError('表の端からはみ出すので、足せません');
+
+  const lost = count > 0 ? lines.count - count : at; // なくなる所の始まり。足すときは、押し出される端
+  const born = count > 0 ? at : lines.count - size; // 新しくできる所の始まり
+  const line = axis === 'row' ? 0 : 1; // [行, 列, セル] のうち、動くほう
+  const moved = (item, by) => item.with(line, movedLine(item[line], at, by));
+  const within = (n, first) => n >= first && n < first + size;
+
+  const before = [...sheet.cellsIn(bandOf(axis, lost, size))];
+  const infosBefore = [...lines].filter(([n]) => within(n, lost));
+  const after = restore ? restore.cells : [];
+  const infos = restore ? restore.infos : [];
+  if (restore) {
+    for (const item of after) {
+      if (within(item[line], born)) continue;
+      const [row, col] = count > 0 ? item.with(line, item[line] >= at + size ? item[line] - size : item[line]) : moved(item, size);
+      before.push([row, col, sheet.getCell(row, col)]);
+    }
+  } else {
+    for (const item of sheet.cellsIn(bandOf('row', 0, MAX_ROWS))) {
+      const cell = item[2];
+      if (!cell.formula || within(item[line], lost)) continue;
+      const next = withFormula(cell, spliceFormula(cell.formula, axis, at, count));
+      if (next === cell) continue;
+      before.push(item);
+      after.push(moved([item[0], item[1], next], count));
+    }
+    // 足した所は、すぐ前の行や列の書式と大きさを引き継ぐ
+    if (count > 0 && at > 0) {
+      const info = lines.get(at - 1);
+      const styled = [...sheet.cellsIn(bandOf(axis, at - 1, 1))].filter(([, , cell]) => cell.style !== null);
+      for (let n = at; n < at + size; n++) {
+        if (info) infos.push([n, info]);
+        for (const [row, col, cell] of styled) after.push([row, col, withStyle(null, cell.style)].with(line, n));
+      }
+    }
+  }
+
+  sheet.moveLines(axis, at, count);
+  for (const [row, col, cell] of after) sheet.setCell(row, col, cell);
+  for (const [n, info] of infos) lines.set(n, info);
+  return { cells: before, infos: infosBefore };
+}
+
+// ---- functions.js ----
+// 式の中で使える関数
+
+/**
+ * min と max は、渡すものの数。usage は、数が合わないときに見せる書き方。
+ * run は、計算していないままの木を受け取る。IF が、選ばなかったほうを計算しないで済むように
+ * @typedef {{ min: number, max: number, usage: string, run: (args: Node[], read: ReadValue, note?: Note) => Value }} SheetFunction
+ */
+
+const MAX_ARGS = 255; // 本家と同じ
+
+/** 渡された値を1つずつ見る。範囲は中のセルを順に見る。visit がエラーを返したら、そこでやめる
+ * @param {(value: Value, inCell: boolean) => CellError|undefined} visit inCell は、番地か範囲で指したセルの値か
+ */
+function eachValue(args, read, note, visit) {
+  for (const arg of args) {
+    const node = ungroup(arg);
+    const range = node.type === 'range' ? rangeOf(node) : null;
+    if (!range || range === ERRORS.REF) {
+      const error = visit(range ?? evaluate(arg, read, note), node.type === 'cell');
+      if (error) {
+        if (range) note?.(node, error);
+        return error;
+      }
+      continue;
+    }
+    for (let row = range.top; row <= range.bottom; row++) {
+      for (let col = range.left; col <= range.right; col++) {
+        const error = visit(read(row, col), true);
+        if (!error) continue;
+        note?.(node, error, { row, col });
+        return error;
+      }
+    }
+  }
+}
+
+/** 数をまとめる関数。セルの中の文字と真偽は飛ばす。式にじかに書いたものは、数として読む */
+function overNumbers(name, begin, add, finish) {
+  const run = (args, read, note) => {
+    let total = begin;
+    let count = 0;
+    const error = eachValue(args, read, note, (value, inCell) => {
+      if (inCell && typeof value !== 'number' && !(value instanceof CellError)) return;
+      const n = toNumber(value);
+      if (n instanceof CellError) return n;
+      total = add(total, n);
+      count++;
+    });
+    if (error) return error;
+    const answer = finish(total, count);
+    return answer instanceof CellError || Number.isFinite(answer) ? answer : ERRORS.NUM;
+  };
+  return { min: 1, max: MAX_ARGS, usage: `${name}(A1:A3)`, run };
+}
+
+/** 数える関数。エラーがあっても止まらない */
+function counter(name, counts) {
+  const run = (args, read, note) => {
+    let count = 0;
+    eachValue(args, read, note, (value, inCell) => void (counts(value, inCell) && count++));
+    return count;
+  };
+  return { min: 1, max: MAX_ARGS, usage: `${name}(A1:A3)`, run };
+}
+
+/** 四捨五入。マイナスの数は、0から遠いほうへ丸める。1.005 のような誤差のある数も、見えている数字のとおりに丸める */
+function roundTo(n, digits) {
+  const places = Math.trunc(digits);
+  const shift = (x, by) => {
+    const [head, exponent = 0] = String(x).split('e');
+    return Number(`${head}e${Number(exponent) + by}`);
+  };
+  const moved = shift(round15(Math.abs(n)), places);
+  if (moved >= 1e15) return n; // 丸める桁が、数字の並びより先にある
+  return Math.sign(n) * shift(Math.round(moved), -places) || 0;
+}
+
+/** 条件が正しいか。空は違うとみなす @returns {boolean|CellError} */
+function toCondition(value) {
+  if (typeof value === 'string' && /^\s*(true|false)\s*$/i.test(value)) return /true/i.test(value);
+  const n = toNumber(value);
+  return n instanceof CellError ? n : n !== 0;
+}
+
+/** @type {Record<string, SheetFunction>} */
+const FUNCTIONS = {
+  SUM: overNumbers('SUM', 0, (a, b) => a + b, (total) => total),
+  AVERAGE: overNumbers('AVERAGE', 0, (a, b) => a + b, (total, count) => (count ? total / count : ERRORS.DIV)),
+  COUNT: counter('COUNT', (value, inCell) => (inCell ? typeof value === 'number' : !(toNumber(value) instanceof CellError))),
+  COUNTA: counter('COUNTA', (value, inCell) => !inCell || value !== null),
+  MIN: overNumbers('MIN', Infinity, (a, b) => Math.min(a, b), (total, count) => (count ? total : 0)),
+  MAX: overNumbers('MAX', -Infinity, (a, b) => Math.max(a, b), (total, count) => (count ? total : 0)),
+  IF: {
+    min: 2,
+    max: 3,
+    usage: 'IF(条件, 正しいとき, 違うとき)',
+    run([test, yes, no], read, note) {
+      const condition = toCondition(evaluate(test, read, note));
+      if (condition instanceof CellError) return condition;
+      const chosen = condition ? yes : no;
+      if (!chosen) return false;
+      return chosen.type === 'empty' ? 0 : evaluate(chosen, read, note);
+    },
+  },
+  ROUND: {
+    min: 2,
+    max: 2,
+    usage: 'ROUND(数, 桁)',
+    run([number, digits], read, note) {
+      const n = evaluate(number, read, note);
+      return n instanceof CellError ? n : withNumbers(roundTo, n, evaluate(digits, read, note));
+    },
+  },
+};
+
+/** @param {string} name 大文字にそろえた名前 @returns {SheetFunction|null} */
+function functionNamed(name) {
+  return Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null;
+}
+
+/** 渡すものの数が合わない理由。合っていれば null。知らない関数は、計算するときに #NAME? にする @returns {string|null} */
+function wrongCount(name, count) {
+  const found = functionNamed(name);
+  if (!found || (count >= found.min && count <= found.max)) return null;
+  if (!count) return `${name} の括弧の中に、数や範囲がありません。「${found.usage}」のように書きます`;
+  return `${name} に渡すものが${count < found.min ? '足りません' : '多すぎます'}。「${found.usage}」のように書きます`;
+}
+
+// ---- recalc.js ----
+// どのセルがどこを読んでいるかを覚え、変わったセルにつながる答えだけを作り直す
+
+/** 表の中の場所を、1つの数で表す */
+function keyOf(row, col) {
+  return row * MAX_COLS + col;
+}
+
+/** 小さい順の並びで、least 以上の最初の位置。なければ並びの長さ */
+function firstFrom(sorted, least) {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] < least) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** 式の中の番地と範囲を、書かれた順に返す @param {Node} tree @returns {Generator<CellToken|RangeToken>} */
+function* refsIn(tree) {
+  const rest = [tree];
+  while (rest.length) {
+    const node = rest.pop();
+    if (node.type === 'cell' || node.type === 'range') yield node;
+    else if (node.type === 'binary') rest.push(node.right, node.left);
+    else if (node.type === 'call') rest.push(...node.args.toReversed());
+    else if (node.value?.type) rest.push(node.value);
+  }
+}
+
+/**
+ * 式が読むセルと範囲。計算で読まずに終わるものも入れる。表の外は入れない
+ * @param {Node} tree @returns {{ cells: Set<number>, ranges: Range[] }}
+ */
+function readsOf(tree) {
+  const cells = new Set();
+  const ranges = [];
+  for (const ref of refsIn(tree)) {
+    if (ref.type === 'cell') {
+      if (inTable(ref.row, ref.col)) cells.add(keyOf(ref.row, ref.col));
+    } else {
+      const range = rangeOf(ref);
+      if (range !== ERRORS.REF) ranges.push(range);
+    }
+  }
+  return { cells, ranges };
+}
+
+/**
+ * シート1枚の、式の答えとつながり。全部、セルから作り直せる。
+ * 守ること：答えのある式が読む式には、必ず答えがある。だから捨てるとき、答えのない所から先はたどらなくてよい
+ */
+class Answers {
+  /** @param {Sheet} sheet */
+  constructor(sheet) {
+    this.sheet = sheet;
+    /** 式の答え @type {Map<number, Value>} */
+    this.results = new Map();
+    /** 式の木と、式が読む所 @type {Map<number, { tree: Node, cells: Set<number>, ranges: Range[] }>} */
+    this.formulas = new Map();
+    /** 列ごとの、式の数。式のない列を調べずに済ませる @type {Map<number, number>} */
+    this.formulaCols = new Map();
+    /** そのセルを番地で読む式 @type {Map<number, Set<number>>} */
+    this.users = new Map();
+    /** その列を範囲で読む式と、その範囲 @type {Map<number, Map<number, Range[]>>} */
+    this.rangeUsers = new Map();
+    /** 変わったが、まだ片付けていないセル @type {Set<number>} */
+    this.changed = new Set();
+  }
+
+  /** セルが変わったと知らせる。計算は、次に読まれるときにまとめてする @param {Cell|null} cell */
+  mark(row, col, cell) {
+    if (cell?.formula || this.formulas.size) this.changed.add(keyOf(row, col));
+  }
+
+  /** 式のセルの答え @returns {Value} */
+  get(row, col) {
+    this.settle();
+    const key = keyOf(row, col);
+    if (!this.results.has(key)) this.compute(key);
+    return this.results.get(key);
+  }
+
+  /** 変わったセルのつながりを直し、影響する答えを捨てる */
+  settle() {
+    if (!this.changed.size) return;
+    for (const key of this.changed) {
+      this.unlink(key);
+      this.link(key);
+      this.results.delete(key);
+    }
+    let wave = [...this.changed];
+    this.changed.clear();
+    while (wave.length) wave = this.dropUsers(wave);
+  }
+
+  link(key) {
+    const formula = this.sheet.getCell(Math.floor(key / MAX_COLS), key % MAX_COLS)?.formula;
+    if (!formula) return;
+    const tree = parseFormula(formula, Infinity);
+    const { cells, ranges } = readsOf(tree);
+    this.formulas.set(key, { tree, cells, ranges });
+    this.formulaCols.set(key % MAX_COLS, (this.formulaCols.get(key % MAX_COLS) ?? 0) + 1);
+    for (const cell of cells) {
+      if (!this.users.has(cell)) this.users.set(cell, new Set());
+      this.users.get(cell).add(key);
+    }
+    for (const range of ranges) {
+      for (let col = range.left; col <= range.right; col++) {
+        if (!this.rangeUsers.has(col)) this.rangeUsers.set(col, new Map());
+        const inCol = this.rangeUsers.get(col);
+        if (!inCol.has(key)) inCol.set(key, []);
+        inCol.get(key).push(range);
+      }
+    }
+  }
+
+  unlink(key) {
+    const old = this.formulas.get(key);
+    if (!old) return;
+    this.formulas.delete(key);
+    const left = this.formulaCols.get(key % MAX_COLS) - 1;
+    if (left) this.formulaCols.set(key % MAX_COLS, left);
+    else this.formulaCols.delete(key % MAX_COLS);
+    const drop = (map, at) => {
+      const set = map.get(at);
+      if (set?.delete(key) && !set.size) map.delete(at);
+    };
+    for (const cell of old.cells) drop(this.users, cell);
+    for (const { left, right } of old.ranges) for (let col = left; col <= right; col++) drop(this.rangeUsers, col);
+  }
+
+  /** セルを読む式の答えを捨てる。範囲とは、列ごとにまとめて照らし合わせる @param {number[]} keys @returns {number[]} 捨てた式 */
+  dropUsers(keys) {
+    const dropped = [];
+    const rowsIn = new Map(); // 列ごとの、変わった行
+    const drop = (user) => void (this.results.delete(user) && dropped.push(user));
+    for (const key of keys) {
+      this.users.get(key)?.forEach(drop);
+      const col = key % MAX_COLS;
+      if (!this.rangeUsers.has(col)) continue;
+      if (!rowsIn.has(col)) rowsIn.set(col, []);
+      rowsIn.get(col).push(Math.floor(key / MAX_COLS));
+    }
+    for (const [col, rows] of rowsIn) {
+      rows.sort((a, b) => a - b);
+      for (const [user, ranges] of this.rangeUsers.get(col)) {
+        if (this.results.has(user) && ranges.some(({ top, bottom }) => rows[firstFrom(rows, top)] <= bottom)) drop(user);
+      }
+    }
+    return dropped;
+  }
+
+  /** 式が読むセルのうち、式のもの @returns {Generator<number>} */
+  *formulasReadBy({ cells, ranges }) {
+    for (const cell of cells) if (this.formulas.has(cell)) yield cell;
+    for (const range of ranges) {
+      for (let col = range.left; col <= range.right; col++) {
+        if (!this.formulaCols.has(col)) continue;
+        for (let row = range.top; row <= range.bottom; row++) if (this.formulas.has(keyOf(row, col))) yield keyOf(row, col);
+      }
+    }
+  }
+
+  /**
+   * 読むセルを先に計算してから、自分を計算する。長くつながっていても落ちないよう、呼び出しを重ねずに積んでおく。
+   * たどった順の番号を付け、計算の済んでいない式へ戻ったら輪。back は、そこから戻れる一番早い番号。
+   * 自分より前へ戻れない式まで来たら、そこから後ろに残っている式が、1つの輪になる
+   */
+  compute(target) {
+    const path = [];
+    const waiting = new Map(); // 答えが決まっていない式と、その番号
+    const order = []; // 同じ式を、番号の順に並べたもの
+    const enter = (key) => {
+      const number = order.length;
+      waiting.set(key, number);
+      order.push(key);
+      path.push({ number, back: number, loops: false, needs: this.formulasReadBy(this.formulas.get(key)) });
+    };
+    enter(target);
+    while (path.length) {
+      const step = path.at(-1);
+      const next = step.needs.next();
+      if (!next.done) {
+        const key = next.value;
+        if (this.results.has(key)) continue;
+        if (waiting.has(key)) {
+          step.back = Math.min(step.back, waiting.get(key));
+          step.loops = true;
+        } else enter(key);
+        continue;
+      }
+      path.pop();
+      const parent = path.at(-1);
+      if (parent) parent.back = Math.min(parent.back, step.back);
+      if (step.back < step.number) continue; // 輪の途中。輪の始まりで、まとめて決める
+      const group = order.splice(step.number);
+      const inLoop = group.length > 1 || step.loops;
+      for (const key of group) {
+        waiting.delete(key);
+        this.results.set(key, inLoop ? ERRORS.LOOP : answerOf(this.formulas.get(key).tree, (row, col) => this.sheet.get(row, col)));
+      }
+    }
+  }
+
+  /** そのセルから、読むセルをたどって自分に戻る、一番短い道 @returns {number[]|null} 自分から始まる場所の並び。輪の中でなければ null */
+  loopOf(row, col) {
+    if (this.sheet.get(row, col) !== ERRORS.LOOP) return null;
+    const start = keyOf(row, col);
+    const from = new Map([[start, null]]); // どこから来たか。足した順にたどる
+    for (const key of from.keys()) {
+      for (const next of this.formulasReadBy(this.formulas.get(key))) {
+        if (next === start) {
+          const loop = [];
+          for (let at = key; at !== null; at = from.get(at)) loop.push(at);
+          return loop.reverse();
+        }
+        if (!from.has(next) && this.results.get(next) === ERRORS.LOOP) from.set(next, key);
+      }
+    }
+    return null; // 輪を読んでいるだけ
+  }
+}
+
+// ---- ripple.js ----
+// 確定したときの動きの、順番を決める。計算はもう終わっていて、ここで決めるのは見せ方だけ
+
+const MAX_MOVING = 20; // 見えている所で、これより多く変わったら動かさない
+const MAX_STEP = 3; // これより先は、3段目と同時に動かす
+
+/**
+ * 動くセル。step は何番目に動くか（打ったセルが0）。from は、筆の線がどのセルから伝わるか。was は変わる前の値と書式
+ * @typedef {{ value: Value, style: Style }} Look
+ * @typedef {{ step: number, from: number|null, was: Look }} Moving
+ */
+
+/** 範囲の中の、いまの値と書式。変える前に取っておく @param {Range} range @returns {Map<number, Look>} */
+function looksIn(sheet, range) {
+  const looks = new Map();
+  for (const [row, col] of sheet.cellsIn(range)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: sheet.styleAt(row, col) });
+  return looks;
+}
+
+/**
+ * 変わったセルが動く順番。読んでいるセルが全部動いたあとに、自分が動く
+ * @param {Range} range 見えている範囲 @param {Map<number, Look>} before 変える前の looksIn @param {Iterable<number>} typed じかに変えたセル
+ * @returns {Map<number, Moving>|null} 変わったセルがないか、多すぎれば null
+ */
+function rippleOf(sheet, range, before, typed) {
+  const changed = new Map();
+  const compare = (key, was, value) => {
+    if (was.value !== value) changed.set(key, was);
+    return changed.size <= MAX_MOVING;
+  };
+  for (const [row, col] of sheet.cellsIn(range)) {
+    const key = keyOf(row, col);
+    if (!compare(key, before.get(key) ?? { value: null, style: sheet.styleAt(row, col) }, sheet.get(row, col))) return null;
+  }
+  for (const [key, was] of before) {
+    const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];
+    if (!sheet.getCell(row, col) && !compare(key, was, null)) return null;
+  }
+  if (!changed.size) return null;
+
+  const starts = new Set(typed);
+  const only = starts.size === 1 && changed.has([...starts][0]) ? [...starts][0] : null;
+  const depths = new Map();
+  const moving = new Map();
+  const depthOf = (key) => {
+    if (depths.has(key)) return depths.get(key);
+    depths.set(key, 0); // 輪になっていても、ここで止まる
+    if (starts.has(key)) {
+      moving.set(key, { step: 0, from: null, was: changed.get(key) });
+      return 0;
+    }
+    // 画面の外のセルを通って伝わったら、打ったセルからじかに伝わったように見せる
+    let depth = 1;
+    let from = only;
+    const reads = sheet.answers.formulas.get(key);
+    for (const other of changed.keys()) {
+      if (other === key || !reads || !isRead(reads, other)) continue;
+      const next = depthOf(other) + 1;
+      if (next < depth || (next === depth && from !== null && distance(key, other) >= distance(key, from))) continue;
+      depth = next;
+      from = other;
+    }
+    depths.set(key, depth);
+    moving.set(key, { step: Math.min(depth, MAX_STEP), from, was: changed.get(key) });
+    return depth;
+  };
+  for (const key of changed.keys()) depthOf(key);
+  return moving;
+}
+
+function isRead({ cells, ranges }, key) {
+  const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];
+  return cells.has(key) || ranges.some(({ top, left, bottom, right }) => row >= top && row <= bottom && col >= left && col <= right);
+}
+
+function distance(a, b) {
+  return Math.abs(Math.floor(a / MAX_COLS) - Math.floor(b / MAX_COLS)) + Math.abs((a % MAX_COLS) - (b % MAX_COLS));
+}
+
+// ---- explain.js ----
+// 式の答えがどう出たかを調べる。エラーの説明と、式の木のパネルに使う
+
+const MAX_TREE = 200;
+
+/**
+ * 計算しながら、途中の答えを全部残す。cause は、答えのエラーが生まれた所。from は、それが範囲なら、その中のセル
+ * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, from: { row: number, col: number }|undefined, loop: number[]|null }} Report
+ * @param {string} text @param {ReadValue} read @param {number[]|null} [loop] 番地が輪になっていれば、その道（Answers.loopOf）
+ * @returns {Report} @throws {ReadError}
+ */
+function inspectFormula(text, read, loop = null) {
+  const root = parseFormula(text, Infinity);
+  const values = new Map();
+  if (loop) {
+    // 計算はしていないので、式の全体と、輪へ続く番地にだけ答えを付ける
+    const cause = [...refsIn(root)].find((ref) => reaches(ref, loop[1] ?? loop[0]));
+    for (const node of [ungroup(root), cause]) values.set(node, ERRORS.LOOP);
+    return { text, root, value: ERRORS.LOOP, values, cause, loop };
+  }
+  const places = new Map();
+  const value = answerOf(root, read, (node, answer, from) => {
+    values.set(node, answer);
+    if (from) places.set(node, from);
+  });
+  const cause = value instanceof CellError ? causeOf(root, values) : null;
+  return { text, root, value, values, cause, from: places.get(cause), loop };
+}
+
+/** エラーを、伝わってきたほうへ下りる。COUNT のように、中のエラーを無視したところへは下りない */
+function causeOf(root, values) {
+  for (let node = root; ; ) {
+    const next = (node.type === 'group' ? [node.value] : childrenOf(node)).find((child) => values.get(child) instanceof CellError);
+    if (!next) return node;
+    node = next;
+  }
+}
+
+/** 番地か範囲が、その場所を含むか */
+function reaches(ref, key) {
+  const { cells, ranges } = readsOf(ref);
+  const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];
+  return cells.has(key) || ranges.some(({ top, left, bottom, right }) => row >= top && row <= bottom && col >= left && col <= right);
+}
+
+/** 輪の道を、A1 → B1 → A1 のように書く。長ければ途中を省く */
+function loopText(loop) {
+  const names = loop.map((key) => address({ row: Math.floor(key / MAX_COLS), col: key % MAX_COLS }));
+  return [...(names.length > 5 ? [...names.slice(0, 4), '…'] : names), names[0]].join(' → ');
+}
+
+/** エラーの理由と、直す所の位置 @param {Report} report @returns {{ message: string, start: number, end: number }|null} エラーでなければ null */
+function explainError({ text, value, values, cause, from, loop }) {
+  if (!cause) return null;
+  const at = ({ start, end }, message) => ({ message, start, end });
+  if (loop) {
+    const [self] = loopText(loop).split(' ');
+    if (loop.length === 1) return at(cause, `${self} の式が、${self} 自身を使っています。いつまでも答えが出ないので、ほかのセルを使う式に直してください`);
+    return at(cause, `番地が輪になっています（${loopText(loop)}）。いつまでも答えが出ないので、どれか1つを直して、輪を切ってください`);
+  }
+  const source = shorten(text.slice(cause.start, cause.end));
+  const origin = cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : from;
+  if (origin) return at(cause, `${address(origin)} のエラー（${value.code}）が伝わっています。${address(origin)} を直すと、ここも直ります`);
+  if (cause.type === 'error') {
+    if (value === ERRORS.REF) return at(cause, `読んでいたセルの番地が、表の外へ出てなくなりました。「${source}」を、正しい番地に書き直してください`);
+    return at(cause, `式の中に、エラーの記号「${source}」が書いてあります。数や番地に書き直してください`);
+  }
+  if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
+  if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、まとめて計算する関数の括弧の中に、そのまま書きます');
+  if (value === ERRORS.DIV) {
+    if (cause.type === 'call') return at(cause, '平均する数がありません。空のセルと、セルの中の文字は数えません');
+    const divisor = ungroup(cause.right);
+    if (cause.op === '/' && values.get(divisor) === null) return at(cause.right, `0で割っています。${address(divisor)} は空なので、0とみなします`);
+    if (cause.op === '/') return at(cause.right, '0で割っています。割る数を、0でない数にしてください');
+    return at(cause, '0を、マイナスの数で累乗しています。0で割るのと同じなので、答えがありません');
+  }
+  if (value === ERRORS.VALUE) {
+    // SUM などは、セルの中の文字を飛ばすので、原因はじかに書いた値にある
+    const skipsCells = cause.type === 'call' && functionNamed(cause.name).max === MAX_ARGS;
+    const bad = childrenOf(cause).find((part) => toNumber(values.get(part) ?? null) instanceof CellError && !(skipsCells && ungroup(part).type === 'cell'));
+    const place = ungroup(bad).type === 'cell' ? `${address(ungroup(bad))} の` : '';
+    const shown = `${place}「${shorten(toText(values.get(bad)))}」は`;
+    if (cause.name === 'IF') return at(bad, `${shown}、正しいか違うかを決められません。A1>0 のような条件を書いてください`);
+    return at(bad, `${shown}数として読めないので、計算できません`);
+  }
+  if (value === ERRORS.NUM) {
+    const [a, b] = cause.op === '^' ? [cause.left, cause.right].map((part) => toNumber(values.get(part))) : [];
+    if (a === 0 && b === 0) return at(cause, '0の0乗は、答えが決まっていません');
+    if (a < 0 && !Number.isInteger(b)) return at(cause, 'マイナスの数を、小数で累乗しています。答えが、ふつうの数になりません');
+    return at(cause, '答えが大きすぎます。扱えるのは、およそ 1.8E+308 までです');
+  }
+  if (cause.type === 'call' && value === ERRORS.NAME) return at(cause, `「${cause.name}」という関数は、まだありません。使えるのは ${Object.keys(FUNCTIONS).join('、')} です`);
+  return at(cause, `「${source}」という名前はありません。文字として使うなら、"${source}" のように「"」で囲みます`);
+}
+
+/** $ を除いた番地 */
+function address({ row, col }) {
+  return colName(col) + (row + 1);
+}
+
+function shorten(text) {
+  const chars = [...text];
+  return chars.length > 20 ? `${chars.slice(0, 20).join('')}…` : text;
+}
+
+function childrenOf(node) {
+  if (node.type === 'binary') return [node.left, node.right];
+  if (node.type === 'call') return node.args;
+  return node.type === 'unary' || node.type === 'percent' ? [node.value] : [];
+}
+
+/**
+ * 木を描く場所を決める。x は左からの列（親は子の真ん中）、depth は上からの段
+ * @typedef {{ x: number, depth: number, label: string, value: string|null, isError: boolean, isCause: boolean, parent: TreeNode|null }} TreeNode
+ * @param {Report} report @returns {{ nodes: TreeNode[], columns: number, rows: number }|null} 大きすぎれば null
+ */
+function layoutTree({ text, root, values, cause }) {
+  const nodes = [];
+  let columns = 0;
+  let rows = 0;
+  // 200個で止めるので、呼び出しも200より深くならない
+  const add = (wrapped, parent, depth) => {
+    if (nodes.length === MAX_TREE) return null;
+    const node = ungroup(wrapped);
+    const children = childrenOf(node);
+    const answer = values.get(node);
+    const isStep = node.type === 'call' || node.type === 'cell' || children.length > 0;
+    const item = {
+      x: 0,
+      depth,
+      label: node.type === 'empty' ? '（省略）' : node.type === 'percent' ? '%' : node.type === 'call' ? node.name : node.op ?? text.slice(node.start, node.end),
+      value: isStep && answer !== undefined ? (answer === null ? '（空）' : toText(answer)) : null, // エラーで止まると、計算していない所が残る
+      isError: answer instanceof CellError,
+      isCause: node === cause,
+      parent,
+    };
+    nodes.push(item);
+    rows = Math.max(rows, depth + 1);
+    const places = [];
+    for (const child of children) {
+      const place = add(child, item, depth + 1);
+      if (!place) return null;
+      places.push(place.x);
+    }
+    item.x = places.length ? (places[0] + places.at(-1)) / 2 : columns++;
+    return item;
+  };
+  return add(root, null, 0) && { nodes, columns, rows };
+}
+
+// ---- season.js ----
+// 季節と和紙。どちらも画面には触らない。季節ごとの色は style.css にある
+
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+
+/** その月の季節。3〜5月が春 @param {number} month 1〜12 */
+const seasonOf = (month) => SEASONS[Math.floor(((month + 9) % 12) / 3)];
+
+/** いつも同じ順に出る、0以上1未満のばらばらな数。開くたびに模様が変わらないように使う */
+function randomFrom(seed) {
+  let s = seed;
+  return () => {
+    s = Math.imul(s ^ (s >>> 15), s | 1);
+    s ^= s + Math.imul(s ^ (s >>> 7), s | 61);
+    return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 和紙のむら、繊維、木の皮のかけらを、透きとおった四角に描く。地の色は、下に敷いた季節の色が見える
+ * @param {CanvasRenderingContext2D} g @param {number} size 四角の一辺
+ */
+function paintWashi(g, size) {
+  const random = randomFrom(42);
+  // 端をまたぐものは反対側にも描く。並べても、継ぎ目が出ない
+  const stamp = (reach, draw) => {
+    const x = random() * size;
+    const y = random() * size;
+    for (const left of [x, x - size, x + size]) {
+      for (const top of [y, y - size, y + size]) {
+        if (left <= -reach || left >= size + reach || top <= -reach || top >= size + reach) continue;
+        g.save();
+        g.translate(left, top);
+        draw();
+        g.restore();
+      }
+    }
+  };
+
+  for (let i = 0; i < 90; i++) {
+    const r = 30 + random() * 80;
+    const [color, alpha] = i % 2 ? ['255 255 255', 0.3] : ['110 84 56', 0.045];
+    stamp(r, () => {
+      const cloud = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      cloud.addColorStop(0, `rgb(${color} / ${alpha})`);
+      cloud.addColorStop(1, `rgb(${color} / 0)`);
+      g.fillStyle = cloud;
+      g.fillRect(-r, -r, 2 * r, 2 * r);
+    });
+  }
+
+  g.lineCap = 'round';
+  for (let i = 0; i < 900; i++) {
+    const long = i % 9 === 0;
+    const length = 14 + random() * (long ? 90 : 34);
+    const angle = random() * Math.PI * 2;
+    const bend = (random() - 0.5) * length * 0.7;
+    const bend2 = (random() - 0.5) * length * 0.5;
+    g.lineWidth = 0.5 + random() * (long ? 1.3 : 0.8);
+    g.strokeStyle = i % 3 ? `rgb(255 255 255 / ${0.4 + random() * 0.45})` : `rgb(120 92 62 / ${0.09 + random() * 0.14})`;
+    stamp(length, () => {
+      g.rotate(angle);
+      g.beginPath();
+      g.moveTo(-length / 2, 0);
+      g.bezierCurveTo(-length / 6, bend, length / 6, bend2, length / 2, 0);
+      g.stroke();
+    });
+  }
+
+  for (let i = 0; i < 70; i++) {
+    const r = 0.6 + random() * 1.1;
+    g.fillStyle = `rgb(104 74 44 / ${0.18 + random() * 0.22})`;
+    stamp(4, () => {
+      g.beginPath();
+      g.ellipse(0, 0, r * 1.9, r * 0.7, i, 0, Math.PI * 2);
+      g.fill();
+    });
+  }
+}
+
+// ---- scenery.js ----
+// 季節の風景と、筆の線。渡された場所に描くだけで、画面には触らない
+
+/** 季節ごとの、山の色、葉や花びらの色、日や月の色 */
+const SCENES = {
+  spring: { hill: '120 96 110', leaves: ['#eeb2c4', '#f6cdd8', '#e294ac'], sun: 'rgb(243 185 200 / 60%)', branch: '#43342f' },
+  summer: { hill: '52 96 98', leaves: ['#5c9a63', '#7fb37a', '#3f7f58'], sun: null, branch: '#43342f' },
+  autumn: { hill: '112 84 66', leaves: ['#c4401d', '#dd7a26', '#a32a18'], sun: 'rgb(232 160 74 / 40%)', branch: '#43342f' },
+  winter: { hill: '62 72 88', leaves: [], sun: 'rgb(255 255 255 / 80%)', branch: '#39404b' },
+};
+
+/**
+ * 筆の線。細い毛を束ねて引き、終わりに近いほどかすれさせる
+ * progress は、どこまで引いたか（0〜1）。seen は、線の始まりから数えて、画面に見える所。長い線では、ここだけを描く
+ * @param {{ width: number, color: string, seed: number, alpha?: number, progress?: number, seen?: number[] }} style
+ */
+function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progress = 1, seen }) {
+  const random = randomFrom(seed * 7919 + 13);
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (!length) return;
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  const [seenFrom, seenTo] = seen ?? [0, length];
+  if (seenFrom >= seenTo) return;
+  const drawn = progress < 1 ? seenFrom + (seenTo - seenFrom) * progress : length;
+  const hairs = Math.max(4, Math.floor(width * 1.3));
+  g.save();
+  g.strokeStyle = color;
+  g.lineCap = 'round';
+  for (let i = 0; i < hairs; i++) {
+    const side = (i / (hairs - 1) - 0.5) * width;
+    const start = random() * width * 0.35;
+    const end = Math.min(drawn - random() * width * 0.5, seenTo);
+    const dry = length * (0.55 + random() * 0.5); // ここから先は、かすれる
+    g.globalAlpha = alpha * (0.55 + random() * 0.45);
+    g.lineWidth = (width / hairs) * (1.1 + random() * 0.9);
+    if (end <= start) continue;
+    const stroke = (a, to) => {
+      const from = Math.max(a, seenFrom);
+      if (from >= to) return;
+      g.moveTo(x1 + ux * from - uy * side, y1 + uy * from + ux * side);
+      g.lineTo(x1 + ux * to - uy * side, y1 + uy * to + ux * side);
+    };
+    g.beginPath();
+    stroke(start, Math.min(end, dry));
+    let at = dry;
+    while (at < end) {
+      at += 4 + random() * 14;
+      const next = at + 5 + random() * 22;
+      if (at < end) stroke(at, Math.min(next, end));
+      at = next;
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** 紙に染みていく墨。t は 0 から 1 で、広がりながら消える。color は #rrggbb @param {{ width: number, color: string, seed: number }} style 文字の幅、色、模様の番号 */
+function paintBlot(g, x, y, t, { width, color, seed }) {
+  const random = randomFrom(seed);
+  const reach = 10 + (width * 0.62 + 12) * (1 - (1 - t) ** 2);
+  const ink = g.createRadialGradient(0, 0, 0, 0, 0, reach);
+  for (const [at, alpha] of [[0, 'ff'], [0.62, '8c'], [0.86, 'bf'], [1, '00']]) ink.addColorStop(at, color + alpha); // ふちが少し濃い
+  g.save();
+  g.translate(x, y);
+  g.scale(1, 0.6);
+  g.fillStyle = ink;
+  for (let i = 0; i < 7; i++) {
+    const size = 0.38 + random() * 0.42;
+    const angle = random() * 6.3;
+    const away = i ? reach * 0.62 : 0;
+    g.save();
+    g.translate(Math.cos(angle) * away, Math.sin(angle) * away);
+    g.scale(size, size);
+    g.globalAlpha = 0.42 * (1 - t) ** 1.3 * (i ? 0.6 : 0.9);
+    g.fillRect(-reach, -reach, reach * 2, reach * 2);
+    g.restore();
+  }
+  g.restore();
+}
+
+/** 桜の花びら1枚 */
+function paintPetal(g, x, y, r, angle, color) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(0, r);
+  g.bezierCurveTo(-r, r * 0.2, -r * 0.7, -r, -r * 0.15, -r * 0.8);
+  g.lineTo(0, -r * 0.55);
+  g.lineTo(r * 0.15, -r * 0.8);
+  g.bezierCurveTo(r * 0.7, -r, r, r * 0.2, 0, r);
+  g.fill();
+  g.restore();
+}
+
+/** 楓の葉1枚。7つに分かれた先と、短い柄 */
+function paintMaple(g, x, y, r, angle, color) {
+  const tips = [[-2.3, 0.55], [-1.45, 0.85], [-0.7, 1.05], [0, 1.2], [0.7, 1.05], [1.45, 0.85], [2.3, 0.55]];
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = g.strokeStyle = color;
+  g.beginPath();
+  tips.forEach(([turn, reach], i) => {
+    g.lineTo(Math.sin(turn) * r * reach, -Math.cos(turn) * r * reach);
+    const notch = turn + 0.36;
+    if (i < tips.length - 1) g.lineTo(Math.sin(notch) * r * 0.36, -Math.cos(notch) * r * 0.36);
+  });
+  g.lineTo(0, r * 0.25);
+  g.fill();
+  g.lineWidth = r * 0.1;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(0, r);
+  g.stroke();
+  g.restore();
+}
+
+/** 遠い山を3つ重ねる。左は、名前が読めるように消していく */
+function paintHills(g, w, h, hill) {
+  const left = w * 0.2;
+  [[0.34, 0.2, 34], [0.52, 0.28, 46], [0.74, 0.4, 60]].forEach(([base, alpha, tall], k) => {
+    const mist = g.createLinearGradient(0, h * base - 20, 0, h);
+    mist.addColorStop(0, `rgb(${hill} / ${alpha})`);
+    mist.addColorStop(1, `rgb(${hill} / 0)`);
+    g.fillStyle = mist;
+    g.beginPath();
+    g.moveTo(left, h);
+    for (let x = left; x <= w; x += 3) {
+      const rise = Math.min(1, (x - left) / (w * 0.22));
+      const wave = 0.5 + 0.32 * Math.sin(x / (130 - k * 22) + k * 2.1) + 0.13 * Math.sin(x / 37 + k) + 0.04 * Math.sin(x / 9);
+      g.lineTo(x, h * base + 18 - rise * tall * wave);
+    }
+    g.lineTo(w, h);
+    g.fill();
+  });
+  const fade = g.createLinearGradient(left, 0, w * 0.42, 0);
+  fade.addColorStop(0, 'rgb(0 0 0)');
+  fade.addColorStop(1, 'rgb(0 0 0 / 0)');
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = fade;
+  g.fillRect(0, 0, w * 0.42, h);
+  g.restore();
+}
+
+/** 雪をかぶる前の、遠くの木立 */
+function paintFirs(g, w, h, random) {
+  g.lineWidth = 2.4;
+  for (let i = 0; i < 9; i++) {
+    const x = w * (0.45 + i * 0.045);
+    const foot = h - 6 - random() * 8;
+    const tall = 16 + random() * 22;
+    for (let j = 0; j < 4; j++) {
+      const y = foot - tall + (j * tall) / 4;
+      const half = 3 + j * 3;
+      g.strokeStyle = `rgb(50 60 74 / ${0.5 - j * 0.06})`;
+      g.beginPath();
+      g.moveTo(x - half, y + 5);
+      g.lineTo(x, y);
+      g.lineTo(x + half, y + 5);
+      g.stroke();
+    }
+  }
+}
+
+/** 右上から伸びる枝 @returns {number[][]} 花や葉を付ける場所 */
+function paintBranch(g, w, season, random) {
+  const spots = [];
+  const color = SCENES[season].branch;
+  const grow = (x, y, angle, length, width, depth) => {
+    const x2 = x + Math.cos(angle) * length;
+    const y2 = y + Math.sin(angle) * length;
+    paintBrush(g, x, y, x2, y2, { width, color, seed: depth * 31 + Math.floor(x), alpha: 0.75 });
+    if (season === 'winter' && width > 1.6) { // 枝に積もった雪
+      const up = width * 0.7;
+      paintBrush(g, x, y - up, x2, y2 - up, { width: width * 0.6, color: '#ffffff', seed: depth + Math.floor(y) + 2, alpha: 0.95 });
+    }
+    spots.push([x2, y2], [(x + x2) / 2, (y + y2) / 2]);
+    if (depth === 4) return;
+    grow(x2, y2, angle + 0.12 + random() * 0.32, length * 0.8, width * 0.66, depth + 1);
+    grow(x2, y2, angle - 0.25 - random() * 0.35, length * 0.68, width * 0.55, depth + 1);
+  };
+  grow(w + 8, 14, Math.PI - 0.24, Math.min(92, w * 0.13), 8, 0);
+  return spots;
+}
+
+/** 手でちぎった和紙の端。風景の紙の上に、手前の紙が重なって見える @param {string[]} colors 手前の紙に塗る色。順に重ねる */
+function paintTornEdge(g, w, h, colors) {
+  const random = randomFrom(77);
+  const edge = [];
+  for (let x = 0; x <= w + 4; x += 4) edge.push([x, h - 8 + Math.sin(x / 47) * 1.8 + Math.sin(x / 13) * 1.1 + (random() - 0.5) * 2.6]);
+  const sheet = (down) => {
+    g.beginPath();
+    g.moveTo(0, h + 9);
+    for (const [x, y] of edge) g.lineTo(x, y + down);
+    g.lineTo(w + 4, h + 9);
+    g.closePath();
+  };
+  g.save();
+  g.shadowColor = 'rgb(60 40 30 / 38%)';
+  g.shadowBlur = 6;
+  g.shadowOffsetY = -2;
+  g.fillStyle = '#fffdf9';
+  sheet(0);
+  g.fill();
+  g.restore();
+  // ちぎれ目から出た繊維
+  g.strokeStyle = 'rgb(255 255 255 / 95%)';
+  g.lineWidth = 0.7;
+  g.beginPath();
+  for (const [x, y] of edge) {
+    for (let i = 0; i < 2; i++) {
+      g.moveTo(x + random() * 4, y + 1);
+      g.lineTo(x + random() * 8 - 2, y - 1 - random() * 4);
+    }
+  }
+  g.stroke();
+  sheet(3.5);
+  for (const color of colors) {
+    g.fillStyle = color;
+    g.fill();
+  }
+}
+
+/** 風景の全部。地は透きとおったままで、下の和紙が見える */
+function paintScene(g, w, h, season, edgeColors) {
+  const { hill, leaves, sun } = SCENES[season];
+  const random = randomFrom(9);
+  const pick = () => leaves[Math.floor(random() * leaves.length)];
+  g.clearRect(0, 0, w, h);
+  if (sun) {
+    g.fillStyle = sun;
+    g.beginPath();
+    g.arc(w * 0.56, 40, 24, 0, Math.PI * 2);
+    g.fill();
+  }
+  paintHills(g, w, h, hill);
+  if (season === 'winter') paintFirs(g, w, h, random);
+  if (season === 'summer') { // 水の面
+    for (let i = 0; i < 16; i++) {
+      const x = w * (0.35 + random() * 0.6);
+      const y = h - 26 + random() * 24;
+      paintBrush(g, x, y, x + 30 + random() * 90, y, { width: 1.8, color: '#2c7f88', seed: i + 3, alpha: 0.35 });
+    }
+  }
+  for (const [x, y] of paintBranch(g, w, season, random)) {
+    for (let i = 0; i < 2; i++) {
+      if (season === 'spring') {
+        const cx = x + (random() - 0.5) * 18;
+        const cy = y + (random() - 0.5) * 14;
+        const r = 3.4 + random() * 2.4;
+        const turn = random() * 6;
+        for (let petal = 0; petal < 5; petal++) {
+          const angle = turn + (petal * Math.PI * 2) / 5;
+          paintPetal(g, cx + Math.sin(angle) * r, cy - Math.cos(angle) * r, r * 0.8, angle, pick());
+        }
+        g.fillStyle = '#a83c60';
+        g.beginPath();
+        g.arc(cx, cy, 1.1, 0, Math.PI * 2);
+        g.fill();
+      } else if (leaves.length) {
+        g.save();
+        g.globalAlpha = 0.85;
+        paintMaple(g, x + (random() - 0.5) * 22, y + (random() - 0.5) * 18, 6 + random() * 5, 2 + random() * 2.4, pick());
+        g.restore();
+      }
+    }
+  }
+  paintTornEdge(g, w, h, edgeColors);
+}
+
+/**
+ * 風景を細くするか。戻すのは一番上だけにして、境目を行き来しても、ばたつかないようにする
+ * @param {boolean} slim いま細いか @param {number} scrollTop 表を下へ送った量
+ */
+const staysSlim = (slim, scrollTop) => (slim ? scrollTop > 0 : scrollTop > 24);
+
+// ---- view.js ----
+/** 見た目の値。style.css の :root に書いたものを読む。季節を替えると、色が入れ替わる（SeasonPicker） */
+const THEME = readTheme();
+
+function readTheme() {
+  const styles = getComputedStyle(document.documentElement);
+  const read = (name) => styles.getPropertyValue(`--${name}`).trim();
+  const colors = (name) => read(name).split(',').map((item) => item.trim().split(/\s+/)).map(([label, color]) => ({ label, color }));
+  return {
+    ink: read('ink'), inkSoft: read('ink-soft'), paper: read('paper'), grid: read('grid'), line: read('line'),
+    head: read('head'), headLine: read('head-line'),
+    accent: read('accent'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
+    wash: read('wash'), veil: read('veil'), season: document.documentElement.dataset.season,
+    sceneFull: parseFloat(read('scene-full')), sceneSlim: parseFloat(read('scene-slim')),
+    inks: colors('inks'), fills: colors('fills'),
+    font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
+    pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
+  };
+}
+
+const HEAD_W = THEME.headW;
+const HEAD_H = THEME.headH;
+const FONT = THEME.font;
+const PADDING = THEME.pad * 2; // 文字の左右のすき間を足したもの
+const STROKE_TIME = 250; // 筆で囲み終わるまでの、ミリ秒
+// 確定したときの動き。どれもミリ秒
+const BLOT_TIME = 240; // 1つのセルのにじみ
+const STEP_TIME = 130; // 次のセルへ移るまで
+const TRAIL_DELAY = 30; // 元のセルが動いてから、線を引き始めるまで
+const TRAIL_TIME = 120; // 線を引き終わるまで
+const TRAIL_STAY = 420; // 線を引き始めてから、消えるまで
+const GRIP = 4; // 見出しの境目を、つかめる近さ
+
+const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
+
+/** 枠に入る、数の文字。入らないか、日付にできない数なら null */
+function numberIn(value, format, fits) {
+  if (!format) return fitNumber(value, fits);
+  const text = formatValue(value, format);
+  return text !== null && fits(text) ? text : null;
+}
+
+/** 表をCanvasに描く。見えているセルだけを描く */
+class View {
+  constructor({ scroller, space, canvas }, sheet, selection, motion) {
+    Object.assign(this, { scroller, canvas, sheet, selection, motion });
+    this.g = canvas.getContext('2d');
+    this.copied = null; // コピー中の範囲。破線で囲む
+    this.ripple = null; // 確定したときに動くセル。{ cells: rippleOf の答え, start: 始めた時刻 }
+    this.isRippling = false; // まだ動いている途中か
+    this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
+    this.space = space;
+    this.framed = null; // 筆で囲んだ範囲
+    this.framedAt = -Infinity; // 囲みを変えた時刻
+    this.strokeFrom = -Infinity; // 筆を引き始めた時刻
+    this.isStroking = false; // まだ引いている途中か。途中なら、次のコマでも描く
+    this.layout();
+  }
+
+  /** スクロールできる広さを、表の大きさに合わせる */
+  layout() {
+    this.top = this.scroller.offsetTop; // 上に、風景、道具、数式バーがある
+    const width = HEAD_W + this.sheet.colInfo.total;
+    const height = HEAD_H + this.sheet.rowInfo.total;
+    if (this.width === width && this.height === height) return;
+    Object.assign(this, { width, height });
+    Object.assign(this.space.style, { width: `${width}px`, height: `${height}px` });
+  }
+
+  /** 列の見出しの下。ここからセルが始まる */
+  get bodyTop() {
+    return this.top + HEAD_H;
+  }
+
+  /** 表の見える所の下の端。スクロールバーは入れない */
+  get bottom() {
+    return this.top + this.scroller.clientHeight;
+  }
+
+  /** セルの位置と大きさ。ほかの位置も全部、表ではなく画面の左上から数える */
+  rect(row, col) {
+    const { rowInfo, colInfo } = this.sheet;
+    return {
+      x: HEAD_W + colInfo.startOf(col) - this.scroller.scrollLeft,
+      y: this.bodyTop + rowInfo.startOf(row) - this.scroller.scrollTop,
+      w: colInfo.sizeOf(col),
+      h: rowInfo.sizeOf(row),
+    };
+  }
+
+  /** 画面の位置にあるセル。表の外なら、はみ出した番号を返す */
+  cellAt(x, y) {
+    return {
+      row: this.sheet.rowInfo.at(y - this.bodyTop + this.scroller.scrollTop),
+      col: this.sheet.colInfo.at(x - HEAD_W + this.scroller.scrollLeft),
+    };
+  }
+
+  /** 見出しとスクロールバーを除いた、セルの見える所か */
+  inBody(x, y) {
+    return x >= HEAD_W && y >= this.bodyTop && x < this.scroller.clientWidth && y < this.bottom;
+  }
+
+  /** 画面の位置が見出しなら、行（row）と列（col）のどちらか。左上の角は all、見出しでなければ null */
+  headAt(x, y) {
+    if (x >= this.scroller.clientWidth || y < this.top || y >= this.bottom) return null;
+    if (y < this.bodyTop) return x < HEAD_W ? 'all' : 'col';
+    return x < HEAD_W ? 'row' : null;
+  }
+
+  /** 画面の位置で、つかめる見出しの境目 @returns {{ axis: 'row'|'col', n: number }|null} */
+  gripAt(x, y) {
+    const axis = this.headAt(x, y);
+    if (axis !== 'row' && axis !== 'col') return null;
+    const n = axis === 'col'
+      ? this.sheet.colInfo.edgeNear(x - HEAD_W + this.scroller.scrollLeft, GRIP)
+      : this.sheet.rowInfo.edgeNear(y - this.bodyTop + this.scroller.scrollTop, GRIP);
+    return n === null ? null : { axis, n };
+  }
+
+  /** 列の中身が全部入る幅。中身がなければ null */
+  fitWidth(col) {
+    const { g, sheet } = this;
+    let widest = 0;
+    g.save();
+    for (const [row] of sheet.cellsIn({ top: 0, left: col, bottom: MAX_ROWS - 1, right: col })) {
+      if (sheet.get(row, col) === null) continue;
+      g.font = sheet.styleAt(row, col).bold ? `bold ${FONT}` : FONT;
+      widest = Math.max(widest, g.measureText(oneLine(sheet.textAt(row, col))).width);
+    }
+    g.restore();
+    return widest ? clamp(Math.ceil(widest) + PADDING, MIN_SIZE, MAX_SIZE) : null;
+  }
+
+  /** セルが見える所までスクロールする。画面より大きいセルは、左上を見せる。rows や cols が false なら、その向きには動かさない */
+  reveal({ row, col }, { rows = true, cols = true } = {}) {
+    this.layout();
+    const s = this.scroller;
+    const { rowInfo, colInfo } = this.sheet;
+    const x = colInfo.startOf(col);
+    const y = rowInfo.startOf(row);
+    const left = cols ? Math.min(Math.max(s.scrollLeft, x + colInfo.sizeOf(col) + HEAD_W - s.clientWidth), x) : s.scrollLeft;
+    const top = rows ? Math.min(Math.max(s.scrollTop, y + rowInfo.sizeOf(row) + HEAD_H - s.clientHeight), y) : s.scrollTop;
+    if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
+  }
+
+  /** 見えているセルの範囲 @returns {Range} */
+  seen() {
+    const first = this.cellAt(HEAD_W, this.bodyTop);
+    const end = this.cellAt(this.scroller.clientWidth, this.bottom);
+    return { top: first.row, left: first.col, bottom: Math.min(end.row, MAX_ROWS - 1), right: Math.min(end.col, MAX_COLS - 1) };
+  }
+
+  draw() {
+    const { canvas, g, sheet, selection, top, bodyTop, bottom } = this;
+    const width = this.scroller.clientWidth;
+    const height = bottom - top;
+    const scale = devicePixelRatio || 1;
+    const pw = Math.round(width * scale);
+    const ph = Math.round(height * scale);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    g.setTransform(scale, 0, 0, scale, 0, -top * scale); // 画面の位置のまま描けるように
+    g.fillStyle = THEME.paper;
+    g.fillRect(0, top, width, height);
+    g.font = FONT;
+    g.textBaseline = 'middle';
+
+    const seen = this.seen();
+    const first = { row: seen.top, col: seen.left };
+    const last = { row: seen.bottom, col: seen.right };
+    const range = selection.range();
+    const now = performance.now();
+    const passed = this.ripplePassed(now);
+
+    g.save();
+    g.beginPath();
+    g.rect(HEAD_W, bodyTop, width - HEAD_W, bottom - bodyTop);
+    g.clip();
+    g.fillStyle = THEME.grid;
+    // 列を細くすると、表の外が見えることがある。そこには線を引かない
+    const corner = this.rect(last.row, last.col);
+    for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r + 1, 0).y - 1, corner.x + corner.w - HEAD_W, 1);
+    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, bodyTop, 1, corner.y + corner.h - bodyTop);
+    for (let r = first.row; r <= last.row; r++) {
+      for (let c = first.col; c <= last.col; c++) {
+        const { fill } = sheet.styleAt(r, c);
+        if (!fill) continue;
+        const { x, y, w, h } = this.rect(r, c);
+        g.fillStyle = fill;
+        g.fillRect(x - 1, y - 1, w + 1, h + 1); // まわりの線も隠す
+      }
+    }
+    this.drawSelectionFill(range);
+    if (this.isRippling) this.drawTrails(passed);
+    for (const [row, col] of sheet.cellsIn(seen)) {
+      const value = sheet.get(row, col);
+      if (value === null) continue;
+      const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
+      const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
+      // 墨が届くまでは、前の値を見せておく
+      if (t >= 0) this.drawValue(value, sheet.styleAt(row, col), this.rect(row, col), Math.min(1, t), keyOf(row, col));
+      else if (moving.was.value !== null) this.drawValue(moving.was.value, moving.was.style, this.rect(row, col));
+    }
+    if (this.copied) this.drawCopied(this.copied);
+    g.restore();
+
+    this.drawHeads(first, last, range, width);
+    this.drawBrushFrame(range, now);
+    if (this.guide) {
+      g.fillStyle = THEME.accent;
+      if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
+      else g.fillRect(0, this.guide.at - 1, width, 1);
+    }
+  }
+
+  /** 範囲の四角。画面の外は切り詰める（巨大な四角の破線は遅い） */
+  box({ top, left, bottom, right }) {
+    const a = this.rect(top, left);
+    const b = this.rect(bottom, right);
+    const x = Math.max(a.x, -20);
+    const y = Math.max(a.y, -20);
+    return {
+      x,
+      y,
+      w: Math.min(b.x + b.w, this.scroller.clientWidth + 20) - x,
+      h: Math.min(b.y + b.h, this.bottom + 20) - y,
+    };
+  }
+
+  drawSelectionFill(range) {
+    const { g } = this;
+    if (range.top === range.bottom && range.left === range.right) return;
+    const all = this.box(range);
+    if (all.w <= 0 || all.h <= 0) return;
+    // 塗ったセルの色が見えるように、薄く重ねる。入力するセルは抜く
+    const a = this.rect(this.selection.active.row, this.selection.active.col);
+    g.fillStyle = THEME.accentTint;
+    g.beginPath();
+    g.rect(all.x, all.y, all.w, all.h);
+    g.rect(a.x, a.y, a.w, a.h);
+    g.fill('evenodd');
+  }
+
+  /** 確定したときの動きが始まってからの時間。終わっていれば、isRippling を偽にする */
+  ripplePassed(now) {
+    const { ripple } = this;
+    this.isRippling = false;
+    if (!ripple || !this.motion.isOn) return 0;
+    ripple.start ??= now; // 重い計算のあとでも、最初の1枚から見せる
+    const steps = Math.max(...Array.from(ripple.cells.values(), ({ step }) => step));
+    const passed = Math.max(0, now - ripple.start);
+    this.isRippling = passed < steps * STEP_TIME + Math.max(BLOT_TIME, steps ? TRAIL_DELAY + TRAIL_STAY - STEP_TIME : 0);
+    return passed;
+  }
+
+  /** つられて変わったセルへ伝わる線。元のセルの下の罫線、次のセルの右の罫線に沿って、数字をよけて通る */
+  drawTrails(passed) {
+    const { g } = this;
+    const corner = (key) => {
+      const { x, y, w, h } = this.rect(Math.floor(key / MAX_COLS), key % MAX_COLS);
+      return [x + w - 3.5, y + h - 3.5];
+    };
+    for (const [key, { step, from }] of this.ripple.cells) {
+      const age = passed - (step - 1) * STEP_TIME - TRAIL_DELAY;
+      if (from === null || age <= 0 || age >= TRAIL_STAY) continue;
+      const [x1, y1] = corner(from);
+      const [x2, y2] = corner(key);
+      const [across, down] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
+      const drawn = Math.min(1, age / TRAIL_TIME) * (across + down);
+      const style = { width: 4, color: THEME.accent, seed: 31, alpha: 0.8 * Math.min(1, (TRAIL_STAY - age) / (TRAIL_TIME * 1.8)) };
+      if (across) paintBrush(g, x1, y1, x2, y1, { ...style, progress: Math.min(1, drawn / across) });
+      if (down && drawn > across) paintBrush(g, x2, y1, x2, y2, { ...style, progress: Math.min(1, (drawn - across) / down) });
+    }
+  }
+
+  /** 選んだ範囲を、筆の線で囲む。数字にかからないよう、外側に引く */
+  drawBrushFrame(range, now) {
+    const { g, bodyTop, bottom } = this;
+    const right = this.scroller.clientWidth;
+    const framed = [range.top, range.left, range.bottom, range.right].join();
+    if (this.framed !== framed) {
+      // 矢印キーの押し続けやドラッグのように、続けて変わる間は、引かずにすぐ囲む
+      if (this.framed && now - this.framedAt > STROKE_TIME) this.strokeFrom = now;
+      else this.strokeFrom = -Infinity;
+      this.framed = framed;
+      this.framedAt = now;
+    }
+    const passed = this.motion.isOn ? Math.min(1, Math.max(0, now - this.strokeFrom) / STROKE_TIME) : 1;
+    this.isStroking = passed < 1;
+    const drawn = (1 - (1 - passed) ** 2) * 4; // 4本を順に引く
+
+    const a = this.rect(range.top, range.left);
+    const b = this.rect(range.bottom, range.right);
+    const [x1, y1, x2, y2] = [a.x - 1, a.y - 1, b.x + b.w - 1, b.y + b.h - 1];
+    // 端のセルでは、線が見出しに少しかかる。見出しの下に隠れたセルでは、かけない
+    const clipX = a.x < HEAD_W ? HEAD_W : HEAD_W - 5;
+    const clipY = a.y < bodyTop ? bodyTop : bodyTop - 5;
+    if (x2 < clipX || y2 < clipY || x1 > right || y1 > bottom) return;
+    g.save();
+    g.beginPath();
+    g.rect(clipX, clipY, right - clipX, bottom - clipY);
+    g.clip();
+    const style = (i, seen) => ({ width: 3, color: THEME.accent, seed: i + 2, alpha: 1, progress: Math.min(1, drawn - i), seen });
+    const [left, top, w, h] = [x1 - 3, y1 - 3, x2 - x1 + 6, y2 - y1 + 6];
+    const seenX = [Math.max(0, clipX - left - 20), Math.min(w, right - left + 20)];
+    const seenY = [Math.max(0, clipY - top - 20), Math.min(h, bottom - top + 20)];
+    const back = ([from, to], length) => [length - to, length - from];
+    if (drawn > 0) paintBrush(g, left, y1 - 1, left + w, y1 - 1, style(0, seenX));
+    if (drawn > 1) paintBrush(g, x2 + 1, top, x2 + 1, top + h, style(1, seenY));
+    if (drawn > 2) paintBrush(g, left + w, y2 + 1, left, y2 + 1, style(2, back(seenX, w)));
+    if (drawn > 3) paintBrush(g, x1 - 1, top + h, x1 - 1, top, style(3, back(seenY, h)));
+    g.restore();
+  }
+
+  /** コピー中の範囲を、破線で囲む */
+  drawCopied(range) {
+    const { g } = this;
+    const { x, y, w, h } = this.box(range);
+    if (w <= 0 || h <= 0) return;
+    g.strokeStyle = THEME.accent;
+    g.lineWidth = 1.5;
+    g.setLineDash([5, 3]);
+    g.strokeRect(x, y, w - 1, h - 1);
+    g.setLineDash([]);
+  }
+
+  /** t は、にじみの進み具合。1 でくっきりする。seed は、にじみの模様の番号 */
+  drawValue(value, style, { x, y, w, h }, t = 1, seed = 0) {
+    const { g } = this;
+    g.save();
+    if (style.bold) g.font = `bold ${FONT}`;
+    const isNumber = typeof value === 'number';
+    const fits = (text) => g.measureText(text).width <= w - PADDING;
+    // 途中で切れた数字は、別の数字に見えてしまう
+    const text = isNumber
+      ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width)))
+      : oneLine(toText(value));
+    const align = style.align ?? (isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'); // 真偽とエラーは中央
+    g.beginPath();
+    g.rect(x, y, w - 1, h - 1);
+    g.clip();
+    g.fillStyle = style.color ?? THEME.ink;
+    g.textAlign = align;
+    const at = { right: x + w - THEME.pad - 1, left: x + THEME.pad, center: x + w / 2 }[align];
+    if (t < 1) {
+      const width = Math.min(g.measureText(text).width, w);
+      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], y + h / 2, t, { width, color: g.fillStyle, seed });
+      const clear = 1 - (1 - t) ** 2;
+      g.shadowColor = g.fillStyle;
+      g.shadowBlur = (1 - clear) * 12;
+      g.globalAlpha = 0.3 + 0.7 * clear;
+    }
+    g.fillText(text, at, y + h / 2 + 0.5);
+    g.restore();
+  }
+
+  drawHeads(first, last, range, width) {
+    const { g, top, bodyTop } = this;
+    const height = this.bottom - top;
+    g.fillStyle = THEME.head;
+    g.fillRect(0, top, width, HEAD_H);
+    g.fillRect(0, top, HEAD_W, height);
+    g.font = THEME.headFont;
+    g.textAlign = 'center';
+
+    g.save();
+    g.beginPath();
+    g.rect(HEAD_W, top, width, HEAD_H);
+    g.clip();
+    for (let c = first.col; c <= last.col; c++) {
+      const { x, w } = this.rect(0, c);
+      this.drawHead(colName(c), x, top, w, HEAD_H, c >= range.left && c <= range.right);
+    }
+    g.restore();
+
+    g.save();
+    g.beginPath();
+    g.rect(0, bodyTop, HEAD_W, height);
+    g.clip();
+    for (let r = first.row; r <= last.row; r++) {
+      const { y, h } = this.rect(r, 0);
+      this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
+    }
+    g.restore();
+
+    g.fillStyle = THEME.line;
+    g.fillRect(HEAD_W - 1, top, 1, height);
+    g.fillRect(0, bodyTop - 1, width, 1);
+  }
+
+  drawHead(text, x, y, w, h, selected) {
+    const { g } = this;
+    if (selected) {
+      g.fillStyle = THEME.accentSoft;
+      g.fillRect(x, y, w, h);
+    }
+    g.fillStyle = THEME.headLine;
+    g.fillRect(x + w - 1, y, 1, h);
+    g.fillRect(x, y + h - 1, w, 1);
+    g.fillStyle = selected ? THEME.accent : THEME.inkSoft;
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip(); // 細い行や列で、隣の見出しにかぶらないように
+    g.fillText(text, x + w / 2, y + h / 2 + 0.5);
+    g.restore();
+  }
+}
+
+/** 色の見本。null は、色を決めていない */
+function swatch(color) {
+  const box = document.createElement('span');
+  box.className = 'swatch';
+  box.style.background = color ?? '';
+  return box;
+}
+
+/** 書式の道具の並び。押されたことを伝え、選んだセルの書式を見せるだけ。書式を変えるのは Input */
+class Toolbar {
+  constructor(element) {
+    this.element = element;
+    this.buttons = Object.fromEntries(Array.from(element.querySelectorAll('[data-tool]'), (button) => [button.dataset.tool, button]));
+  }
+
+  /** @param {(tool: string, x: number, y: number) => void} press メニューを出す場所も渡す */
+  onPress(press) {
+    for (const [tool, button] of Object.entries(this.buttons)) {
+      button.addEventListener('click', () => {
+        const { left, bottom } = button.getBoundingClientRect();
+        press(tool, left, bottom + 2);
+      });
+    }
+  }
+
+  /** @param {Style} style */
+  show({ bold, color, fill, align, format }) {
+    const { buttons } = this;
+    const pressed = { bold, left: align === 'left', center: align === 'center', right: align === 'right' };
+    for (const [tool, on] of Object.entries(pressed)) buttons[tool].setAttribute('aria-pressed', String(on));
+    buttons.color.firstChild.style.background = color ?? THEME.ink;
+    buttons.fill.firstChild.style.background = fill ?? '';
+    buttons.format.textContent = formatChoice(format)?.name ?? 'そのほか';
+  }
+}
+
+/** ブラウザに覚えてもらった文字。なければ null。設定で、読み書きを断られることがある */
+function recall(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** ブラウザに覚えてもらう。断られても、いまの画面はそのまま動く */
+function remember(key, text) {
+  try {
+    localStorage.setItem(key, text);
+  } catch {
+    // 次に開いたときは、はじめの状態になる
+  }
+}
+
+const MOTION_KEY = 'masume-motion';
+
+/** 「演出」の入り切り。切ると、動きの途中を見せずに、すぐ終わりの形にする */
+class Motion {
+  constructor(button) {
+    this.button = button;
+    this.changed = () => {};
+    const still = matchMedia('(prefers-reduced-motion: reduce)'); // OSの、動きを減らす設定
+    this.set(!still.matches && recall(MOTION_KEY) !== 'off');
+    still.addEventListener('change', () => this.set(!still.matches));
+    button.addEventListener('click', () => {
+      this.set(!this.isOn);
+      remember(MOTION_KEY, this.isOn ? 'on' : 'off');
+    });
+  }
+
+  set(isOn) {
+    this.isOn = isOn;
+    this.button.setAttribute('aria-pressed', String(isOn));
+    this.button.textContent = isOn ? '演出 入' : '演出 切';
+    this.changed();
+  }
+}
+
+const SEASON_KEY = 'masume-season';
+
+/** 季節の切り替え。選んだ季節は、ブラウザが覚える */
+class SeasonPicker {
+  constructor(element) {
+    this.buttons = Array.from(element.children);
+    this.changed = () => {};
+    for (const button of this.buttons) button.addEventListener('click', () => this.choose(button.dataset.season));
+    this.show(this.saved() ?? seasonOf(new Date().getMonth() + 1));
+  }
+
+  /** 前に選んだ季節。なければ null */
+  saved() {
+    const season = recall(SEASON_KEY);
+    return SEASONS.includes(season) ? season : null;
+  }
+
+  choose(season) {
+    remember(SEASON_KEY, season);
+    this.show(season);
+    this.changed();
+  }
+
+  show(season) {
+    document.documentElement.dataset.season = season;
+    Object.assign(THEME, readTheme());
+    for (const button of this.buttons) button.setAttribute('aria-pressed', String(button.dataset.season === season));
+  }
+}
+
+/** 和紙を1枚だけ描いて、背景に並べる */
+function layWashi() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 640;
+  paintWashi(canvas.getContext('2d'), canvas.width);
+  // 絵そのものを文字にして渡すと、箱を動かすたびに長い文字を読み直して遅くなる。短い名前で渡す
+  canvas.toBlob((blob) => {
+    if (blob) document.documentElement.style.setProperty('--washi', `url(${URL.createObjectURL(blob)})`);
+  });
+}
+
+const SCENE_TIME = 280; // 風景が細くなるまでの、ミリ秒
+
+/** 表の上の風景。表を下へ送ると細くなり、一番上に戻すと戻る。高さが変わるたびに moved を呼ぶ */
+class Scenery {
+  constructor(element, motion) {
+    this.canvas = element.querySelector('canvas');
+    this.motion = motion;
+    this.slim = false; // これから向かう形
+    this.at = 0; // いまの形。0 で元の高さ、1 で細い
+    this.frame = 0;
+    this.last = 0;
+    this.moved = () => {};
+    this.isHeld = () => false; // 表をつかんでいる間は、止めて待つ
+    element.addEventListener('mousedown', (e) => e.preventDefault()); // 入力欄からフォーカスを外さない
+  }
+
+  get isMoving() {
+    return this.at !== Number(this.slim);
+  }
+
+  /** 表の位置に合わせる */
+  follow(scrollTop) {
+    this.paint();
+    this.slim = staysSlim(this.slim, scrollTop);
+    if (!this.isMoving || this.frame) return;
+    this.last = performance.now();
+    this.frame = requestAnimationFrame((now) => this.step(now));
+  }
+
+  step(now) {
+    this.frame = 0;
+    const passed = Math.max(0, Math.min(now - this.last, 50));
+    this.last = now;
+    if (!this.isMoving) return;
+    if (!this.isHeld()) this.moveTo(this.motion.isOn ? clamp(this.at + ((this.slim ? 1 : -1) * passed) / SCENE_TIME, 0, 1) : Number(this.slim));
+    if (this.isMoving && !this.frame) this.frame = requestAnimationFrame((next) => this.step(next));
+  }
+
+  /** 動きを待たずに、終わりの形にする */
+  settle() {
+    if (this.isMoving) this.moveTo(Number(this.slim));
+  }
+
+  moveTo(at) {
+    this.at = at;
+    const eased = at * at * (3 - 2 * at);
+    const { style } = document.documentElement;
+    style.setProperty('--slim', String(eased));
+    // 半端な高さだと、表の線がにじむ
+    style.setProperty('--scene-h', `${Math.round(THEME.sceneFull + (THEME.sceneSlim - THEME.sceneFull) * eased)}px`);
+    this.moved();
+  }
+
+  /** 風景を描く。幅か季節が変わったときだけ */
+  paint() {
+    const scale = devicePixelRatio || 1;
+    const picture = [innerWidth, scale, THEME.season].join();
+    if (this.picture === picture) return;
+    this.picture = picture;
+    this.canvas.width = Math.round(innerWidth * scale);
+    this.canvas.height = Math.round(THEME.sceneFull * scale);
+    const g = this.canvas.getContext('2d');
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    paintScene(g, innerWidth, THEME.sceneFull, THEME.season, [THEME.wash, THEME.veil]);
+  }
+}
+
+/** 押した所に出るメニュー。フォーカスは入力欄に残し、キーは Input から受け取る */
+class Menu {
+  constructor(element) {
+    this.element = element;
+    this.items = [];
+    this.at = -1; // 選んでいる項目。なければ -1
+    element.addEventListener('mousedown', (e) => e.preventDefault());
+    element.addEventListener('contextmenu', (e) => e.preventDefault());
+    element.addEventListener('mousemove', (e) => this.choose(this.items.findIndex(({ line }) => line === e.target)));
+    element.addEventListener('mouseleave', () => this.choose(-1));
+    // 右ボタンで開いて、そのまま放しただけでは選ばない
+    element.addEventListener('click', () => this.run());
+  }
+
+  get isOpen() {
+    return !this.element.hidden;
+  }
+
+  /**
+   * checked は、いま選ばれている項目か。color は、色の見本。どちらも、要る項目だけに付ける
+   * @param {string} name @param {{ label: string, run: () => void, checked?: boolean, color?: string|null }[]} items
+   */
+  open(name, items, x, y, at = -1) {
+    this.element.setAttribute('aria-label', name);
+    this.items = items.map((item) => {
+      const line = document.createElement('div');
+      line.setAttribute('role', 'checked' in item ? 'menuitemradio' : 'menuitem');
+      if ('checked' in item) line.setAttribute('aria-checked', String(item.checked));
+      if ('color' in item) line.append(swatch(item.color));
+      line.append(item.label);
+      return { ...item, line };
+    });
+    this.element.replaceChildren(...this.items.map(({ line }) => line));
+    this.element.hidden = false;
+    const { offsetWidth, offsetHeight } = this.element;
+    Object.assign(this.element.style, { left: `${Math.max(0, Math.min(x, innerWidth - offsetWidth))}px`, top: `${Math.max(0, Math.min(y, innerHeight - offsetHeight))}px` });
+    this.choose(at);
+  }
+
+  close() {
+    this.element.hidden = true;
+  }
+
+  choose(at) {
+    this.at = at;
+    this.items.forEach(({ line }, i) => line.classList.toggle('chosen', i === at));
+  }
+
+  run() {
+    const item = this.items[this.at];
+    if (!item) return;
+    this.close();
+    item.run();
+  }
+
+  /** 開いている間のキー @returns {boolean} メニューの操作に使ったか */
+  onKey(key) {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[key];
+    const count = this.items.length;
+    if (step) this.choose(this.at < 0 ? (step > 0 ? 0 : count - 1) : (this.at + step + count) % count);
+    else if (key === 'Enter') this.run();
+    else if (key === 'Escape') this.close();
+    else return false;
+    return true;
+  }
+}
+
+const TREE_W = 76;
+const TREE_H = 64;
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** 選んだセルの式を、木の形で見せるパネル */
+class TreePanel {
+  constructor(element) {
+    this.element = element;
+    [this.button, this.body] = element.children;
+    this.report = null;
+    element.addEventListener('mousedown', (e) => e.preventDefault()); // 入力欄からフォーカスを外さない
+    this.button.addEventListener('click', () => {
+      this.body.hidden = !this.body.hidden;
+      this.button.setAttribute('aria-expanded', String(!this.body.hidden));
+      this.draw();
+    });
+  }
+
+  /** @param {Report|null} report 式のセルでなければ null */
+  show(report) {
+    this.report = report;
+    this.element.hidden = !report;
+    this.draw();
+  }
+
+  /** 選んだセルに重ならないよう、左右の反対側へ寄る */
+  avoid(x, width) {
+    const onLeft = x > width / 2;
+    Object.assign(this.element.style, { left: onLeft ? `${HEAD_W + 12}px` : 'auto', right: onLeft ? 'auto' : '24px' });
+  }
+
+  draw() {
+    if (!this.report || this.body.hidden) return;
+    const tree = layoutTree(this.report);
+    this.body.replaceChildren(tree ? this.picture(tree) : `式が大きいので、木を描けません（${MAX_TREE}個まで）`);
+  }
+
+  picture({ nodes, columns, rows }) {
+    const make = (name, attributes, ...children) => {
+      const element = document.createElementNS(SVG, name);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      element.append(...children);
+      return element;
+    };
+    const center = ({ x, depth }) => [(x + 0.5) * TREE_W, depth * TREE_H + 16];
+    const cut = (text) => ([...text].length > 8 ? `${[...text].slice(0, 7).join('')}…` : text);
+    const lines = nodes.filter((n) => n.parent).map((n) => {
+      const [x1, y1] = center(n.parent);
+      const [x2, y2] = center(n);
+      return make('line', { x1, y1: y1 + 32, x2, y2 });
+    });
+    const boxes = nodes.map((n) => {
+      const [x, y] = center(n);
+      const box = make('g', { class: [n.value !== null && 'step', n.isError && 'error', n.isCause && 'cause'].filter(Boolean).join(' ') });
+      box.append(make('rect', { x: x - 34, y: y - 13, width: 68, height: 26, rx: 13 }), make('text', { x, y }, cut(n.label)));
+      if (n.value !== null) box.append(make('text', { x, y: y + 23, class: 'answer' }, `${n.isError ? '' : '= '}${cut(n.value)}`));
+      return box;
+    });
+    const width = columns * TREE_W;
+    const height = (rows - 1) * TREE_H + 52;
+    return make('svg', { width, height, viewBox: `0 0 ${width} ${height}` }, ...lines, ...boxes);
+  }
+}
+
+// ---- input.js ----
+const IS_MAC = /Mac/.test(navigator.platform);
+const ALIGNS = ['left', 'center', 'right'];
+const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+/**
+ * 行や列を足すキー（1）か、消すキー（-1）か。どちらでもなければ 0。
+ * Mac では、Cmd を押すと Shift の効かない文字が届くことがある。日本語配列の「+」は「;」のキー
+ */
+function spliceKey(e) {
+  if (e.key === '-' && !e.shiftKey) return -1;
+  const plus = e.key === '+' || (e.shiftKey && ((e.key === '=' && e.code === 'Equal') || (e.key === ';' && e.code === 'Semicolon')));
+  return plus ? 1 : 0;
+}
+
+/** 表示形式を変えるキー（Ctrl + Shift + 数字など）。違うキーなら undefined。記号は配列で変わるので、数字のキーの場所で見る */
+function formatKey(e) {
+  if (!e.shiftKey) return undefined;
+  if (e.key === '~') return null;
+  return { Digit1: FORMATS.comma, Digit3: FORMATS.date, Digit4: FORMATS.yen, Digit5: FORMATS.percent }[e.code];
+}
+
+/**
+ * キー操作、マウス、文字の入力。
+ * 入力欄は常に選んだセルの上にあり、打ち始めたときだけ見える。
+ * こうすると、日本語変換の1文字目を取りこぼさない。
+ * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
+ */
+class Input {
+  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, sheet, history, view, selection });
+    this.field = editor;
+    this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
+    this.startText = '';
+    this.clip = null; // このアプリの中でコピーしたもの
+    this.drag = null; // 範囲を選んでいるときの、マウスの場所
+    this.ripple = null; // 確定したときの動き。始めたときの history.version も持つ
+    this.sizing = null; // 幅や高さを変えているときの、行や列
+    this.frame = 0;
+    this.openTool = null; // 最後にメニューを開いた道具
+    this.pressedOpen = null;
+    this.told = {}; // いま説明を出しているセル
+
+    for (const [field, other] of [[editor, bar], [bar, editor]]) {
+      field.addEventListener('input', () => {
+        if (field !== this.field) return; // 終えたあとに届いた、変換の残り
+        message.hidden = true;
+        this.begin('type');
+        other.value = field.value;
+      });
+      field.addEventListener('blur', (e) => {
+        if (e.relatedTarget === other) return; // もう一方の欄で、編集を続ける
+        this.commit();
+        setTimeout(() => document.hasFocus() && this.field.focus({ preventScroll: true }));
+      });
+      field.addEventListener('keydown', (e) => this.onKey(e));
+    }
+    editor.addEventListener('focus', () => (this.field = editor));
+    bar.addEventListener('focus', () => {
+      this.field = bar;
+      if (this.mode) this.toEdit();
+      else this.editCurrent();
+    });
+    bar.parentElement.addEventListener('mousedown', (e) => {
+      menu.close();
+      if (e.target !== bar) e.preventDefault(); // 入力欄からフォーカスを外さない
+    });
+    tools.element.addEventListener('mousedown', (e) => {
+      this.pressedOpen = menu.isOpen ? this.openTool : null; // 開いているメニューの道具をもう一度押したら、閉じるだけにする
+      menu.close();
+      e.preventDefault();
+    });
+    tools.onPress((tool, x, y) => {
+      if (tool !== this.pressedOpen) this.useTool(tool, x, y);
+    });
+    scenery.isHeld = () => Boolean(this.drag || this.sizing || menu.isOpen);
+    scenery.moved = () => this.paint(); // 高さと表を同じコマで直す。遅れると、表が消えて見える
+    seasons.changed = motion.changed = () => this.refresh();
+    editor.addEventListener('compositionstart', () => this.begin('type'));
+    editor.addEventListener('compositionend', () => {
+      if (this.mode === 'type' && editor.value === '') this.end(); // 変換を取りやめた
+    });
+    editor.addEventListener('copy', (e) => this.onCopy(e, false));
+    editor.addEventListener('cut', (e) => this.onCopy(e, true));
+    editor.addEventListener('paste', (e) => this.onPaste(e));
+    editor.addEventListener('wheel', (e) => view.scroller.scrollBy(e.deltaX, e.deltaY), { passive: true });
+
+    view.scroller.addEventListener('mousedown', (e) => this.onDown(e));
+    view.scroller.addEventListener('dblclick', (e) => this.onDouble(e));
+    view.scroller.addEventListener('contextmenu', (e) => this.onMenu(e));
+    view.scroller.addEventListener('scroll', () => {
+      if (!this.isShown()) this.refresh(); // 自分で動かしたあとに届いた知らせなら、開いたメニューを閉じない
+    });
+    addEventListener('mousemove', (e) => this.onDrag(e));
+    addEventListener('mouseup', () => {
+      this.applySize();
+      this.endDrag();
+    });
+    addEventListener('blur', () => {
+      this.endDrag();
+      menu.close();
+    });
+    addEventListener('focus', () => this.field.focus({ preventScroll: true }));
+    addEventListener('resize', () => this.refresh());
+
+    this.refresh();
+    editor.focus({ preventScroll: true });
+  }
+
+  // ---- 文字の入力 ----
+
+  begin(mode) {
+    if (this.mode) return;
+    this.mode = mode;
+    this.message.hidden = true;
+    this.editor.classList.add('editing');
+    this.view.reveal(this.selection.active);
+    this.refresh();
+  }
+
+  end() {
+    this.mode = null;
+    if (this.field === this.bar) {
+      this.field = this.editor;
+      this.editor.focus({ preventScroll: true }); // 変換が残っていても、ここで終わる
+    }
+    this.editor.value = '';
+    this.editor.classList.remove('editing');
+    this.message.hidden = true;
+    this.refresh();
+  }
+
+  editCurrent() {
+    if (this.mode) return;
+    const { row, col } = this.selection.active;
+    this.editor.value = editText(this.sheet, row, col);
+    this.bar.value = this.editor.value;
+    this.startText = this.editor.value;
+    this.begin('edit');
+  }
+
+  /** 打ち始めた入力を、矢印キーで文字の中を動ける編集に変える */
+  toEdit() {
+    if (this.mode === 'type') this.startText = null;
+    this.mode = 'edit';
+  }
+
+  /** @returns {boolean} 式が読めず、編集を続けるときは false */
+  commit() {
+    if (!this.mode) return true;
+    const text = this.field.value;
+    // 開いて閉じただけなら変えない（文字の "480" が数値になるのを防ぐ）
+    if (this.mode === 'type' || text !== this.startText) {
+      const { row, col } = this.selection.active;
+      let cell;
+      try {
+        cell = enterCell(this.sheet, row, col, text);
+      } catch (e) {
+        if (!(e instanceof ReadError)) throw e;
+        this.explain(text, e);
+        return false;
+      }
+      this.setCells([[row, col, cell]]);
+    }
+    this.end();
+    return true;
+  }
+
+  /** 読めない所に印を付けて理由を出し、編集を続ける。ここからは、矢印キーで直す所へ動ける */
+  explain(text, error) {
+    this.toEdit();
+    this.say(text, error);
+    this.view.reveal(this.selection.active);
+    this.refresh();
+  }
+
+  /** 式の写しと理由を、セルの下に出す */
+  say(text, { message, start, end }) {
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(start, end);
+    const formula = document.createElement('code');
+    // 長い式では、印の近くだけを出す
+    const from = Math.max(0, start - 40);
+    formula.append((from ? '…' : '') + text.slice(from, start), mark, text.slice(end, end + 40) + (end + 40 < text.length ? '…' : ''));
+    this.message.replaceChildren(formula, message);
+    this.message.hidden = false;
+  }
+
+  /** 選んだセルの書式を道具に、番地と式を数式バーに、エラーの説明と木をそれぞれの場所に出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
+  tell() {
+    const { mode, told, history } = this;
+    if (mode) return (this.told = {});
+    const { row, col } = this.selection.active;
+    const cell = this.sheet.getCell(row, col);
+    const { top, left, bottom, right } = this.selection.range();
+    const single = top === bottom && left === right;
+    if (told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
+    this.told = { row, col, cell, single, version: history.version };
+    this.tools.show(this.sheet.styleAt(row, col));
+    this.address.textContent = colName(col) + (row + 1);
+    this.bar.value = editText(this.sheet, row, col);
+    const report = cell?.formula ? inspectFormula(cell.formula, (r, c) => this.sheet.get(r, c), this.sheet.answers.loopOf(row, col)) : null;
+    const reason = report && single ? explainError(report) : null;
+    if (reason) this.say(report.text, reason);
+    else this.message.hidden = true;
+    this.tree.show(report);
+  }
+
+  setCells(cells, lines = {}) {
+    const { sheet, history, view } = this;
+    const seen = view.motion.isOn ? view.seen() : null;
+    const before = seen && looksIn(sheet, seen);
+    history.run({ name: 'setCells', sheet: sheet.id, cells, ...lines });
+    const moving = seen && rippleOf(sheet, seen, before, cells.map(([row, col]) => keyOf(row, col)));
+    if (moving) this.ripple = { cells: moving, version: history.version };
+  }
+
+  // ---- キー ----
+
+  onKey(e) {
+    if (e.isComposing || e.keyCode === 229) return; // 変換中のEnterは、確定に使う
+    const { selection, sheet } = this;
+    const command = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (this.menu.isOpen && this.menu.onKey(e.key)) return e.preventDefault();
+
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      if (!this.commit()) return e.preventDefault();
+      const step = e.shiftKey ? -1 : 1;
+      selection.advance(e.key === 'Enter' ? step : 0, e.key === 'Tab' ? step : 0);
+      this.view.reveal(selection.active);
+    } else if (e.key === 'Escape') {
+      if (this.sizing) this.endDrag();
+      else if (this.mode) this.end();
+      else this.clip = null;
+    } else if (ARROWS[e.key] && this.mode !== 'edit') {
+      if (!this.commit()) return e.preventDefault();
+      const [dr, dc] = ARROWS[e.key];
+      selection.move(sheet, dr, dc, { extend: e.shiftKey, jump: command });
+      const range = selection.range();
+      this.view.reveal(selection.head, { rows: dr !== 0 || !isWholeCols(range), cols: dc !== 0 || !isWholeRows(range) });
+    } else if (this.mode) {
+      return;
+    } else if (e.key === 'F2') {
+      this.editCurrent();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      this.setCells(Array.from(sheet.cellsIn(selection.range()), ([row, col, cell]) => [row, col, withStyle(null, cell.style)]));
+    } else if (command && key === 'z') {
+      this.show(e.shiftKey ? this.history.redo() : this.history.undo());
+    } else if (e.ctrlKey && key === 'y') {
+      this.show(this.history.redo());
+    } else if (command && key === 'b' && !e.shiftKey && !e.altKey) {
+      this.useTool('bold');
+    } else if (command && !e.altKey && !e.shiftKey && key === '1') {
+      e.preventDefault(); // ブラウザのタブの切り替えを止める
+      return this.openStyleMenu();
+    } else if (command && !e.altKey && formatKey(e) !== undefined) {
+      this.setStyle({ format: formatKey(e) });
+    } else if (command && !e.altKey && spliceKey(e)) {
+      e.preventDefault(); // ブラウザの拡大と縮小を止める
+      return this.spliceByKey(spliceKey(e));
+    } else {
+      return;
+    }
+    e.preventDefault();
+    this.refresh();
+  }
+
+  /** 取り消しで変わった場所を選んで見せる */
+  show(place) {
+    if (!place) return;
+    const { range } = place;
+    this.selection.select(range);
+    this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
+  }
+
+  // ---- マウス ----
+
+  onDown(e) {
+    const { scroller } = this.view;
+    if (e.clientX >= scroller.clientWidth || e.clientY >= this.view.bottom) return; // スクロールバー
+    e.preventDefault(); // 入力欄からフォーカスを外さない
+    this.menu.close();
+    this.field.focus({ preventScroll: true });
+    // Mac の Ctrl + クリックは、右クリックと同じ
+    if (e.button !== 0 || (IS_MAC && e.ctrlKey && this.view.headAt(e.clientX, e.clientY)) || !this.commit()) return;
+    const grip = this.view.gripAt(e.clientX, e.clientY);
+    if (grip) return this.startSizing(grip, e);
+    const at = this.view.cellAt(e.clientX, e.clientY);
+    const head = this.view.headAt(e.clientX, e.clientY);
+    if (head === 'all') {
+      this.selection.select({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 });
+      return this.refresh();
+    }
+    if (head) this.selection.selectLines(head, clamp(at[head], 0, this.sheet.linesOf(head).count - 1), e.shiftKey);
+    else if (e.shiftKey) this.selection.extendTo(at.row, at.col);
+    else this.selection.moveTo(at.row, at.col);
+    this.drag = { x: e.clientX, y: e.clientY, head };
+    // 表の外までドラッグしたら、マウスを止めていてもスクロールを続ける
+    this.dragTimer = setInterval(() => {
+      if (this.isOutside()) this.dragTo();
+    }, 40);
+    this.refresh();
+  }
+
+  onDouble(e) {
+    if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
+    const grip = this.view.gripAt(e.clientX, e.clientY);
+    if (!grip || this.mode) return;
+    // 行は、いまは文字の大きさが1つなので、ふつうの高さに戻すだけ
+    if (grip.axis === 'row') this.setSizes('row', this.linesToSize(grip).map((n) => [n, null]));
+    else this.setSizes('col', this.linesToSize(grip).map((n) => [n, this.view.fitWidth(n)]).filter(([, width]) => width));
+    this.refresh();
+  }
+
+  onDrag(e) {
+    if (!this.drag && !this.sizing) {
+      const grip = this.view.gripAt(e.clientX, e.clientY);
+      const head = this.view.headAt(e.clientX, e.clientY);
+      this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head ? 'default' : '';
+      return;
+    }
+    if (!(e.buttons & 1)) return this.endDrag();
+    if (this.sizing) return this.dragSize(e);
+    this.drag = { x: e.clientX, y: e.clientY, head: this.drag.head };
+    this.dragTo();
+  }
+
+  /** ドラッグが、セルの見える所の外に出たか。見出しのドラッグでは、その並びの向きだけを見る */
+  isOutside() {
+    const { x, y, head } = this.drag;
+    return !this.view.inBody(head === 'row' ? HEAD_W : x, head === 'col' ? this.view.bodyTop : y);
+  }
+
+  dragTo() {
+    const axis = this.drag.head;
+    const { head } = this.selection;
+    const at = this.view.cellAt(this.drag.x, this.drag.y);
+    const row = axis === 'col' ? head.row : clamp(at.row, 0, MAX_ROWS - 1);
+    const col = axis === 'row' ? head.col : clamp(at.col, 0, MAX_COLS - 1);
+    if (row === head.row && col === head.col) return;
+    this.selection.extendTo(row, col);
+    if (this.isOutside()) this.view.reveal(this.selection.head, { rows: axis !== 'col', cols: axis !== 'row' });
+    this.refresh();
+  }
+
+  endDrag() {
+    clearInterval(this.dragTimer);
+    this.drag = null;
+    if (!this.sizing) return;
+    this.sizing = null;
+    this.view.guide = null;
+    this.refresh();
+  }
+
+  // ---- 行の高さと列の幅 ----
+
+  startSizing({ axis, n }, e) {
+    const size = this.sheet.linesOf(axis).sizeOf(n);
+    const mouse = axis === 'col' ? e.clientX : e.clientY;
+    // つかんだ所と境目の、わずかなずれを保つ
+    this.sizing = { axis, n, size, from: size, slip: this.startOnScreen(axis, n) + size - mouse };
+  }
+
+  startOnScreen(axis, n) {
+    return axis === 'col' ? this.view.rect(0, n).x : this.view.rect(n, 0).y;
+  }
+
+  /** 動かしている間は線だけを出し、放したときに変える */
+  dragSize(e) {
+    const { axis, n, slip } = this.sizing;
+    const start = this.startOnScreen(axis, n);
+    const size = clamp(Math.round((axis === 'col' ? e.clientX : e.clientY) + slip - start), MIN_SIZE, MAX_SIZE);
+    this.sizing.size = size;
+    this.view.guide = { axis, at: start + size };
+    this.refresh();
+  }
+
+  applySize() {
+    if (!this.sizing) return;
+    const { axis, size, from } = this.sizing;
+    if (size !== from) this.setSizes(axis, this.linesToSize(this.sizing).map((line) => [line, size]));
+  }
+
+  /** 境目をつかんだとき、大きさの変わる行や列。まるごと選んだ中の1つなら、選んだ全部 */
+  linesToSize({ axis, n }) {
+    const range = this.selection.range();
+    const [whole, first, last] = axis === 'col' ? [isWholeCols(range), range.left, range.right] : [isWholeRows(range), range.top, range.bottom];
+    return whole && n >= first && n <= last ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [n];
+  }
+
+  setSizes(axis, sizes) {
+    this.history.run({ name: axis === 'row' ? 'setRowInfo' : 'setColInfo', sheet: this.sheet.id, sizes });
+  }
+
+  // ---- 行と列の追加と削除 ----
+
+  /** 見出しの右クリック。選んだ行や列の中ならそのまま、外なら押した所を選び直す */
+  onMenu(e) {
+    const head = this.view.headAt(e.clientX, e.clientY);
+    if (!head) return;
+    e.preventDefault();
+    if (head === 'all' || !this.commit()) return;
+    const n = this.view.cellAt(e.clientX, e.clientY)[head];
+    if (n < 0 || n >= this.sheet.linesOf(head).count) return;
+    const range = this.selection.range();
+    const inside = head === 'row' ? isWholeRows(range) && n >= range.top && n <= range.bottom : isWholeCols(range) && n >= range.left && n <= range.right;
+    if (!inside) this.selection.selectLines(head, n);
+    this.refresh();
+    this.menu.open('行と列', [this.spliceItem(head, 1), this.spliceItem(head, -1)], e.clientX, e.clientY);
+  }
+
+  /** @param {number} sign 足すなら 1、消すなら -1 */
+  spliceByKey(sign) {
+    const range = this.selection.range();
+    if (isWholeRows(range)) return this.splice('row', sign);
+    if (isWholeCols(range)) return this.splice('col', sign);
+    // セルを選んでいるときは、行か列かを聞く
+    this.openAtCell('行と列', () => [this.spliceItem('row', sign), this.spliceItem('col', sign)]);
+  }
+
+  /** 選んだ範囲の、最初の番号と数 */
+  selectedLines(axis) {
+    const { top, left, bottom, right } = this.selection.range();
+    return axis === 'row' ? { at: top, count: bottom - top + 1 } : { at: left, count: right - left + 1 };
+  }
+
+  spliceItem(axis, sign) {
+    const { count } = this.selectedLines(axis);
+    const unit = axis === 'row' ? '行' : '列';
+    return { label: sign > 0 ? `${axis === 'row' ? '上' : '左'}に${count}${unit}追加` : `${count}${unit}を削除`, run: () => this.splice(axis, sign) };
+  }
+
+  splice(axis, sign) {
+    const { at, count } = this.selectedLines(axis);
+    if (sign > 0 && overflows(this.sheet, axis, count)) {
+      alert(`表の${axis === 'row' ? '下' : '右'}の端にある中身がはみ出すので、${axis === 'row' ? '行' : '列'}を追加できません。`);
+      return;
+    }
+    const verb = sign > 0 ? 'insert' : 'delete';
+    this.history.run({ name: verb + (axis === 'row' ? 'Rows' : 'Cols'), sheet: this.sheet.id, at, count });
+    this.selection.select(bandOf(axis, at, count));
+    this.refresh();
+  }
+
+  // ---- 書式 ----
+
+  /** @param {Partial<Style>} style 変える項目だけ */
+  setStyle(style) {
+    this.history.run({ name: 'setStyle', sheet: this.sheet.id, range: this.selection.range(), style });
+    this.refresh();
+  }
+
+  /** 書式の道具を使う。いまの状態は、入力するセルで決める。x と y は、メニューを出す場所 */
+  useTool(tool, x, y) {
+    if (!this.commit()) return;
+    const { row, col } = this.selection.active;
+    const style = this.sheet.styleAt(row, col);
+    if (tool === 'bold') this.setStyle({ bold: !style.bold });
+    else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
+    else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
+    else {
+      const { name, items } = this.styleChoices(tool, style);
+      this.openTool = tool;
+      this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
+    }
+  }
+
+  /** 文字の色（color）、塗り（fill）、表示形式（format）の選択肢 */
+  styleChoices(tool, style) {
+    if (tool === 'format') {
+      const now = formatChoice(style.format);
+      const items = FORMAT_CHOICES.map((choice) => ({ label: choice.name, checked: choice === now, run: () => this.setStyle({ format: choice.code }) }));
+      return { name: '表示形式', items };
+    }
+    const [name, none, colors] = tool === 'color' ? ['文字の色', '自動', THEME.inks] : ['塗り', 'なし', THEME.fills];
+    const items = [{ label: none, color: null }, ...colors].map(({ label, color }) => ({ label, color, checked: color === style[tool], run: () => this.setStyle({ [tool]: color }) }));
+    return { name, items };
+  }
+
+  /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
+  openStyleMenu() {
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす' };
+    this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
+  }
+
+  /** 入力するセルのすぐ下にメニューを出す。最初の項目を選んでおく @param {(x: number, y: number) => object[]} itemsAt */
+  openAtCell(name, itemsAt) {
+    this.view.reveal(this.selection.active);
+    this.refresh();
+    this.scenery.settle(); // 風景が動き終わった所に出す
+    const { x, y, h } = this.view.rect(this.selection.active.row, this.selection.active.col);
+    this.openTool = null;
+    this.menu.open(name, itemsAt(x, y + h + 4), x, y + h + 4, 0);
+  }
+
+  // ---- コピー、切り取り、貼り付け ----
+
+  onCopy(e, cut) {
+    if (this.mode) return;
+    e.preventDefault();
+    const range = this.selection.range();
+    const block = copyBlock(this.sheet, range);
+    const text = blockToText(this.sheet, range);
+    e.clipboardData.setData('text/plain', text);
+    this.clip = { text, block, range, cut, version: this.history.version };
+    this.refresh();
+  }
+
+  onPaste(e) {
+    if (this.mode) return;
+    e.preventDefault();
+    const text = normalizeNewlines(e.clipboardData.getData('text/plain'));
+    // 中身が自分のコピーと同じなら、セルをそのまま使う。違えば、ほかのソフトの文字として読む
+    const own = this.clip && normalizeNewlines(this.clip.text) === text ? this.clip : null;
+    const block = own ? own.block : textToBlock(text);
+    if (!block) return;
+    // 切り取りは、動かすだけ。広く選んでいても繰り返さない
+    const cut = own?.cut && own.version === this.history.version;
+    const place = this.selection.range();
+    const range = pasteRange(block, cut ? { ...place, bottom: place.top, right: place.left } : place);
+    if (!range) {
+      alert('表の端からはみ出すので、貼り付けられません。');
+      return;
+    }
+    if (cut) {
+      runMove(this.history, this.sheet, own.range, range);
+      this.clip = null;
+    } else this.setCells(pasteCells(this.sheet, block, range, own?.range), pasteLines(block, range));
+    this.selection.select(range);
+    this.refresh();
+  }
+
+  // ---- 画面の更新 ----
+
+  /** 次の描画のときに1回だけ描く */
+  refresh() {
+    this.menu.close();
+    this.view.layout();
+    const { scrollLeft, scrollTop } = this.view.scroller;
+    this.shown = { scrollLeft, scrollTop };
+    this.scenery.follow(scrollTop);
+    this.tell();
+    this.place();
+    this.paintNext();
+  }
+
+  /** 次のコマで1回だけ描く */
+  paintNext() {
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.paint();
+    });
+  }
+
+  /** いまの表の位置に、もう合わせてあるか */
+  isShown() {
+    const { scrollLeft, scrollTop } = this.view.scroller;
+    return this.shown.scrollLeft === scrollLeft && this.shown.scrollTop === scrollTop;
+  }
+
+  /** すぐに描く */
+  paint() {
+    this.view.layout();
+    this.place();
+    const { clip } = this;
+    this.view.copied = clip && clip.version === this.history.version ? clip.range : null;
+    // 動いている途中で表が変わったら、残りは見せない
+    if (this.ripple?.version !== this.history.version) this.ripple = null;
+    this.view.ripple = this.ripple;
+    this.view.draw();
+    if (!this.view.isRippling) this.ripple = null;
+    if (this.view.isStroking || this.view.isRippling) this.paintNext();
+  }
+
+  /** 入力欄を、選んだセルに重ねる */
+  place() {
+    const { row, col } = this.selection.active;
+    const cell = this.view.rect(row, col);
+    const { x, y } = cell;
+    // 細い行や列でも、打っている間は読める大きさにする
+    const w = this.mode ? Math.max(cell.w, COL_W) : cell.w;
+    const h = this.mode ? Math.max(cell.h, ROW_H) : cell.h;
+    const { clientWidth } = this.view.scroller;
+    const { bodyTop, bottom } = this.view;
+    const inset = [bodyTop - y, x + w - clientWidth, y + h - bottom, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
+    Object.assign(this.editor.style, {
+      left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
+    });
+    this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${this.sheet.textAt(row, col)}`);
+    this.tree.avoid(x + w / 2, clientWidth);
+    if (!this.message.hidden) {
+      // セルのすぐ下。下に入らなければ上
+      const { offsetWidth, offsetHeight } = this.message;
+      const top = y + h + 4 + offsetHeight <= bottom ? y + h + 4 : y - 4 - offsetHeight;
+      Object.assign(this.message.style, { left: `${Math.max(0, Math.min(x, clientWidth - offsetWidth))}px`, top: `${top}px` });
+      // 選んだセルが画面の外なら、説明も出さない
+      this.message.style.visibility = this.mode || this.view.inBody(x + w / 2, y + h / 2) ? '' : 'hidden';
+    }
+  }
+}
+
+// ---- main.js ----
+const $ = (id) => document.getElementById(id);
+const book = new Book();
+const bookHistory = new History(book);
+const selection = new Selection();
+layWashi();
+const seasons = new SeasonPicker($('seasons'));
+const motion = new Motion($('motion'));
+const view = new View({ scroller: $('scroller'), space: $('space'), canvas: $('grid') }, book.sheets[0], selection, motion);
+const tree = new TreePanel($('tree'));
+new Input($('editor'), { tools: new Toolbar($('tools')), seasons, motion, scenery: new Scenery($('scenery'), motion), bar: $('formula'), address: $('address'), message: $('message'), tree, menu: new Menu($('menu')), sheet: book.sheets[0], history: bookHistory, view, selection });
+
+}</script>
+</body>
+</html>

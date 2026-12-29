@@ -22,6 +22,12 @@ const HEAD_H = THEME.headH;
 const FONT = THEME.font;
 const PADDING = THEME.pad * 2; // 文字の左右のすき間を足したもの
 const STROKE_TIME = 250; // 筆で囲み終わるまでの、ミリ秒
+// 確定したときの動き。どれもミリ秒
+const BLOT_TIME = 240; // 1つのセルのにじみ
+const STEP_TIME = 130; // 次のセルへ移るまで
+const TRAIL_DELAY = 30; // 元のセルが動いてから、線を引き始めるまで
+const TRAIL_TIME = 120; // 線を引き終わるまで
+const TRAIL_STAY = 420; // 線を引き始めてから、消えるまで
 const GRIP = 4; // 見出しの境目を、つかめる近さ
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
@@ -39,6 +45,8 @@ class View {
     Object.assign(this, { scroller, canvas, sheet, selection, motion });
     this.g = canvas.getContext('2d');
     this.copied = null; // コピー中の範囲。破線で囲む
+    this.ripple = null; // 確定したときに動くセル。{ cells: rippleOf の答え, start: 始めた時刻 }
+    this.isRippling = false; // まだ動いている途中か
     this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
     this.space = space;
     this.framed = null; // 筆で囲んだ範囲
@@ -135,6 +143,13 @@ class View {
     if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
   }
 
+  /** 見えているセルの範囲 @returns {Range} */
+  seen() {
+    const first = this.cellAt(HEAD_W, this.bodyTop);
+    const end = this.cellAt(this.scroller.clientWidth, this.bottom);
+    return { top: first.row, left: first.col, bottom: Math.min(end.row, MAX_ROWS - 1), right: Math.min(end.col, MAX_COLS - 1) };
+  }
+
   draw() {
     const { canvas, g, sheet, selection, top, bodyTop, bottom } = this;
     const width = this.scroller.clientWidth;
@@ -154,10 +169,12 @@ class View {
     g.font = FONT;
     g.textBaseline = 'middle';
 
-    const first = this.cellAt(HEAD_W, bodyTop);
-    const end = this.cellAt(width, bottom);
-    const last = { row: Math.min(end.row, MAX_ROWS - 1), col: Math.min(end.col, MAX_COLS - 1) };
+    const seen = this.seen();
+    const first = { row: seen.top, col: seen.left };
+    const last = { row: seen.bottom, col: seen.right };
     const range = selection.range();
+    const now = performance.now();
+    const passed = this.ripplePassed(now);
 
     g.save();
     g.beginPath();
@@ -178,15 +195,21 @@ class View {
       }
     }
     this.drawSelectionFill(range);
-    for (const [row, col] of sheet.cellsIn({ top: first.row, left: first.col, bottom: last.row, right: last.col })) {
+    if (this.isRippling) this.drawTrails(passed);
+    for (const [row, col] of sheet.cellsIn(seen)) {
       const value = sheet.get(row, col);
-      if (value !== null) this.drawValue(value, sheet.styleAt(row, col), this.rect(row, col));
+      if (value === null) continue;
+      const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
+      const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
+      // 墨が届くまでは、前の値を見せておく
+      if (t >= 0) this.drawValue(value, sheet.styleAt(row, col), this.rect(row, col), Math.min(1, t), keyOf(row, col));
+      else if (moving.was.value !== null) this.drawValue(moving.was.value, moving.was.style, this.rect(row, col));
     }
     if (this.copied) this.drawCopied(this.copied);
     g.restore();
 
     this.drawHeads(first, last, range, width);
-    this.drawBrushFrame(range, performance.now());
+    this.drawBrushFrame(range, now);
     if (this.guide) {
       g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
@@ -220,6 +243,38 @@ class View {
     g.rect(all.x, all.y, all.w, all.h);
     g.rect(a.x, a.y, a.w, a.h);
     g.fill('evenodd');
+  }
+
+  /** 確定したときの動きが始まってからの時間。終わっていれば、isRippling を偽にする */
+  ripplePassed(now) {
+    const { ripple } = this;
+    this.isRippling = false;
+    if (!ripple || !this.motion.isOn) return 0;
+    ripple.start ??= now; // 重い計算のあとでも、最初の1枚から見せる
+    const steps = Math.max(...Array.from(ripple.cells.values(), ({ step }) => step));
+    const passed = Math.max(0, now - ripple.start);
+    this.isRippling = passed < steps * STEP_TIME + Math.max(BLOT_TIME, steps ? TRAIL_DELAY + TRAIL_STAY - STEP_TIME : 0);
+    return passed;
+  }
+
+  /** つられて変わったセルへ伝わる線。元のセルの下の罫線、次のセルの右の罫線に沿って、数字をよけて通る */
+  drawTrails(passed) {
+    const { g } = this;
+    const corner = (key) => {
+      const { x, y, w, h } = this.rect(Math.floor(key / MAX_COLS), key % MAX_COLS);
+      return [x + w - 3.5, y + h - 3.5];
+    };
+    for (const [key, { step, from }] of this.ripple.cells) {
+      const age = passed - (step - 1) * STEP_TIME - TRAIL_DELAY;
+      if (from === null || age <= 0 || age >= TRAIL_STAY) continue;
+      const [x1, y1] = corner(from);
+      const [x2, y2] = corner(key);
+      const [across, down] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
+      const drawn = Math.min(1, age / TRAIL_TIME) * (across + down);
+      const style = { width: 4, color: THEME.accent, seed: 31, alpha: 0.8 * Math.min(1, (TRAIL_STAY - age) / (TRAIL_TIME * 1.8)) };
+      if (across) paintBrush(g, x1, y1, x2, y1, { ...style, progress: Math.min(1, drawn / across) });
+      if (down && drawn > across) paintBrush(g, x2, y1, x2, y2, { ...style, progress: Math.min(1, (drawn - across) / down) });
+    }
   }
 
   /** 選んだ範囲を、筆の線で囲む。数字にかからないよう、外側に引く */
@@ -273,7 +328,8 @@ class View {
     g.setLineDash([]);
   }
 
-  drawValue(value, style, { x, y, w, h }) {
+  /** t は、にじみの進み具合。1 でくっきりする。seed は、にじみの模様の番号 */
+  drawValue(value, style, { x, y, w, h }, t = 1, seed = 0) {
     const { g } = this;
     g.save();
     if (style.bold) g.font = `bold ${FONT}`;
@@ -289,7 +345,16 @@ class View {
     g.clip();
     g.fillStyle = style.color ?? THEME.ink;
     g.textAlign = align;
-    g.fillText(text, { right: x + w - THEME.pad - 1, left: x + THEME.pad, center: x + w / 2 }[align], y + h / 2 + 0.5);
+    const at = { right: x + w - THEME.pad - 1, left: x + THEME.pad, center: x + w / 2 }[align];
+    if (t < 1) {
+      const width = Math.min(g.measureText(text).width, w);
+      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], y + h / 2, t, { width, color: g.fillStyle, seed });
+      const clear = 1 - (1 - t) ** 2;
+      g.shadowColor = g.fillStyle;
+      g.shadowBlur = (1 - clear) * 12;
+      g.globalAlpha = 0.3 + 0.7 * clear;
+    }
+    g.fillText(text, at, y + h / 2 + 0.5);
     g.restore();
   }
 

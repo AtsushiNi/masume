@@ -54,6 +54,30 @@ function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progre
   g.restore();
 }
 
+/** 紙に染みていく墨。t は 0 から 1 で、広がりながら消える。color は #rrggbb @param {{ width: number, color: string, seed: number }} style 文字の幅、色、模様の番号 */
+function paintBlot(g, x, y, t, { width, color, seed }) {
+  const random = randomFrom(seed);
+  const reach = 10 + (width * 0.62 + 12) * (1 - (1 - t) ** 2);
+  const ink = g.createRadialGradient(0, 0, 0, 0, 0, reach);
+  for (const [at, alpha] of [[0, 'ff'], [0.62, '8c'], [0.86, 'bf'], [1, '00']]) ink.addColorStop(at, color + alpha); // ふちが少し濃い
+  g.save();
+  g.translate(x, y);
+  g.scale(1, 0.6);
+  g.fillStyle = ink;
+  for (let i = 0; i < 7; i++) {
+    const size = 0.38 + random() * 0.42;
+    const angle = random() * 6.3;
+    const away = i ? reach * 0.62 : 0;
+    g.save();
+    g.translate(Math.cos(angle) * away, Math.sin(angle) * away);
+    g.scale(size, size);
+    g.globalAlpha = 0.42 * (1 - t) ** 1.3 * (i ? 0.6 : 0.9);
+    g.fillRect(-reach, -reach, reach * 2, reach * 2);
+    g.restore();
+  }
+  g.restore();
+}
+
 /** 桜の花びら1枚 */
 function paintPetal(g, x, y, r, angle, color) {
   g.save();

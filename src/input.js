@@ -33,6 +33,7 @@ class Input {
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
     this.drag = null; // 範囲を選んでいるときの、マウスの場所
+    this.ripple = null; // 確定したときの動き。始めたときの history.version も持つ
     this.sizing = null; // 幅や高さを変えているときの、行や列
     this.frame = 0;
     this.openTool = null; // 最後にメニューを開いた道具
@@ -205,7 +206,12 @@ class Input {
   }
 
   setCells(cells, lines = {}) {
-    this.history.run({ name: 'setCells', sheet: this.sheet.id, cells, ...lines });
+    const { sheet, history, view } = this;
+    const seen = view.motion.isOn ? view.seen() : null;
+    const before = seen && looksIn(sheet, seen);
+    history.run({ name: 'setCells', sheet: sheet.id, cells, ...lines });
+    const moving = seen && rippleOf(sheet, seen, before, cells.map(([row, col]) => keyOf(row, col)));
+    if (moving) this.ripple = { cells: moving, version: history.version };
   }
 
   // ---- キー ----
@@ -558,8 +564,12 @@ class Input {
     this.place();
     const { clip } = this;
     this.view.copied = clip && clip.version === this.history.version ? clip.range : null;
+    // 動いている途中で表が変わったら、残りは見せない
+    if (this.ripple?.version !== this.history.version) this.ripple = null;
+    this.view.ripple = this.ripple;
     this.view.draw();
-    if (this.view.isStroking) this.paintNext();
+    if (!this.view.isRippling) this.ripple = null;
+    if (this.view.isStroking || this.view.isRippling) this.paintNext();
   }
 
   /** 入力欄を、選んだセルに重ねる */

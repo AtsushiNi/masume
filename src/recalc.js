@@ -1,9 +1,11 @@
 // どのセルがどこを読んでいるかを覚え、変わったセルにつながる答えだけを作り直す
 
-/** 表の中の場所を、1つの数で表す */
+/** 表の中の場所を、1つの数で表す。答えを覚えるときの行は、全部のシートを積んで数える（Sheet.base） */
 function keyOf(row, col) {
   return row * MAX_COLS + col;
 }
+
+/** シートの名前つきの場所 @typedef {{ sheet: string, row: number, col: number }} Place */
 
 /** 小さい順の並びで、least 以上の最初の位置。なければ並びの長さ */
 function firstFrom(sorted, least) {
@@ -30,31 +32,34 @@ function* refsIn(tree) {
 }
 
 /**
- * 式が読むセルと範囲。計算で読まずに終わるものも入れる。表の外は入れない
- * @param {Node} tree @returns {{ cells: Set<number>, ranges: Range[] }}
+ * 式が読むセルと範囲。計算で読まずに終わるものも入れる。表の外と、ないシートは入れない。行は、全部のシートを積んで数える
+ * @param {Node} tree @param {Sheet} home 式のあるシート @returns {{ cells: Set<number>, ranges: Range[] }}
  */
-function readsOf(tree) {
+function readsOf(tree, home) {
   const cells = new Set();
   const ranges = [];
   for (const ref of refsIn(tree)) {
+    const sheet = ref.sheet === null ? home : home.book.named(ref.sheet);
+    if (!sheet) continue;
     if (ref.type === 'cell') {
-      if (inTable(ref.row, ref.col)) cells.add(keyOf(ref.row, ref.col));
+      if (inTable(ref.row, ref.col)) cells.add(sheet.keyOf(ref.row, ref.col));
     } else {
       const range = rangeOf(ref);
-      if (range !== ERRORS.REF) ranges.push(range);
+      if (range !== ERRORS.REF) ranges.push({ ...range, top: sheet.base + range.top, bottom: sheet.base + range.bottom });
     }
   }
   return { cells, ranges };
 }
 
 /**
- * シート1枚の、式の答えとつながり。全部、セルから作り直せる。
+ * 全部のシートの、式の答えとつながり。全部、セルから作り直せる。
+ * シートを縦に積んだ1つの長い表とみなすので、シートをまたぐつながりも輪も、1枚のときと同じに扱える。
  * 守ること：答えのある式が読む式には、必ず答えがある。だから捨てるとき、答えのない所から先はたどらなくてよい
  */
 class Answers {
-  /** @param {Sheet} sheet */
-  constructor(sheet) {
-    this.sheet = sheet;
+  /** @param {Book} book */
+  constructor(book) {
+    this.book = book;
     /** 式の答え @type {Map<number, Value>} */
     this.results = new Map();
     /** 式の木と、式が読む所 @type {Map<number, { tree: Node, cells: Set<number>, ranges: Range[] }>} */
@@ -67,17 +72,23 @@ class Answers {
     this.rangeUsers = new Map();
     /** 変わったが、まだ片付けていないセル @type {Set<number>} */
     this.changed = new Set();
+    for (const sheet of book.sheets) for (const [row, cells] of sheet.rows) for (const [col, cell] of cells) if (cell.formula) this.mark(sheet.keyOf(row, col), cell);
+  }
+
+  /** @returns {{ sheet: Sheet, row: number, col: number }} */
+  placeOf(key) {
+    const line = Math.floor(key / MAX_COLS);
+    return { sheet: this.book.sheet(Math.floor(line / MAX_ROWS) + 1), row: line % MAX_ROWS, col: key % MAX_COLS };
   }
 
   /** セルが変わったと知らせる。計算は、次に読まれるときにまとめてする @param {Cell|null} cell */
-  mark(row, col, cell) {
-    if (cell?.formula || this.formulas.size) this.changed.add(keyOf(row, col));
+  mark(key, cell) {
+    if (cell?.formula || this.formulas.size) this.changed.add(key);
   }
 
   /** 式のセルの答え @returns {Value} */
-  get(row, col) {
+  get(key) {
     this.settle();
-    const key = keyOf(row, col);
     if (!this.results.has(key)) this.compute(key);
     return this.results.get(key);
   }
@@ -96,10 +107,11 @@ class Answers {
   }
 
   link(key) {
-    const formula = this.sheet.getCell(Math.floor(key / MAX_COLS), key % MAX_COLS)?.formula;
+    const { sheet, row, col } = this.placeOf(key);
+    const formula = sheet.getCell(row, col)?.formula;
     if (!formula) return;
     const tree = parseFormula(formula, Infinity);
-    const { cells, ranges } = readsOf(tree);
+    const { cells, ranges } = readsOf(tree, sheet);
     this.formulas.set(key, { tree, cells, ranges });
     this.formulaCols.set(key % MAX_COLS, (this.formulaCols.get(key % MAX_COLS) ?? 0) + 1);
     for (const cell of cells) {
@@ -199,26 +211,27 @@ class Answers {
       const inLoop = group.length > 1 || step.loops;
       for (const key of group) {
         waiting.delete(key);
-        this.results.set(key, inLoop ? ERRORS.LOOP : answerOf(this.formulas.get(key).tree, (row, col) => this.sheet.get(row, col)));
+        this.results.set(key, inLoop ? ERRORS.LOOP : answerOf(this.formulas.get(key).tree, this.placeOf(key).sheet.read));
       }
     }
   }
 
-  /** そのセルから、読むセルをたどって自分に戻る、一番短い道 @returns {number[]|null} 自分から始まる場所の並び。輪の中でなければ null */
-  loopOf(row, col) {
-    if (this.sheet.get(row, col) !== ERRORS.LOOP) return null;
-    const start = keyOf(row, col);
+  /** 答えが「#循環!」のセルから、読むセルをたどって自分に戻る、一番短い道 @returns {Place[]|null} 自分から始まる。輪を読んでいるだけなら null */
+  loopOf(start) {
     const from = new Map([[start, null]]); // どこから来たか。足した順にたどる
     for (const key of from.keys()) {
       for (const next of this.formulasReadBy(this.formulas.get(key))) {
         if (next === start) {
           const loop = [];
           for (let at = key; at !== null; at = from.get(at)) loop.push(at);
-          return loop.reverse();
+          return loop.reverse().map((at) => {
+            const { sheet, row, col } = this.placeOf(at);
+            return { sheet: sheet.name, row, col };
+          });
         }
         if (!from.has(next) && this.results.get(next) === ERRORS.LOOP) from.set(next, key);
       }
     }
-    return null; // 輪を読んでいるだけ
+    return null;
   }
 }

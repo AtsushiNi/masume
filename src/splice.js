@@ -19,8 +19,8 @@ function overflows(sheet, axis, count) {
 const movedLine = (n, at, count) => (n >= at ? n + count : n);
 
 /**
- * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル
- * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][] }} Restore
+ * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）
+ * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][] }} Restore
  *
  * @param {Sheet} sheet @param {'row'|'col'} axis
  * @param {Restore|null} restore 取り消しとやり直しでは、式を直さず、これを書き戻す
@@ -42,6 +42,12 @@ function spliceLines(sheet, axis, at, count, restore = null) {
   const infosBefore = [...lines].filter(([n]) => within(n, lost));
   const after = restore ? restore.cells : [];
   const infos = restore ? restore.infos : [];
+  const isHere = (ref) => pointsTo(ref, sheet, sheet);
+  const { book } = sheet;
+  const others = restore ? restore.others : book.rewritten(
+    (text, home) => (mayReadOthers(text) ? spliceFormula(text, axis, at, count, (ref) => pointsTo(ref, sheet, home)) : text),
+    book.sheets.filter((other) => other !== sheet),
+  );
   if (restore) {
     for (const item of after) {
       if (within(item[line], born)) continue;
@@ -52,7 +58,7 @@ function spliceLines(sheet, axis, at, count, restore = null) {
     for (const item of sheet.cellsIn(bandOf('row', 0, MAX_ROWS))) {
       const cell = item[2];
       if (!cell.formula || within(item[line], lost)) continue;
-      const next = withFormula(cell, spliceFormula(cell.formula, axis, at, count));
+      const next = withFormula(cell, spliceFormula(cell.formula, axis, at, count, isHere));
       if (next === cell) continue;
       before.push(item);
       after.push(moved([item[0], item[1], next], count));
@@ -71,5 +77,5 @@ function spliceLines(sheet, axis, at, count, restore = null) {
   sheet.moveLines(axis, at, count);
   for (const [row, col, cell] of after) sheet.setCell(row, col, cell);
   for (const [n, info] of infos) lines.set(n, info);
-  return { cells: before, infos: infosBefore };
+  return { cells: before, infos: infosBefore, others: book.putCells(others) };
 }

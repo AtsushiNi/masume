@@ -13,7 +13,7 @@ const start = (...texts) => {
   const put = (cells) => history.run({ name: 'setCells', sheet: 1, cells });
   const type = (row, text) => put([[row, 0, readCell(text)]]);
   texts.forEach((text, row) => type(row, text));
-  const report = (row) => inspectFormula(sheet.getCell(row, 0).formula, (r, c) => sheet.get(r, c), sheet.answers.loopOf(row, 0));
+  const report = (row) => inspectFormula(sheet.getCell(row, 0).formula, (r, c) => sheet.get(r, c), sheet.loopOf(row, 0));
   /** 赤くする所と、説明 */
   const why = (row) => {
     const reason = explainError(report(row));
@@ -51,8 +51,8 @@ test('輪の外から読むセルには、エラーが伝わるだけ', () => {
   const t = start('=A2', '=A1', '=A1+A5', '=A5+1', '7');
   assert.deepEqual(t.show(2, 3), [LOOP, '8']);
   assert.deepEqual(t.why(2), ['A1', 'A1 のエラー（#循環!）が伝わっています。A1 を直すと、ここも直ります']);
-  assert.equal(t.sheet.answers.loopOf(2, 0), null);
-  assert.equal(t.sheet.answers.loopOf(4, 0), null, '値のセル');
+  assert.equal(t.sheet.loopOf(2, 0), null);
+  assert.equal(t.sheet.loopOf(4, 0), null, '値のセル');
   t.type(1, '1');
   assert.deepEqual([t.get(0), t.get(2)], [1, 8]);
 });
@@ -64,7 +64,7 @@ test('どのセルから読んでも、同じ答えになる', () => {
     const t = start(...texts);
     t.get(first);
     assert.deepEqual(t.show(0, 1, 2, 3, 4, 5), Array(6).fill(LOOP));
-    assert.deepEqual([0, 1, 2, 3, 4, 5].map((row) => t.sheet.answers.loopOf(row, 0)?.length ?? 0), [3, 2, 2, 2, 2, 0]);
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map((row) => t.sheet.loopOf(row, 0)?.length ?? 0), [3, 2, 2, 2, 2, 0]);
     assert.deepEqual(t.why(0)[0], 'A2', '1/0 ではなく、輪のほうを説明する');
   }
 });
@@ -110,7 +110,7 @@ test('でたらめにつないでも、輪の中かどうかは、総当たり�
       const inLoop = reach[r].has(r);
       const touches = inLoop || [...reach[r]].some((x) => reach[x].has(x));
       assert.equal(t.get(r) === ERRORS.LOOP, touches, `${i}回目、${r + 1}行目`);
-      assert.equal(t.sheet.answers.loopOf(r, 0) !== null, inLoop, `${i}回目、${r + 1}行目の輪`);
+      assert.equal(t.sheet.loopOf(r, 0) !== null, inLoop, `${i}回目、${r + 1}行目の輪`);
     }
   }
 });

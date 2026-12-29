@@ -135,40 +135,46 @@ function pasteLines(block, { top, left, bottom, right }) {
 /**
  * 切り取った四角を動かす。式の文字はそのままで、動いたセルを読む式のほうが追いかける。書式も動く。全部で取り消し1回分
  * @param {History} history @param {Sheet} sheet @param {Range} source @param {{ top: number, left: number }} target 動かす先の左上
+ * @param {Sheet} [to] 動かす先のシート
  * @returns {Range} 動いた先
  */
-function runMove(history, sheet, source, { top, left }) {
+function runMove(history, sheet, source, { top, left }, to = sheet) {
   const rows = top - source.top;
   const cols = left - source.left;
   const dest = { top, left, bottom: source.bottom + rows, right: source.right + cols };
-  if (!rows && !cols) return dest;
-  const follow = (cell) => (cell.formula ? withFormula(cell, followFormula(cell.formula, source, rows, cols)) : cell);
+  const isAway = to !== sheet;
+  if (!isAway && !rows && !cols) return dest;
+  /** 動いたセルを読む式。rides は、式も一緒に動くか */
+  const follow = (text, home, rides) =>
+    isAway ? followAcross(text, { source, rows, cols, from: sheet, to }, home, rides) : followFormula(text, source, rows, cols, (ref) => pointsTo(ref, sheet, home));
   const inside = (range, row, col) => row >= range.top && row <= range.bottom && col >= range.left && col <= range.right;
 
   const block = copyBlock(sheet, source);
-  block.cells = block.cells.map(([row, col, cell]) => [row, col, follow(cell)]);
-  const moved = new Map(); // 動く四角と動いた先の、新しい中身
-  for (const [row, col] of sheet.cellsIn(source)) moved.set(keyOf(row, col), [row, col, null]);
-  for (const item of pasteCells(sheet, block, dest)) moved.set(keyOf(item[0], item[1]), item);
+  block.cells = block.cells.map(([row, col, cell]) => [row, col, cell.formula ? withFormula(cell, follow(cell.formula, sheet, true)) : cell]);
+  const vacant = Array.from(sheet.cellsIn(source), ([row, col]) => [row, col, null]);
+  const filled = pasteCells(to, block, dest);
   // 動いたあとの行と列は、書式だけを空ける
   const vacated = (lines, infos, from) => (infos ?? []).map(([i]) => [from + i, withInfo(lines.get(from + i), { style: null })]);
   const lines = pasteLines(block, dest);
-  const followers = [];
-  for (const [row, col, cell] of sheet.cellsIn({ top: 0, left: 0, bottom: MAX_ROWS - 1, right: MAX_COLS - 1 })) {
-    if (!cell.formula || inside(source, row, col) || inside(dest, row, col)) continue;
-    const next = follow(cell);
-    if (next !== cell) followers.push([row, col, next]);
-  }
-
-  history.begin();
-  history.run({ name: 'setCells', sheet: sheet.id, cells: followers, follow: true });
-  history.run({
-    name: 'setCells',
-    sheet: sheet.id,
-    cells: [...moved.values()],
-    rows: [...vacated(sheet.rowInfo, block.rows, source.top), ...lines.rows],
-    cols: [...vacated(sheet.colInfo, block.cols, source.left), ...lines.cols],
+  const followers = new Map(history.book.sheets.map(({ id }) => [id, []]));
+  const changes = history.book.rewritten((text, home, row, col) => {
+    const isMoving = (home === sheet && inside(source, row, col)) || (home === to && inside(dest, row, col));
+    return isMoving || (home !== sheet && !mayReadOthers(text)) ? text : follow(text, home, false);
   });
+  for (const [id, row, col, cell] of changes) followers.get(id).push([row, col, cell]);
+
+  const leave = { cells: vacant, rows: vacated(sheet.rowInfo, block.rows, source.top), cols: vacated(sheet.colInfo, block.cols, source.left) };
+  const arrive = { cells: filled, ...lines };
+  history.begin();
+  for (const [id, cells] of followers) if (cells.length) history.run({ name: 'setCells', sheet: id, cells, follow: true });
+  if (isAway) {
+    history.run({ name: 'setCells', sheet: sheet.id, ...leave });
+    history.run({ name: 'setCells', sheet: to.id, ...arrive });
+  } else {
+    // 元と先が重なることがあるので、あとから書くほうだけを残す
+    const cells = new Map([...leave.cells, ...arrive.cells].map((item) => [keyOf(item[0], item[1]), item]));
+    history.run({ name: 'setCells', sheet: sheet.id, cells: [...cells.values()], rows: [...leave.rows, ...arrive.rows], cols: [...leave.cols, ...arrive.cols] });
+  }
   history.end();
   return dest;
 }

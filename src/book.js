@@ -3,12 +3,19 @@ class Book {
   constructor() {
     this.styles = new Styles();
     this.lastId = 0; // 消したシートの番号も、使い回さない
+    /** @type {Sheet[]} */
     this.sheets = [this.newSheet('シート1')];
+    this.relink();
+  }
+
+  /** 式の答えとつながりを、全部捨てて作り直す。場所と名前で覚えているので、行や列が動くか、シートが増減するか、名前が変わったら呼ぶ */
+  relink() {
+    this.answers = new Answers(this);
   }
 
   /** 並びには入れない @returns {Sheet} */
   newSheet(name) {
-    return new Sheet(++this.lastId, name, this.styles);
+    return new Sheet(++this.lastId, name, this);
   }
 
   sheet(id) {
@@ -20,6 +27,33 @@ class Book {
     const at = this.sheets.findIndex((s) => s.id === id);
     if (at < 0) throw new Error(`シートがありません：${id}`);
     return at;
+  }
+
+  /**
+   * 全部のシートの式を書き換えた結果。まだ書き込まない
+   * @param {(formula: string, home: Sheet, row: number, col: number) => string} rewrite @param {Sheet[]} [sheets]
+   * @returns {[number, number, number, Cell][]} 変わるセル。シートの番号、行、列、新しいセル
+   */
+  rewritten(rewrite, sheets = this.sheets) {
+    const out = [];
+    for (const home of sheets) {
+      for (const [row, col, cell] of home.cellsIn(bandOf('row', 0, MAX_ROWS))) {
+        if (!cell.formula) continue;
+        const next = withFormula(cell, rewrite(cell.formula, home, row, col));
+        if (next !== cell) out.push([home.id, row, col, next]);
+      }
+    }
+    return out;
+  }
+
+  /** rewritten の形のセルを書き込む。命令だけが呼ぶ @returns 書き込む前のセル。同じ形 */
+  putCells(cells) {
+    return cells.map(([id, row, col, cell]) => {
+      const sheet = this.sheet(id);
+      const old = sheet.getCell(row, col);
+      sheet.setCell(row, col, cell);
+      return [id, row, col, old];
+    });
   }
 
   /** 名前で探す。大文字と小文字は区別しない @returns {Sheet|null} */

@@ -37,6 +37,7 @@ function rippleOf(sheet, range, before, typed) {
   }
   if (!changed.size) return null;
 
+  const first = sheet.keyOf(0, 0); // 答えの側の場所は、全部のシートを積んで数える
   const starts = new Set(typed);
   const only = starts.size === 1 && changed.has([...starts][0]) ? [...starts][0] : null;
   const depths = new Map();
@@ -51,9 +52,9 @@ function rippleOf(sheet, range, before, typed) {
     // 画面の外のセルを通って伝わったら、打ったセルからじかに伝わったように見せる
     let depth = 1;
     let from = only;
-    const reads = sheet.answers.formulas.get(key);
+    const reads = sheet.answers.formulas.get(first + key);
     for (const other of changed.keys()) {
-      if (other === key || !reads || !isRead(reads, other)) continue;
+      if (other === key || !reads || !isRead(reads, first + other)) continue;
       const next = depthOf(other) + 1;
       if (next < depth || (next === depth && from !== null && distance(key, other) >= distance(key, from))) continue;
       depth = next;

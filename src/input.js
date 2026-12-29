@@ -198,7 +198,7 @@ class Input {
     this.tools.show(this.sheet.styleAt(row, col));
     this.address.textContent = colName(col) + (row + 1);
     this.bar.value = editText(this.sheet, row, col);
-    const report = cell?.formula ? inspectFormula(cell.formula, (r, c) => this.sheet.get(r, c), this.sheet.answers.loopOf(row, col)) : null;
+    const report = cell?.formula ? inspectFormula(cell.formula, this.sheet.read, this.sheet.loopOf(row, col)) : null;
     const reason = report && single ? explainError(report) : null;
     if (reason) this.say(report.text, reason);
     else this.message.hidden = true;
@@ -503,7 +503,7 @@ class Input {
     const block = copyBlock(this.sheet, range);
     const text = blockToText(this.sheet, range);
     e.clipboardData.setData('text/plain', text);
-    this.clip = { text, block, range, cut, version: this.history.version };
+    this.clip = { text, block, sheet: this.sheet, range, cut, version: this.history.version };
     this.refresh();
   }
 
@@ -524,7 +524,7 @@ class Input {
       return;
     }
     if (cut) {
-      runMove(this.history, this.sheet, own.range, range);
+      runMove(this.history, own.sheet, own.range, range, this.sheet);
       this.clip = null;
     } else this.setCells(pasteCells(this.sheet, block, range, own?.range), pasteLines(block, range));
     this.selection.select(range);

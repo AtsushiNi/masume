@@ -60,31 +60,37 @@ const COMMANDS = {
   insertCols: (book, command) => splice(book, command, 'col', 1, 'deleteCols'),
   deleteCols: (book, command) => splice(book, command, 'col', -1, 'insertCols'),
 
-  // シートの名前は title（name は命令の名前）。使えるかは、先に nameProblem で調べられる
+  // シートの名前は title（name は命令の名前）。使えるかは、先に nameProblem で調べられる。
+  // formulas は、元に戻すときだけ付く、書き戻す式（Book.rewritten の形）。あれば、式は直さずに書き戻す
 
   /** at は、足す場所。なければ最後。restore は、元に戻すときだけ付く、消したシートそのもの */
-  addSheet(book, { title, at = book.sheets.length, restore }) {
+  addSheet(book, { title, at = book.sheets.length, restore, formulas = [] }) {
     checkPlace(at, book.sheets.length);
     if (!restore) checkName(book, title);
     const sheet = restore ?? book.newSheet(title);
     book.sheets.splice(at, 0, sheet);
-    return { name: 'deleteSheet', sheet: sheet.id };
+    book.relink();
+    return { name: 'deleteSheet', sheet: sheet.id, formulas: book.putCells(formulas) };
   },
 
-  deleteSheet(book, { sheet: id }) {
+  deleteSheet(book, { sheet: id, formulas }) {
     const at = book.placeOf(id);
     if (book.sheets.length === 1) throw new RangeError('最後の1枚のシートは消せません。');
     const [restore] = book.sheets.splice(at, 1);
-    return { name: 'addSheet', sheet: id, at, restore };
+    book.relink();
+    const old = book.putCells(formulas ?? book.rewritten((text) => (mayReadOthers(text) ? dropFromFormula(text, restore.name) : text)));
+    return { name: 'addSheet', sheet: id, at, restore, formulas: old };
   },
 
-  renameSheet(book, { sheet: id, title }) {
+  renameSheet(book, { sheet: id, title, formulas }) {
     const sheet = book.sheet(id);
     checkName(book, title, id);
     const old = sheet.name;
     if (old === title) return null;
+    const changes = formulas ?? book.rewritten((text) => (mayReadOthers(text) ? renameInFormula(text, old, title) : text));
     sheet.name = title;
-    return { name: 'renameSheet', sheet: id, title: old };
+    book.relink();
+    return { name: 'renameSheet', sheet: id, title: old, formulas: book.putCells(changes) };
   },
 
   /** at は、動かしたあとの場所 */
@@ -198,7 +204,7 @@ class History {
 
 /** 最後に変わったシートと、そこで変わったセルを囲む範囲。つられて直した式は、ほかに変わったものがあれば入れない */
 function changedPlace(book, commands) {
-  const { sheet, at } = commands.at(-1);
+  const { sheet, at } = commands.findLast((command) => !command.follow) ?? commands.at(-1);
   // シートがなくなったら、その場所に来たシート
   if (!book.sheets.some((s) => s.id === sheet)) return { sheet: book.sheets[Math.min(at, book.sheets.length - 1)].id, range: null };
   const range = { top: Infinity, left: Infinity, bottom: -1, right: -1 };

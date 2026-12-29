@@ -31,7 +31,15 @@ function ungroup(node) {
   return node;
 }
 
-/** @typedef {(row: number, col: number) => Value} ReadValue 表の中のセルの値を読む */
+/**
+ * 表の中のセルの値を読む。of は、名前で選んだほかのシートを読むもの。なければ、ほかのシートは読めない
+ * @typedef {((row: number, col: number) => Value) & { of?: (name: string) => ReadValue|null }} ReadValue
+ */
+
+/** 番地か範囲が指すシートを読むもの @param {CellToken|RangeToken} ref @param {ReadValue} read @returns {ReadValue|null} シートがなければ null */
+function readerOf({ sheet }, read) {
+  return sheet === null ? read : read.of?.(sheet) ?? null;
+}
 
 /** 式の答え。空のセルだけを指す式（=A1）は、本家と同じく 0 @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value} */
 function answerOf(node, read, note) {
@@ -39,7 +47,7 @@ function answerOf(node, read, note) {
 }
 
 /**
- * @typedef {(node: Node, value: Value, from?: { row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル
+ * @typedef {(node: Node, value: Value, from?: { sheet: string|null, row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル
  * @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value}
  */
 function evaluate(node, read, note) {
@@ -88,10 +96,12 @@ function leafValue(node, read, note) {
       return null;
     case 'name':
       return ERRORS.NAME;
-    case 'cell':
-      return inTable(node.row, node.col) ? read(node.row, node.col) : ERRORS.REF;
+    case 'cell': {
+      const reader = readerOf(node, read);
+      return reader && inTable(node.row, node.col) ? reader(node.row, node.col) : ERRORS.REF;
+    }
     case 'range':
-      return rangeOf(node) === ERRORS.REF ? ERRORS.REF : ERRORS.VALUE; // 範囲をそのまま使えるのは、関数の中だけ
+      return rangeOf(node) === ERRORS.REF || !readerOf(node, read) ? ERRORS.REF : ERRORS.VALUE; // 範囲をそのまま使えるのは、関数の中だけ
     case 'call': {
       const found = functionNamed(node.name);
       return found ? found.run(node.args, read, note) : ERRORS.NAME;

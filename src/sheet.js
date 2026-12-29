@@ -52,19 +52,35 @@ function inTable(row, col) {
 
 /** 表1枚の中身。値か書式のあるセルだけを、行ごとに分けて持つ。行と列は0から数える */
 class Sheet {
-  /** @param {Styles} styles Book の書式の一覧 */
-  constructor(id, name, styles) {
+  /** @param {Book} book */
+  constructor(id, name, book) {
     this.id = id;
     this.name = name;
-    this.styles = styles;
+    this.book = book;
+    /** 答えを覚えるときは、全部のシートを番号の順に縦へ積んだ、1つの長い表とみなす。その中での、このシートの1行目 */
+    this.base = (id - 1) * MAX_ROWS;
+    /** 式がこのシートを読むのに使う @type {ReadValue} */
+    this.read = Object.assign((row, col) => this.get(row, col), { of: (name) => book.named(name)?.read ?? null });
     /** @type {Map<number, Map<number, Cell>>} */
     this.rows = new Map();
     /** 行と列をまるごと決めたもの @type {Lines} */
     this.rowInfo = new Lines(MAX_ROWS, ROW_H);
     /** @type {Lines} */
     this.colInfo = new Lines(MAX_COLS, COL_W);
-    /** 式の答え。いつ捨てても作り直せる */
-    this.answers = new Answers(this);
+  }
+
+  get styles() {
+    return this.book.styles;
+  }
+
+  /** 式の答え。全部のシートで1つ。作り直されるので、変数に取っておかない */
+  get answers() {
+    return this.book.answers;
+  }
+
+  /** 積んだ表の中での場所 */
+  keyOf(row, col) {
+    return keyOf(this.base + row, col);
   }
 
   /** @returns {Cell|null} */
@@ -75,7 +91,7 @@ class Sheet {
   /** セルの値。式のセルなら、その答え @returns {Value} */
   get(row, col) {
     const cell = this.getCell(row, col);
-    return cell?.formula ? this.answers.get(row, col) : cell?.value ?? null;
+    return cell?.formula ? this.answers.get(this.keyOf(row, col)) : cell?.value ?? null;
   }
 
   /** 命令だけが呼ぶ */
@@ -83,7 +99,7 @@ class Sheet {
     if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
     const old = this.getCell(row, col);
     // 書式だけの変化では、計算し直さない
-    if ((old?.value ?? null) !== (cell?.value ?? null) || (old?.formula ?? null) !== (cell?.formula ?? null)) this.answers.mark(row, col, cell);
+    if ((old?.value ?? null) !== (cell?.value ?? null) || (old?.formula ?? null) !== (cell?.formula ?? null)) this.answers.mark(this.keyOf(row, col), cell);
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));
@@ -120,9 +136,12 @@ class Sheet {
         if (!cells.size) this.rows.delete(row);
       }
     }
-    // 答えもつながりも場所で覚えているので、全部作り直す
-    this.answers = new Answers(this);
-    for (const [row, cells] of this.rows) for (const [col, cell] of cells) if (cell.formula) this.answers.mark(row, col, cell);
+    this.book.relink();
+  }
+
+  /** 番地が輪になっているセルから、読むセルをたどって自分に戻る道 @returns {Place[]|null} 自分から始まる。輪の中でなければ null */
+  loopOf(row, col) {
+    return this.get(row, col) === ERRORS.LOOP ? this.answers.loopOf(this.keyOf(row, col)) : null;
   }
 
   /** 行と列から来る書式の番号。行が先 */

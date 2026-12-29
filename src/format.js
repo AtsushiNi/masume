@@ -184,7 +184,8 @@ function formulaFormat(sheet, tree) {
   const formatOf = (wrapped) => {
     const node = ungroup(wrapped);
     if (node.type === 'cell' && inTable(node.row, node.col)) {
-      const { format } = sheet.styleAt(node.row, node.col);
+      const target = node.sheet === null ? sheet : sheet.book.named(node.sheet);
+      const format = target?.styleAt(node.row, node.col).format ?? null;
       return readFormat(format)?.kind === 'date' ? format : null;
     }
     if (node.type !== 'binary' || (node.op !== '+' && node.op !== '-')) return null;

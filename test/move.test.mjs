@@ -180,7 +180,7 @@ test('式の中の #REF! は、そのままエラーになり、直し方が出�
     const { message, start, end } = explainError(inspectFormula(text, () => null));
     return [text.slice(start, end), message];
   };
-  assert.deepEqual(why('=#REF!+1'), ['#REF!', '読んでいたセルの番地が、表の外へ出てなくなりました。「#REF!」を、正しい番地に書き直してください']);
+  assert.deepEqual(why('=#REF!+1'), ['#REF!', '読んでいたセルが、行や列やシートごと消えたか、表の外へ出たので、番地がなくなりました。「#REF!」を、正しい番地に書き直してください']);
   assert.match(why('=1+#DIV/0!')[1], /エラーの記号/);
   assert.throws(() => readCell('=#あ'), /「#」/);
 });

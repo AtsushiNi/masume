@@ -4,8 +4,8 @@ const MAX_TREE = 200;
 
 /**
  * 計算しながら、途中の答えを全部残す。cause は、答えのエラーが生まれた所。from は、それが範囲なら、その中のセル
- * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, from: { row: number, col: number }|undefined, loop: number[]|null }} Report
- * @param {string} text @param {ReadValue} read @param {number[]|null} [loop] 番地が輪になっていれば、その道（Answers.loopOf）
+ * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, from: { sheet: string|null, row: number, col: number }|undefined, loop: Place[]|null, noSheet?: boolean }} Report noSheet は、cause の指すシートがないこと
+ * @param {string} text @param {ReadValue} read @param {Place[]|null} [loop] 番地が輪になっていれば、その道（Sheet.loopOf）
  * @returns {Report} @throws {ReadError}
  */
 function inspectFormula(text, read, loop = null) {
@@ -13,7 +13,7 @@ function inspectFormula(text, read, loop = null) {
   const values = new Map();
   if (loop) {
     // 計算はしていないので、式の全体と、輪へ続く番地にだけ答えを付ける
-    const cause = [...refsIn(root)].find((ref) => reaches(ref, loop[1] ?? loop[0]));
+    const cause = [...refsIn(root)].find((ref) => reaches(ref, loop[1] ?? loop[0], loop[0].sheet));
     for (const node of [ungroup(root), cause]) values.set(node, ERRORS.LOOP);
     return { text, root, value: ERRORS.LOOP, values, cause, loop };
   }
@@ -23,7 +23,8 @@ function inspectFormula(text, read, loop = null) {
     if (from) places.set(node, from);
   });
   const cause = value instanceof CellError ? causeOf(root, values) : null;
-  return { text, root, value, values, cause, from: places.get(cause), loop };
+  const noSheet = !!cause?.sheet && !readerOf(cause, read);
+  return { text, root, value, values, cause, from: places.get(cause), loop, noSheet };
 }
 
 /** エラーを、伝わってきたほうへ下りる。COUNT のように、中のエラーを無視したところへは下りない */
@@ -35,33 +36,34 @@ function causeOf(root, values) {
   }
 }
 
-/** 番地か範囲が、その場所を含むか */
-function reaches(ref, key) {
-  const { cells, ranges } = readsOf(ref);
-  const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];
-  return cells.has(key) || ranges.some(({ top, left, bottom, right }) => row >= top && row <= bottom && col >= left && col <= right);
+/** 番地か範囲が、その場所を含むか @param {Place} place @param {string} home 式のあるシートの名前 */
+function reaches(ref, { sheet, row, col }, home) {
+  if (!sameName(ref.sheet ?? home, sheet)) return false;
+  const range = rangeOf(ref.type === 'range' ? ref : { from: ref, to: ref });
+  return range !== ERRORS.REF && row >= range.top && row <= range.bottom && col >= range.left && col <= range.right;
 }
 
-/** 輪の道を、A1 → B1 → A1 のように書く。長ければ途中を省く */
+/** 輪の道を、A1 → B1 → A1 のように書く。ほかのシートのセルには、名前を付ける。長ければ途中を省く @param {Place[]} loop */
 function loopText(loop) {
-  const names = loop.map((key) => address({ row: Math.floor(key / MAX_COLS), col: key % MAX_COLS }));
+  const names = loop.map((place) => address(place.sheet === loop[0].sheet ? { ...place, sheet: null } : place));
   return [...(names.length > 5 ? [...names.slice(0, 4), '…'] : names), names[0]].join(' → ');
 }
 
 /** エラーの理由と、直す所の位置 @param {Report} report @returns {{ message: string, start: number, end: number }|null} エラーでなければ null */
-function explainError({ text, value, values, cause, from, loop }) {
+function explainError({ text, value, values, cause, from, loop, noSheet }) {
   if (!cause) return null;
   const at = ({ start, end }, message) => ({ message, start, end });
   if (loop) {
-    const [self] = loopText(loop).split(' ');
+    const self = address({ ...loop[0], sheet: null });
     if (loop.length === 1) return at(cause, `${self} の式が、${self} 自身を使っています。いつまでも答えが出ないので、ほかのセルを使う式に直してください`);
     return at(cause, `番地が輪になっています（${loopText(loop)}）。いつまでも答えが出ないので、どれか1つを直して、輪を切ってください`);
   }
+  if (noSheet) return at(cause, `「${cause.sheet}」というシートはありません。シートの名前を確かめてください`);
   const source = shorten(text.slice(cause.start, cause.end));
   const origin = cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : from;
   if (origin) return at(cause, `${address(origin)} のエラー（${value.code}）が伝わっています。${address(origin)} を直すと、ここも直ります`);
   if (cause.type === 'error') {
-    if (value === ERRORS.REF) return at(cause, `読んでいたセルの番地が、表の外へ出てなくなりました。「${source}」を、正しい番地に書き直してください`);
+    if (value === ERRORS.REF) return at(cause, `読んでいたセルが、行や列やシートごと消えたか、表の外へ出たので、番地がなくなりました。「${source}」を、正しい番地に書き直してください`);
     return at(cause, `式の中に、エラーの記号「${source}」が書いてあります。数や番地に書き直してください`);
   }
   if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
@@ -92,9 +94,9 @@ function explainError({ text, value, values, cause, from, loop }) {
   return at(cause, `「${source}」という名前はありません。文字として使うなら、"${source}" のように「"」で囲みます`);
 }
 
-/** $ を除いた番地 */
-function address({ row, col }) {
-  return colName(col) + (row + 1);
+/** $ を除いた番地。ほかのシートなら、名前を付ける */
+function address({ sheet, row, col }) {
+  return (sheet === null ? '' : sheetPrefix(sheet)) + colName(col) + (row + 1);
 }
 
 function shorten(text) {

@@ -5,27 +5,54 @@ function refText({ row, col, absRow, absCol }) {
   return `${absCol ? '$' : ''}${colName(col)}${absRow ? '$' : ''}${row + 1}`;
 }
 
+/** 式の中での、シートの名前の書き方。「!」まで。そのままでは番地や数と紛れる名前は「'」で囲む */
+function sheetPrefix(name) {
+  const isPlain = /^[\p{L}_][\p{L}\p{M}\p{N}_.]*$/u.test(name) && !/^(ー|[A-Z]{1,3}\d+$|R\d*(C\d*)?$|C\d*$|(TRUE|FALSE)$)/i.test(toHalf(name));
+  return isPlain ? `${name}!` : `'${name.replaceAll("'", "''")}'!`;
+}
+
+/** 番地か範囲が、このシートを指すか @param {CellToken|RangeToken} ref @param {Sheet} sheet @param {Sheet} home 式のあるシート */
+function pointsTo(ref, sheet, home) {
+  return ref.sheet === null ? home === sheet : sameName(ref.sheet, sheet.name);
+}
+
+/** ほかのシートを読むかもしれない式か。番地を読む前に、速く振り分ける */
+function mayReadOthers(formula) {
+  return /[!！]/.test(formula);
+}
+
+/** 番地か範囲をどう変えるか。move は端の動かし方、sheet は新しいシートの名前。どちらも、なければ変えない
+ * @typedef {{ move?: (cell: CellToken) => { row: number, col: number }, sheet?: string }} RefChange */
+
+/** 必ず #REF! にする変え方 @type {RefChange} */
+const GONE = { move: () => ({ row: -1, col: -1 }) };
+
 /**
  * 番地を書き換える。番地のほかは、空白も全角も打ったまま残す
  * @param {string} text 先頭の = を含む式
- * @param {(ref: CellToken|RangeToken) => (cell: CellToken) => { row: number, col: number }} moverOf 番地か範囲を受け取り、その端の動かし方を返す
+ * @param {(ref: CellToken|RangeToken) => RefChange|null} changeOf 番地か範囲の変え方。null なら変えない
  */
-function rewriteRefs(text, moverOf) {
+function rewriteRefs(text, changeOf) {
   let out = '';
   let done = 0;
-  const replace = ({ start, end }, by) => {
+  const replace = (start, end, by) => {
     out += text.slice(done, start) + by;
     done = end;
   };
   for (const ref of tokenize(text, 1)) {
     if (ref.type !== 'cell' && ref.type !== 'range') continue;
-    const move = moverOf(ref);
+    const change = changeOf(ref);
+    if (!change) continue;
+    const { move = (cell) => cell, sheet = ref.sheet } = change;
     const changes = (ref.type === 'range' ? [ref.from, ref.to] : [ref])
       .map((cell) => [cell, { ...cell, ...move(cell) }])
       .filter(([old, cell]) => old.row !== cell.row || old.col !== cell.col);
     // 範囲は、片方の端だけが表の外へ出ても、全部を #REF! にする
-    if (changes.some(([, { row, col }]) => !inTable(row, col))) replace(ref, ERRORS.REF.code);
-    else for (const [old, cell] of changes) replace(old, refText(cell));
+    if (changes.some(([, { row, col }]) => !inTable(row, col))) replace(ref.start, ref.end, ERRORS.REF.code);
+    else {
+      if (sheet !== ref.sheet) replace(ref.start, ref.at, sheetPrefix(sheet));
+      for (const [old, cell] of changes) replace(old.at, old.end, refText(cell));
+    }
   }
   return out + text.slice(done);
 }
@@ -33,7 +60,17 @@ function rewriteRefs(text, moverOf) {
 /** 式をコピーしたときのずらし。$ の付いた側は動かさない */
 function shiftFormula(text, rows, cols) {
   const move = ({ row, col, absRow, absCol }) => ({ row: absRow ? row : row + rows, col: absCol ? col : col + cols });
-  return rewriteRefs(text, () => move);
+  return rewriteRefs(text, () => ({ move }));
+}
+
+/** シートの名前を変えたとき */
+function renameInFormula(text, from, to) {
+  return rewriteRefs(text, (ref) => (ref.sheet !== null && sameName(ref.sheet, from) ? { sheet: to } : null));
+}
+
+/** シートを消したとき */
+function dropFromFormula(text, name) {
+  return rewriteRefs(text, (ref) => (ref.sheet !== null && sameName(ref.sheet, name) ? GONE : null));
 }
 
 /**
@@ -59,25 +96,44 @@ function pullEdge([first, last], [from, to], by) {
 /**
  * セルを切り取って動かしたとき、それを読む式を直す。$ は関係ない。
  * まるごと動いた番地と範囲は追う。範囲の端の行か列だけが、範囲の向きに沿って動いたら、範囲が伸び縮みする
- * @param {Range} source
+ * @param {Range} source @param {(ref: CellToken|RangeToken) => boolean} [isHere] 動いたシートを指すか
  */
-function followFormula(text, source, rows, cols) {
-  const stay = (cell) => cell;
+function followFormula(text, source, rows, cols, isHere = () => true) {
   const move = ({ row, col }) => ({ row: row + rows, col: col + cols });
-  const inside = ({ row, col }) => row >= source.top && row <= source.bottom && col >= source.left && col <= source.right;
   return rewriteRefs(text, (ref) => {
-    if (ref.type !== 'range') return inside(ref) ? move : stay;
+    if (!isHere(ref)) return null;
+    if (isInside(ref, source)) return { move };
+    if (ref.type !== 'range' || (rows && cols)) return null;
     const { from, to } = ref;
-    if (inside(from) && inside(to)) return move;
-    if (rows && cols) return stay;
     const axis = rows ? 'row' : 'col';
     const cross = rows ? 'col' : 'row';
     const moving = { row: [source.top, source.bottom], col: [source.left, source.right] };
     const ends = [Math.min(from[axis], to[axis]), Math.max(from[axis], to[axis])];
     // 端の一部だけが動いても、範囲は四角のままにできないので変えない
-    if ([from[cross], to[cross]].some((n) => n < moving[cross][0] || n > moving[cross][1])) return stay;
+    if ([from[cross], to[cross]].some((n) => n < moving[cross][0] || n > moving[cross][1])) return null;
     const [first, last] = pullEdge(ends, moving[axis], rows || cols);
-    return (cell) => ({ row: cell.row, col: cell.col, [axis]: cell[axis] === ends[0] ? first : last });
+    return { move: (cell) => ({ row: cell.row, col: cell.col, [axis]: cell[axis] === ends[0] ? first : last }) };
+  });
+}
+
+/** 番地か範囲が、まるごと四角の中にあるか @param {CellToken|RangeToken} ref @param {Range} box */
+function isInside(ref, { top, left, bottom, right }) {
+  const ends = ref.type === 'range' ? [ref.from, ref.to] : [ref];
+  return ends.every(({ row, col }) => row >= top && row <= bottom && col >= left && col <= right);
+}
+
+/**
+ * セルを切り取って、別のシートへ動かしたとき。まるごと動いた番地と範囲だけが追う
+ * @param {{ source: Range, rows: number, cols: number, from: Sheet, to: Sheet }} trip @param {Sheet} home 式のあるシート。式も一緒に動くなら、動く前のシート
+ * @param {boolean} rides 式も一緒に動くか
+ */
+function followAcross(text, { source, rows, cols, from, to }, home, rides) {
+  const move = ({ row, col }) => ({ row: row + rows, col: col + cols });
+  return rewriteRefs(text, (ref) => {
+    if (!pointsTo(ref, from, home)) return null;
+    if (isInside(ref, source)) return rides && ref.sheet === null ? { move } : { move, sheet: to.name };
+    // 動かなかったセルは、動いた式からは、よそのシートになる
+    return rides && ref.sheet === null ? { sheet: from.name } : null;
   });
 }
 
@@ -85,20 +141,22 @@ function followFormula(text, source, rows, cols) {
  * 行や列を足すか消したとき、式の番地を直す。$ は関係ない。
  * 範囲は、途中に足せば広がり、消せば残った分に縮む。全部消えたら #REF!
  * @param {'row'|'col'} axis @param {number} count 正なら at の前に足した数、負なら at から消した数
+ * @param {(ref: CellToken|RangeToken) => boolean} [isHere] 足したか消したシートを指すか
  */
-function spliceFormula(text, axis, at, count) {
+function spliceFormula(text, axis, at, count, isHere = () => true) {
   const limit = axis === 'row' ? MAX_ROWS : MAX_COLS;
   const gone = (n) => n >= at && n < at - count;
   const to = (cell, n) => ({ row: cell.row, col: cell.col, [axis]: n });
   return rewriteRefs(text, (ref) => {
-    if (ref.type !== 'range') return (cell) => to(cell, !inTable(cell.row, cell.col) ? cell[axis] : gone(cell[axis]) ? -1 : movedLine(cell[axis], at, count));
+    if (!isHere(ref)) return null;
+    if (ref.type !== 'range') return inTable(ref.row, ref.col) ? { move: (cell) => to(cell, gone(cell[axis]) ? -1 : movedLine(cell[axis], at, count)) } : null;
     const { from, to: end } = ref;
-    if (!inTable(from.row, from.col) || !inTable(end.row, end.col)) return (cell) => cell;
+    if (!inTable(from.row, from.col) || !inTable(end.row, end.col)) return null;
     const low = Math.min(from[axis], end[axis]);
     const high = Math.max(from[axis], end[axis]);
     const first = gone(low) ? at : movedLine(low, at, count);
     // 端の行まで読む範囲は、押し出されても端で止まる
     const last = gone(high) ? at - 1 : Math.min(movedLine(high, at, count), limit - 1);
-    return (cell) => to(cell, first > last ? -1 : cell[axis] === low ? first : last);
+    return { move: (cell) => to(cell, first > last ? -1 : cell[axis] === low ? first : last) };
   });
 }

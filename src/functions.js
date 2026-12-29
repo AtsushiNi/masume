@@ -14,7 +14,8 @@ const MAX_ARGS = 255; // 本家と同じ
 function eachValue(args, read, note, visit) {
   for (const arg of args) {
     const node = ungroup(arg);
-    const range = node.type === 'range' ? rangeOf(node) : null;
+    const reader = node.type === 'range' ? readerOf(node, read) : null;
+    const range = node.type !== 'range' ? null : reader ? rangeOf(node) : ERRORS.REF;
     if (!range || range === ERRORS.REF) {
       const error = visit(range ?? evaluate(arg, read, note), node.type === 'cell');
       if (error) {
@@ -25,9 +26,9 @@ function eachValue(args, read, note, visit) {
     }
     for (let row = range.top; row <= range.bottom; row++) {
       for (let col = range.left; col <= range.right; col++) {
-        const error = visit(read(row, col), true);
+        const error = visit(reader(row, col), true);
         if (!error) continue;
-        note?.(node, error, { row, col });
+        note?.(node, error, { sheet: node.sheet, row, col });
         return error;
       }
     }

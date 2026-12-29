@@ -47,7 +47,9 @@ function readFormat(code) {
 function parseFormat(code) {
   const m = NUMBER_FORMAT.exec(code);
   if (m) return { kind: 'number', before: unquote(m[1]), comma: !!m[2], digits: m[3]?.length ?? 0, percent: !!m[4], after: unquote(m[5]) };
-  if (DATE_FORMAT.test(code) && /[ymd]/.test(code.replace(/"[^"]*"/g, ''))) return { kind: 'date', parts: code.match(DATE_PART) };
+  const letters = code.replace(/"[^"]*"/g, '|');
+  // mmm（Jan）や ddd（Mon）は、まだ読めない
+  if (DATE_FORMAT.test(code) && /[ymd]/.test(letters) && !/m{3}|d{3}|y{5}/.test(letters)) return { kind: 'date', parts: code.match(DATE_PART) };
   return null;
 }
 

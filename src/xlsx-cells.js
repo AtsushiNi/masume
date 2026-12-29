@@ -1,8 +1,8 @@
-// xlsxの中の値と式を読んで、新しい Book を作る。ますめに入らないものは、一覧に残す
+// xlsxの中の値、式、書式、大きさを読んで、新しい Book を作る。ますめに入らないものは、一覧に残す
 
 /**
- * そのまま入らなかったセル。同じ理由のものを、シートごとにまとめる。行と列は0から数える
- * @typedef {{ what: string, sheet: string, cells: [number, number][] }} Loss
+ * そのまま入らなかったセル。同じ理由のものを、シートごとにまとめる。行と列は0から数える。行や列のまるごとなら、もう片方が null
+ * @typedef {{ what: string, sheet: string, cells: [number|null, number|null][] }} Loss
  * 表の大きさを超えて省いた数。中身のある行と列だけを数える
  * @typedef {{ sheet: string, rows: number, cols: number }} Cut
  * @typedef {{ book: Book, lost: string[], losses: Loss[], cuts: Cut[] }} Opened lost は、セルではないもの（グラフのシートなど）
@@ -15,26 +15,11 @@ const LOSS = {
   OUTSIDE: '表の外を読む式（#REF! になります）',
   ERROR: 'ますめにないエラー（#VALUE! にしました）',
   FUNCTION: 'まだない関数',
+  HIDDEN: '隠れている行と列（見えるようにしました）',
+  RICH: '書式「文字の一部だけの飾り」',
 };
 
 const DAYS_1904 = 1462; // 1904年から数える日付と、1900年から数える日付の差
-
-/** 番号だけで書かれる表示形式。番号と意味は、本家で決まっている。27番から先は、日本語版のもの */
-const BUILTIN_FORMATS = {
-  1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 5: '"¥"#,##0;"¥"-#,##0', 6: '"¥"#,##0;[Red]"¥"-#,##0', 7: '"¥"#,##0.00;"¥"-#,##0.00', 8: '"¥"#,##0.00;[Red]"¥"-#,##0.00',
-  9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??', 14: 'yyyy/m/d', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy',
-  18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'h:mm', 21: 'h:mm:ss', 22: 'yyyy/m/d h:mm', 37: '#,##0;-#,##0', 38: '#,##0;[Red]-#,##0', 39: '#,##0.00;-#,##0.00', 40: '#,##0.00;[Red]-#,##0.00',
-  45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss.0', 48: '##0.0E+0', 49: '@',
-  27: 'ge.m.d', 28: 'ggge"年"m"月"d"日"', 29: 'ggge"年"m"月"d"日"', 30: 'm/d/yy', 31: 'yyyy"年"m"月"d"日"', 32: 'h"時"mm"分"', 33: 'h"時"mm"分"ss"秒"', 34: 'yyyy"年"m"月"', 35: 'm"月"d"日"', 36: 'ge.m.d',
-  50: 'ge.m.d', 51: 'ggge"年"m"月"d"日"', 52: 'yyyy"年"m"月"', 53: 'm"月"d"日"', 54: 'ggge"年"m"月"d"日"', 55: 'yyyy"年"m"月"', 56: 'm"月"d"日"', 57: 'ge.m.d', 58: 'ggge"年"m"月"d"日"',
-};
-
-/** 年、月、日のどれかを見せる表示形式か。時刻や時間だけなら false @param {string|null} code */
-function showsDay(code) {
-  if (code === null || /^general$/i.test(code)) return false;
-  const letters = code.replace(/"[^"]*"|\\.|[_*].|\[[^\]]*\]|AM\/PM|A\/P|General|E[+-]/gi, '').split(';')[0];
-  return /[ydgea]/i.test(letters) || (/m/i.test(letters) && !/[hs]/i.test(letters) && !/\[(h+|m+|s+)\]/i.test(code));
-}
 
 /** じかの子のうち、名前の合うもの @returns {Element[]} */
 function childrenNamed(parent, name) {
@@ -58,6 +43,11 @@ function richText(node) {
     else if (part.localName === 'r') text += childNamed(part, 't')?.textContent ?? '';
   }
   return unescapeText(text);
+}
+
+/** 文字の一部だけに飾りがあるか @param {Element} node si */
+function isDecorated(node) {
+  return childrenNamed(node, 'r').some((part) => childNamed(part, 'rPr'));
 }
 
 /** 2027-01-04T09:30:00 のような日付を、通し番号にする @returns {number|null} */
@@ -142,8 +132,12 @@ class XlsxCells {
     this.cuts = [];
     /** 共有の文字 @type {string[]} */
     this.strings = [];
-    /** 書式の番号ごとの、表示形式の書き方。標準は null @type {(string|null)[]} */
-    this.formats = [];
+    /** 一部だけに飾りのある、共有の文字の番号 @type {Set<number>} */
+    this.richStrings = new Set();
+    /** @type {XlsxStyles} */
+    this.styles = null;
+    /** xlsxの書式の番号から、book.styles の番号へ @type {number[]} */
+    this.styleIds = [];
   }
 
   lose(what, sheet, row, col) {
@@ -165,20 +159,16 @@ class XlsxCells {
       if (problem) this.lost.push(`シートの名前「${name}」（${problem}）`);
       book.sheets.push(book.newSheet(problem ? freeName(book) : name));
     }
-    if (xlsx.parts.has('sharedStrings')) this.strings = childrenNamed((await xlsx.xml(xlsx.parts.get('sharedStrings'))).documentElement, 'si').map(richText);
-    if (xlsx.parts.has('styles')) this.readFormats(await xlsx.xml(xlsx.parts.get('styles')));
+    const part = async (type) => (xlsx.parts.has(type) ? xlsx.xml(xlsx.parts.get(type)) : null);
+    for (const [i, node] of childrenNamed((await part('sharedStrings'))?.documentElement, 'si').entries()) {
+      this.strings.push(richText(node));
+      if (isDecorated(node)) this.richStrings.add(i);
+    }
+    this.styles = new XlsxStyles(await part('styles'), await part('theme'));
+    this.styleIds = this.styles.looks.map(({ style }) => book.styles.idOf(style));
     for (const [i, { path }] of xlsx.sheets.entries()) await this.readSheet(book.sheets[i], path);
     book.relink();
     return { book, lost: this.lost, losses: [...this.losses.values()], cuts: this.cuts };
-  }
-
-  /** @param {Document} doc */
-  readFormats(doc) {
-    const codes = new Map(elements(doc, 'numFmt').map((node) => [node.getAttribute('numFmtId'), node.getAttribute('formatCode')]));
-    this.formats = childrenNamed(childNamed(doc.documentElement, 'cellXfs'), 'xf').map((node) => {
-      const id = node.getAttribute('numFmtId');
-      return codes.get(id) ?? BUILTIN_FORMATS[id] ?? null;
-    });
   }
 
   /** @param {Sheet} sheet */
@@ -191,9 +181,50 @@ class XlsxCells {
       sieve.push(decoder.decode(chunk, { stream: true }));
     });
     const doc = this.xlsx.toXml(sieve.end());
+    this.readCols(sheet, doc.documentElement);
     const lastCol = this.readCells(sheet, childNamed(doc.documentElement, 'sheetData'));
+    if (childNamed(doc.documentElement, 'conditionalFormatting')) this.lost.push(`条件付き書式（シート「${sheet.name}」）`);
     const cut = { sheet: sheet.name, rows: Math.max(0, sieve.lastCut - MAX_ROWS), cols: Math.max(0, lastCol + 1 - MAX_COLS) };
     if (cut.rows || cut.cols) this.cuts.push(cut);
+  }
+
+  /** 列の幅と書式 @param {Sheet} sheet @param {Element} root */
+  readCols(sheet, root) {
+    const { digit } = this.styles;
+    // ふつうの幅をわざと変えたシートだけ、全部の列に付ける
+    const normal = Number(childNamed(root, 'sheetFormatPr')?.getAttribute('defaultColWidth') ?? 0);
+    const usual = normal && (normal < 8 || normal > 9.5) ? toSize(normal * digit) : null;
+    if (usual !== null) for (let col = 0; col < MAX_COLS; col++) this.setLine(sheet, 'col', col, { size: usual });
+    for (const node of childrenNamed(childNamed(root, 'cols'), 'col')) {
+      const [from, to] = ['min', 'max'].map((name) => Number(node.getAttribute(name)));
+      if (!(from >= 1 && to >= from)) throw new FileError(BROKEN);
+      const size = isOn(node.getAttribute('customWidth')) ? toSize(Number(node.getAttribute('width')) * digit) : null;
+      for (let col = from - 1; col < Math.min(to, MAX_COLS); col++) this.setLine(sheet, 'col', col, { size: size ?? usual, style: Number(node.getAttribute('style') ?? 0), isHidden: isOn(node.getAttribute('hidden')) });
+    }
+  }
+
+  /** 高さと書式 @param {Sheet} sheet @param {Element} line */
+  readRow(sheet, row, line) {
+    // 文字に合わせて決まった高さは、ますめの文字の大きさには合わないので、使わない
+    const size = isOn(line.getAttribute('customHeight')) ? toSize(Number(line.getAttribute('ht')) * POINT) : null;
+    const style = isOn(line.getAttribute('customFormat')) ? Number(line.getAttribute('s') ?? 0) : null;
+    this.setLine(sheet, 'row', row, { size, style, isHidden: isOn(line.getAttribute('hidden')) });
+  }
+
+  /** 行か列をまるごと決める @param {'row'|'col'} axis @param {{ size: number|null, style?: number|null, isHidden?: boolean }} change style は、xlsxの書式の番号 */
+  setLine(sheet, axis, n, { size, style = null, isHidden = false }) {
+    const id = style === null ? null : this.styleIds[style] ?? 0;
+    // 列の 0（書式なし）は、決めていないのと同じ。行の 0 は、列の書式を隠す
+    const info = withInfo(undefined, { size, style: axis === 'col' ? id || null : id });
+    if (info) sheet.linesOf(axis).set(n, info);
+    const place = axis === 'row' ? [n, null] : [null, n];
+    if (isHidden) this.lose(LOSS.HIDDEN, sheet, ...place);
+    this.loseLook(sheet, ...place, style, false);
+  }
+
+  /** ますめにない書式を、一覧に残す @param {number|null} style @param {boolean} hasContent 中身がなければ、見えるものだけを残す */
+  loseLook(sheet, row, col, style, hasContent) {
+    for (const what of this.styles.looks[style]?.lost ?? []) if (hasContent || SEEN_WHEN_EMPTY.includes(what)) this.lose(what, sheet, row, col);
   }
 
   /** @param {Sheet} sheet @param {Element|null} data @returns {number} 中身のある最後の列。0から数える */
@@ -207,6 +238,7 @@ class XlsxCells {
     for (const line of childrenNamed(data, 'row')) {
       row = line.getAttribute('r') === null ? row + 1 : Number(line.getAttribute('r')) - 1;
       if (!inTable(row, 0)) throw new FileError(BROKEN);
+      this.readRow(sheet, row, line);
       let col = -1;
       for (const node of line.children) {
         if (node.localName !== 'c') continue;
@@ -215,7 +247,15 @@ class XlsxCells {
         if (!(col >= 0)) throw new FileError(BROKEN);
         const parts = {};
         for (const part of node.children) parts[part.localName] = part;
-        if (!parts.v && !parts.f && !parts.is) continue;
+        const hasContent = !!(parts.v || parts.f || parts.is);
+        if (col < MAX_COLS) {
+          const style = Number(node.getAttribute('s') ?? 0);
+          // 先に書式だけのセルを置く。中身は、この書式を引き継ぐ
+          const cell = withStyle(null, this.styleIds[style] ?? 0, sheet.lineStyle(row, col));
+          if (cell) sheet.setCell(row, col, cell);
+          this.loseLook(sheet, row, col, style, hasContent);
+        }
+        if (!hasContent) continue;
         lastCol = Math.max(lastCol, col);
         const { f } = parts;
         const type = f?.getAttribute('t');
@@ -252,6 +292,7 @@ class XlsxCells {
     if (type === 's') {
       const string = this.strings[Number(text)];
       if (string === undefined) throw new FileError(BROKEN);
+      if (this.richStrings.has(Number(text))) this.lose(LOSS.RICH, sheet, row, col);
       return string || null;
     }
     if (type === 'e') {
@@ -261,13 +302,18 @@ class XlsxCells {
     }
     const n = Number(text);
     if (!Number.isFinite(n)) return text;
-    return this.xlsx.is1904 && showsDay(this.formats[Number(node.getAttribute('s') ?? 0)] ?? null) ? n + DAYS_1904 : n;
+    return this.xlsx.is1904 && showsDay(this.styles.formats[Number(node.getAttribute('s') ?? 0)] ?? null) ? n + DAYS_1904 : n;
   }
 
   /** 値を入れる。エラーは、エラーの記号だけの式にする @param {Value} value */
   put(sheet, row, col, value) {
     const cell = value instanceof CellError ? makeCell(null, `=${value.code}`) : makeCell(value);
-    if (cell) sheet.setCell(row, col, cell);
+    if (cell) this.write(sheet, row, col, cell);
+  }
+
+  /** 書式を引き継いで書く @param {Cell} cell */
+  write(sheet, row, col, cell) {
+    sheet.setCell(row, col, withStyle(cell, sheet.getCell(row, col)?.style ?? null));
   }
 
   /** 式を入れる。読めなければ、保存されていた答えを入れる @param {Value} answer */
@@ -279,7 +325,7 @@ class XlsxCells {
       return;
     }
     for (const what of unknown) this.lose(what, sheet, row, col);
-    sheet.setCell(row, col, makeCell(null, formula));
+    this.write(sheet, row, col, makeCell(null, formula));
   }
 
   /** 式のまま入れられるかを調べる @returns {Set<string>|null} 知らせること。入れられなければ null */
@@ -332,7 +378,7 @@ class XlsxCells {
     const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref);
     if (!m) return;
     const range = { top: Number(m[2]) - 1, left: colIndex(m[1]), bottom: Math.min(Number(m[4]), MAX_ROWS) - 1, right: Math.min(colIndex(m[3]), MAX_COLS - 1) };
-    for (const [r, c] of sheet.cellsIn(range)) if (r !== row || c !== col) this.lose(LOSS.ARRAY, sheet, r, c);
+    for (const [r, c, { value }] of sheet.cellsIn(range)) if (value !== null && (r !== row || c !== col)) this.lose(LOSS.ARRAY, sheet, r, c);
   }
 }
 

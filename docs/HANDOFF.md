@@ -36,6 +36,7 @@
 - 30-3 済。下の帯の見出しは `SheetTabs`、紙めくりは `Leaf`（どちらも `view.js`。絵は `scenery.js` の `paintLeaf`）。シートを切り替えるのは `Input.openSheet` だけで、選んだ所とスクロールは `Input.places` が覚える
 - 30-4 済。`openXlsx(バイト列)`（`xlsx.js`）が、シートの名前と並びまで読んだ `Xlsx` を返す。画面からはまだ呼ばれない（30-7）。ZIPは `zip.js`。開けないときは `FileError`（理由の文が `message`）
 - 30-5 済。`readXlsx(xlsx)`（`xlsx-cells.js`）が、値と式を入れた新しい `Book` を返す。一緒に、`lost`（シートなど）、`losses`（理由とシートごとの、セルの一覧）、`cuts`（省いた行と列の数）も返す。画面からはまだ呼ばれない（30-7）
+- 30-6 済。書式は `XlsxStyles`（`xlsx-styles.js`）が、番号ごとに `looks`（ますめの書式と、入らない書式の名前）へ直す。濃淡は `tintColor`、表示形式は `toFormat`。行と列の書式と大きさは `XlsxCells.setLine`
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
@@ -43,7 +44,7 @@
 ## 次にやること
 
 1. 24日目の本人の確認。確認のあとに、`npm run release -- 24` と、`main` への取り込み
-2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-6 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-7 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -89,9 +90,9 @@
 - xlsxの部品は `xlsx.xml(名前)` で木にし、`elements(木, 要素の名前)` で取り出す。シートの部品は `sheets[].path`、文字や書式の部品は `parts.get('sharedStrings')` など。`sheets[].isHidden`、`is1904`、`lost`（読めなかったもの）もある
 - xlsxのテストは、`DOMParser` の代わりに `test/xml.mjs` を渡す。要素の `attributes`、`children`、`textContent` など、使う所だけがある。壊れたZIPは `test/zip.mjs` で作る。本物の `DOMParser` では、画面の試験で確かめる
 - シートのXMLは、`RowSieve` が1万行より後ろを抜いてから、木にする。`sheetData` のほか（`cols`、`mergeCells` など）は、前も後ろも残る。大きい部品は `zip.read` ではなく `zip.flow` で少しずつ読む
-- `XlsxCells.formats` は、書式の番号（`s`）ごとの表示形式の文字。いまは1904年の日付を見分けるためだけに使い、セルにはまだ付けていない。付けるのは 30-6。それまで日付は数に見える
+- `losses` の `cells` は、行や列のまるごとなら `[行, null]` や `[null, 列]`。セルの数が多いこともある（罫線など）ので、30-7 では数と始めの数か所だけを出す。`文字の種類` は LibreOffice で作ったファイルでよく出るので、目立たせない
+- 画像、グラフ、ピボット、VBA、入力規則、コメントは、まだ調べていない。30-7 で、シートからの行き先（`xlsx.links`）を見て、知らせに足す
 - xlsxから式を読むときに外した `_xlfn.` などの印は、保存（30-8）で付け直さないと、本家で #NAME? になる
-- 文字の一部だけの飾り（`si` の中の `r`）は、つないで読むだけで、一覧に残していない。30-6 で残す
 - フォーカスを戻すときは `Input.refocus`。シートの名前を打っている間は、その欄へ戻す
 - 画面の試験で季節のボタンを探すときは `#seasons [data-season=…]`。`<html>` も同じ印を持つ
 - 画面の試験の `ev` は、風景が落ち着くのを待ってから調べる。動いている途中を見るときは `raw` を使う

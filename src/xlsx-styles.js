@@ -1,0 +1,228 @@
+// xlsxの書式を読んで、ますめの書式に直す。ますめにないものは、名前を残す
+
+/** 番号だけで書かれる表示形式。番号と意味は、本家で決まっている。日付と円は、日本語版のもの */
+const BUILTIN_FORMATS = {
+  1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 5: '"¥"#,##0;"¥"-#,##0', 6: '"¥"#,##0;[Red]"¥"-#,##0', 7: '"¥"#,##0.00;"¥"-#,##0.00', 8: '"¥"#,##0.00;[Red]"¥"-#,##0.00',
+  9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??', 14: 'yyyy/m/d', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy',
+  18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'h:mm', 21: 'h:mm:ss', 22: 'yyyy/m/d h:mm', 37: '#,##0;-#,##0', 38: '#,##0;[Red]-#,##0', 39: '#,##0.00;-#,##0.00', 40: '#,##0.00;[Red]-#,##0.00',
+  41: '_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ ', 42: '_ "¥"* #,##0_ ;_ "¥"* -#,##0_ ;_ "¥"* "-"_ ;_ @_ ', 43: '_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * "-"??_ ;_ @_ ', 44: '_ "¥"* #,##0.00_ ;_ "¥"* -#,##0.00_ ;_ "¥"* "-"??_ ;_ @_ ',
+  45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss.0', 48: '##0.0E+0', 49: '@',
+  27: 'ge.m.d', 28: 'ggge"年"m"月"d"日"', 29: 'ggge"年"m"月"d"日"', 30: 'm/d/yy', 31: 'yyyy"年"m"月"d"日"', 32: 'h"時"mm"分"', 33: 'h"時"mm"分"ss"秒"', 34: 'yyyy"年"m"月"', 35: 'm"月"d"日"', 36: 'ge.m.d',
+  50: 'ge.m.d', 51: 'ggge"年"m"月"d"日"', 52: 'yyyy"年"m"月"', 53: 'm"月"d"日"', 54: 'ggge"年"m"月"d"日"', 55: 'yyyy"年"m"月"', 56: 'm"月"d"日"', 57: 'ge.m.d', 58: 'ggge"年"m"月"d"日"',
+};
+
+/** 番号で書かれる色。8番から。0〜7番は、8〜15番と同じ */
+const INDEXED = '000000 ffffff ff0000 00ff00 0000ff ffff00 ff00ff 00ffff 800000 008000 000080 808000 800080 008080 c0c0c0 808080 9999ff 993366 ffffcc ccffff 660066 ff8080 0066cc ccccff 000080 ff00ff ffff00 00ffff 800080 800000 008080 0000ff 00ccff ccffff ccffcc ffff99 99ccff ff99cc cc99ff ffcc99 3366ff 33cccc 99cc00 ffcc00 ff9900 ff6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333'
+  .split(' ').map((hex) => `#${hex}`);
+
+/** テーマの部品がないときの色。白、黒、薄い灰、濃い青、強調の6色、リンクの2色 */
+const THEME_COLORS = ['#ffffff', '#000000', '#e7e6e6', '#44546a', '#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47', '#0563c1', '#954f72'];
+/** 部品の中の並びは「濃い、薄い」の順だが、番号は「薄い、濃い」の順 */
+const THEME_ORDER = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+const DARK = 1; // ふつうの文字の色
+
+/** 年、月、日のどれかを見せる表示形式か。時刻や時間だけなら false @param {string|null} code */
+function showsDay(code) {
+  if (code === null || /^general$/i.test(code)) return false;
+  const letters = code.replace(/"[^"]*"|\\.|[_*].|\[[^\]]*\]|AM\/PM|A\/P|General|E[+-]/gi, '').split(';')[0];
+  return /[ydgea]/i.test(letters) || (/m/i.test(letters) && !/[hs]/i.test(letters) && !/\[(h+|m+|s+)\]/i.test(code));
+}
+
+const CODE_PART = /("[^"]*")|\\(.)|([_*].)|\[\$([^\]-]*)[^\]]*\]|(\[(?:Black|Blue|Cyan|Green|Magenta|Red|White|Yellow|Color ?\d+)\])|(\[[^\]]*\])|(;)|(.)/gis;
+
+/** 表示形式を「;」で区切り、書き方の違いをそろえる @returns {{ text: string, hasColor: boolean }[]} 正の数、負の数、0、文字の順 */
+function formatSections(code) {
+  const sections = [{ text: '', hasColor: false }];
+  for (const [, quoted, escaped, , symbol, color, bracket, end, plain] of code.matchAll(CODE_PART)) {
+    const now = sections.at(-1);
+    const literal = escaped ?? symbol;
+    if (end) sections.push({ text: '', hasColor: false });
+    else if (color) now.hasColor = true;
+    else if (literal) now.text += /^[ $()-]$/.test(literal) ? literal : `"${literal}"`;
+    else if (plain && plain > '\x7f') now.text += `"${plain}"`;
+    else now.text += quoted ?? bracket ?? plain ?? ''; // 幅だけの空き（_x と *x）は捨てる
+  }
+  return sections;
+}
+
+/**
+ * xlsxの表示形式を、ますめで読めるものに直す
+ * @param {string|null} code @returns {{ format: string|null, isSame: boolean }} isSame は、見た目が変わらないか
+ */
+function toFormat(code) {
+  if (code === null || /^general$/i.test(code)) return { format: null, isSame: true };
+  const [main, minus, zero, text] = formatSections(code);
+  if (showsDay(code)) {
+    const date = main.text.replace(/"[^"]*"|[ymd]+/gi, (part) => (part.startsWith('"') ? part : part.toLowerCase()));
+    if (readFormat(date)) return { format: date, isSame: !main.hasColor };
+    // 時刻はまだ出せないので、日付だけにする。元号や曜日は、ふつうの日付にする
+    const day = date.replace(/ *h.*$/i, '');
+    return { format: readFormat(day)?.kind === 'date' ? day : FORMATS.date, isSame: false };
+  }
+  const sameMinus = !minus || (!minus.hasColor && minus.text.includes('-') && minus.text.replace('-', '') === main.text);
+  const isSame = !main.hasColor && sameMinus && (!zero || (!zero.hasColor && zero.text === main.text)) && (!text || text.text.trim() === '@');
+  if (readFormat(main.text)) return { format: main.text, isSame };
+  const near = main.text.replace('#,###', '#,##0'); // 0 のときに何も出さない形
+  return { format: readFormat(near) ? near : null, isSame: false };
+}
+
+const HLS = 240; // 本家は、色合い、明るさ、鮮やかさを、240きざみの整数で数える
+
+/**
+ * 色を明るくするか暗くする。本家と1つも違わないように、整数に丸める所まで同じにする
+ * @param {string} color @param {number} tint -1（黒）から 1（白）まで
+ */
+function tintColor(color, tint) {
+  if (!tint) return color;
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const [sum, gap] = [max + min, max - min];
+  const { floor } = Math;
+  const old = floor((sum * HLS + 255) / 510);
+  // ファイルの中の濃淡は、0.8 が 0.79998… のように少し小さい
+  const light = floor((tint < 0 ? old * (1 + tint) : old * (1 - tint) + HLS * tint) + 0.01);
+  const toHex = (parts) => `#${parts.map((n) => Math.min(255, floor((n * 255 + HLS / 2) / HLS)).toString(16).padStart(2, '0')).join('')}`;
+  if (!gap) return toHex([light, light, light]);
+
+  const vivid = floor((gap * HLS + (old <= HLS / 2 ? sum : 510 - sum) / 2) / (old <= HLS / 2 ? sum : 510 - sum));
+  const far = (n) => floor(((max - n) * (HLS / 6) + gap / 2) / gap);
+  const hue = r === max ? far(b) - far(g) : g === max ? HLS / 3 + far(r) - far(b) : (HLS * 2) / 3 + far(g) - far(r);
+  const high = light <= HLS / 2 ? floor((light * (HLS + vivid) + HLS / 2) / HLS) : light + vivid - floor((light * vivid + HLS / 2) / HLS);
+  const low = 2 * light - high;
+  const part = (turn) => {
+    const at = (turn + HLS) % HLS;
+    const slope = (n) => low + floor(((high - low) * n + HLS / 12) / (HLS / 6));
+    if (at < HLS / 6) return slope(at);
+    if (at < HLS / 2) return high;
+    return at < (HLS * 2) / 3 ? slope((HLS * 2) / 3 - at) : low;
+  };
+  return toHex([part(hue + HLS / 3), part(hue), part(hue - HLS / 3)]);
+}
+
+/** <b/> は入、<b val="0"/> は切 @param {Element|null} node */
+function isSet(node) {
+  return !!node && isOn(node.getAttribute('val') ?? '1');
+}
+
+/** 何もないセルでも見えるもの */
+const SEEN_WHEN_EMPTY = ['書式「罫線」', '書式「模様の塗り」'];
+
+/**
+ * 書式の番号1つ分。lost は、ますめにない書式の名前
+ * @typedef {{ style: Partial<Style>, lost: string[] }} Look
+ */
+
+/** xlsxの書式の表 */
+class XlsxStyles {
+  /** @param {Document|null} doc @param {Document|null} theme */
+  constructor(doc, theme) {
+    this.colors = THEME_COLORS;
+    this.indexed = INDEXED;
+    /** 書式の番号ごとの、表示形式の書き方。標準は null @type {(string|null)[]} */
+    this.formats = [];
+    /** 書式の番号ごと @type {Look[]} */
+    this.looks = [];
+    /** ふつうの文字の、数字1つの幅。列幅はこれで数える */
+    this.digit = 7;
+    if (theme) this.readTheme(theme);
+    if (doc) this.readStyles(doc.documentElement);
+  }
+
+  /** @param {Document} theme */
+  readTheme(theme) {
+    const [scheme] = elements(theme, 'clrScheme');
+    this.colors = THEME_ORDER.map((name, i) => {
+      const [color] = childNamed(scheme, name)?.children ?? [];
+      const hex = color?.getAttribute('lastClr') ?? color?.getAttribute('val') ?? '';
+      return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toLowerCase()}` : THEME_COLORS[i];
+    });
+  }
+
+  /** @param {Element} root */
+  readStyles(root) {
+    const [custom] = elements(root, 'indexedColors');
+    if (custom) this.indexed = INDEXED.map((color, i) => this.hex(childrenNamed(custom, 'rgbColor')[i + 8]?.getAttribute('rgb')) ?? color);
+    const codes = new Map(childrenNamed(childNamed(root, 'numFmts'), 'numFmt').map((node) => [node.getAttribute('numFmtId'), node.getAttribute('formatCode')]));
+    const [fonts, fills, borders] = ['fonts', 'fills', 'borders'].map((name) => Array.from(childNamed(root, name)?.children ?? []));
+    const usual = this.readFont(fonts[0]);
+    this.digit = usual.digit;
+    for (const xf of childrenNamed(childNamed(root, 'cellXfs'), 'xf')) {
+      const pick = (list, name) => list[Number(xf.getAttribute(name) ?? 0)];
+      const id = xf.getAttribute('numFmtId');
+      const code = codes.get(id) ?? BUILTIN_FORMATS[id] ?? null;
+      const { format, isSame } = toFormat(code);
+      const font = this.readFont(pick(fonts, 'fontId'));
+      const fill = this.readFill(pick(fills, 'fillId'));
+      const place = readAlignment(childNamed(xf, 'alignment'));
+      const names = [...font.lost, ...fill.lost, ...place.lost];
+      if (font.name !== usual.name) names.push('文字の種類');
+      if (font.size !== usual.size) names.push('文字の大きさ');
+      if (hasBorder(pick(borders, 'borderId'))) names.push('罫線');
+      const lost = names.map((name) => `書式「${name}」`);
+      if (!isSame) lost.push(`表示形式「${code}」`);
+      this.formats.push(code);
+      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, format }, lost });
+    }
+  }
+
+  /** ARGB か RGB @returns {string|null} */
+  hex(text) {
+    return /^([0-9a-f]{2})?[0-9a-f]{6}$/i.test(text ?? '') ? `#${text.slice(-6).toLowerCase()}` : null;
+  }
+
+  /** @param {Element|null} node @returns {string|null} 自動の色なら null */
+  readColor(node) {
+    if (!node || isOn(node.getAttribute('auto'))) return null;
+    const [rgb, theme, index] = ['rgb', 'theme', 'indexed'].map((name) => node.getAttribute(name));
+    const base = rgb ? this.hex(rgb) : theme ? this.colors[Number(theme)] : index ? this.indexed[index < 8 ? Number(index) : index - 8] : null;
+    return base ? tintColor(base, Math.max(-1, Math.min(1, Number(node.getAttribute('tint')) || 0))) : null;
+  }
+
+  /** @param {Element|undefined} node */
+  readFont(node) {
+    const of = (name) => childNamed(node, name);
+    const color = of('color');
+    // ふつうの文字の色は、自動とみなす。ますめの墨の色で出る
+    const isPlain = Number(color?.getAttribute('theme') ?? -1) === DARK && !Number(color.getAttribute('tint'));
+    const name = of('name')?.getAttribute('val') ?? '';
+    const size = Number(of('sz')?.getAttribute('val') ?? 11);
+    const underline = of('u') && of('u').getAttribute('val') !== 'none';
+    const lost = [[isSet(of('i')), '斜体'], [underline, '下線'], [isSet(of('strike')), '取り消し線'], [/^s/.test(of('vertAlign')?.getAttribute('val') ?? ''), '上付きと下付き']].filter(([on]) => on).map(([, word]) => word);
+    const isWide = /[^\x00-\x7f]|Yu Gothic|Meiryo/i.test(name);
+    return { bold: isSet(of('b')), color: isPlain ? null : this.readColor(color), name, size, digit: Math.max(1, Math.round(((isWide ? 8 : 7) * size) / 11)), lost };
+  }
+
+  /** @param {Element|undefined} node @returns {{ color: string|null, lost: string[] }} */
+  readFill(node) {
+    const pattern = childNamed(node, 'patternFill');
+    const type = pattern?.getAttribute('patternType') ?? 'none';
+    if (type === 'solid') return { color: this.readColor(childNamed(pattern, 'fgColor')), lost: [] };
+    return { color: null, lost: type !== 'none' || childNamed(node, 'gradientFill') ? ['模様の塗り'] : [] };
+  }
+}
+
+/** @param {Element|undefined} node */
+function hasBorder(node) {
+  return Array.from(node?.children ?? []).some((side) => (side.getAttribute('style') ?? 'none') !== 'none');
+}
+
+/** @param {Element|null} node @returns {{ align: Style['align'], lost: string[] }} */
+function readAlignment(node) {
+  const get = (name) => node?.getAttribute(name) ?? '';
+  const across = get('horizontal');
+  const align = ['left', 'center', 'right'].includes(across) ? across : null;
+  const lost = [
+    [across && across !== 'general' && !align, '左右の特別な寄せ'],
+    // 下に寄せるのは本家のふつうの形なので、数えない。ますめでは、いつも上下の真ん中に出る
+    [['top', 'justify', 'distributed'].includes(get('vertical')), '上下の寄せ'],
+    [isOn(get('wrapText')), '折り返し'],
+    [isOn(get('shrinkToFit')), '縮めて表示'],
+    [Number(get('textRotation')), '文字の向き'],
+    [Number(get('indent')), '字下げ'],
+  ].filter(([on]) => on).map(([, word]) => word);
+  return { align, lost };
+}
+
+const POINT = 96 / 72; // 1ポイントは何ピクセルか
+
+const toSize = (pixels) => (pixels > 0 ? Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(pixels))) : null);

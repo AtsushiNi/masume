@@ -36,7 +36,8 @@ function shown(sheet) {
   for (const [row, cells] of sheet.rows) for (const [col, { formula, value }] of cells) out[colName(col) + (row + 1)] = formula ? [formula, toText(sheet.get(row, col))] : value;
   return out;
 }
-const lossesOf = ({ losses }) => losses.map(({ what, sheet, cells }) => [what.replace(/（.*/, ''), sheet, cells.map(([r, c]) => colName(c) + (r + 1)).join(' ')]);
+/** 書式のほかの、入らなかったもの。書式は xlsx-styles.test.mjs で試す */
+const lossesOf = ({ losses }) => losses.filter(({ what }) => !/^(書式|表示形式)/.test(what)).map(({ what, sheet, cells }) => [what.replace(/（.*/, ''), sheet, cells.map(([r, c]) => colName(c) + (r + 1)).join(' ')]);
 
 test('LibreOffice で作ったxlsxの、値と式', async () => {
   const opened = await file('cells.xlsx');
@@ -75,7 +76,7 @@ test('値の種類', async () => {
     { strings },
   );
   assert.deepEqual(shown(book.sheets[0]), { A1: 'ただの文字', B1: '東京', C1: '1行目\n_x0041_', E1: 'じか', F1: '=1', G1: 46391, H1: true, J1: 1000, M1: -0.1, N1: 7 });
-  assert.deepEqual(losses, []);
+  assert.deepEqual(losses, [{ what: '書式「文字の一部だけの飾り」', sheet: '表', cells: [[0, 1]] }]);
 });
 
 test('エラーの値は、エラーのまま伝わる', async () => {

@@ -34,8 +34,10 @@
 </div>
 <div id="bar"><div id="address"></div><span aria-hidden="true">式</span><input id="formula" aria-label="数式バー" autocomplete="off" spellcheck="false"></div>
 <div id="scroller" tabindex="-1"><div id="space"><canvas id="grid" aria-hidden="true"></canvas></div></div>
+<div id="leaf" aria-hidden="true" hidden><canvas></canvas></div>
+<footer id="sheets"><div role="tablist" aria-label="シート"></div><button type="button" tabindex="-1" title="シートを追加（Shift + F11）" aria-label="シートを追加">＋</button><div role="alert" class="reason" hidden></div></footer>
 <input id="editor" aria-label="セル A1" autocomplete="off" spellcheck="false">
-<div id="message" role="alert" hidden></div>
+<div id="message" role="alert" class="reason" hidden></div>
 <div id="menu" role="menu" hidden></div>
 <section id="tree" aria-label="式の木" hidden>
 <button type="button" aria-expanded="false">式の木</button>

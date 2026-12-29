@@ -19,6 +19,13 @@ function formatKey(e) {
   return { Digit1: FORMATS.comma, Digit3: FORMATS.date, Digit4: FORMATS.yen, Digit5: FORMATS.percent }[e.code];
 }
 
+/** 次のシートへ移るキー（1）か、前へ戻るキー（-1）か。Ctrl + PageDown は、ブラウザのタブの切り替えに取られることが多いので、Alt も使う */
+function sheetKey(e) {
+  if (e.metaKey || e.shiftKey || e.altKey === e.ctrlKey) return 0;
+  const step = { PageDown: 1, PageUp: -1 }[e.key];
+  return step ?? (e.altKey ? { ArrowDown: 1, ArrowUp: -1 }[e.key] : 0) ?? 0;
+}
+
 /**
  * キー操作、マウス、文字の入力。
  * 入力欄は常に選んだセルの上にあり、打ち始めたときだけ見える。
@@ -26,8 +33,8 @@ function formatKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, sheet, history, view, selection }) {
-    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, sheet, history, view, selection });
+  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, tabs, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, tabs, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -39,6 +46,7 @@ class Input {
     this.openTool = null; // 最後にメニューを開いた道具
     this.pressedOpen = null;
     this.told = {}; // いま説明を出しているセル
+    this.places = new WeakMap(); // ほかのシートで選んでいた所と、スクロールの位置
 
     for (const [field, other] of [[editor, bar], [bar, editor]]) {
       field.addEventListener('input', () => {
@@ -50,7 +58,7 @@ class Input {
       field.addEventListener('blur', (e) => {
         if (e.relatedTarget === other) return; // もう一方の欄で、編集を続ける
         this.commit();
-        setTimeout(() => document.hasFocus() && this.field.focus({ preventScroll: true }));
+        setTimeout(() => document.hasFocus() && this.refocus());
       });
       field.addEventListener('keydown', (e) => this.onKey(e));
     }
@@ -74,6 +82,20 @@ class Input {
     });
     scenery.isHeld = () => Boolean(this.drag || this.sizing || menu.isOpen);
     scenery.moved = () => this.paint(); // 高さと表を同じコマで直す。遅れると、表が消えて見える
+    tabs.on = {
+      press: () => menu.close(),
+      open: (id) => this.openSheet(this.book.sheet(id)),
+      add: () => this.addSheet(),
+      menu: (id, x, y) => this.openSheetMenu(id, x, y),
+      name: (id) => this.nameSheet(id),
+      move: (id, at) => this.changeSheets({ name: 'moveSheet', sheet: id, at }),
+      rename: (id, title) => {
+        const problem = nameProblem(this.book, title, id);
+        if (!problem) this.changeSheets({ name: 'renameSheet', sheet: id, title });
+        return problem;
+      },
+      done: () => this.refocus(),
+    };
     seasons.changed = motion.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
@@ -99,17 +121,27 @@ class Input {
       this.endDrag();
       menu.close();
     });
-    addEventListener('focus', () => this.field.focus({ preventScroll: true }));
+    addEventListener('focus', () => this.refocus());
     addEventListener('resize', () => this.refresh());
 
     this.refresh();
     editor.focus({ preventScroll: true });
   }
 
+  get book() {
+    return this.history.book;
+  }
+
+  /** 打つ所へフォーカスを戻す。シートの名前を打っている間は、その欄 */
+  refocus() {
+    (this.tabs.naming?.field ?? this.field).focus({ preventScroll: true });
+  }
+
   // ---- 文字の入力 ----
 
   begin(mode) {
     if (this.mode) return;
+    this.leaf.stop(); // 打つ文字が、紙に隠れないように
     this.mode = mode;
     this.message.hidden = true;
     this.editor.classList.add('editing');
@@ -187,14 +219,14 @@ class Input {
 
   /** 選んだセルの書式を道具に、番地と式を数式バーに、エラーの説明と木をそれぞれの場所に出す。スクロールのたびに計算しないよう、変わったときだけ作り直す */
   tell() {
-    const { mode, told, history } = this;
+    const { mode, told, history, sheet } = this;
     if (mode) return (this.told = {});
     const { row, col } = this.selection.active;
     const cell = this.sheet.getCell(row, col);
     const { top, left, bottom, right } = this.selection.range();
     const single = top === bottom && left === right;
-    if (told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
-    this.told = { row, col, cell, single, version: history.version };
+    if (told.sheet === sheet && told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
+    this.told = { sheet, row, col, cell, single, version: history.version };
     this.tools.show(this.sheet.styleAt(row, col));
     this.address.textContent = colName(col) + (row + 1);
     this.bar.value = editText(this.sheet, row, col);
@@ -223,7 +255,11 @@ class Input {
     const key = e.key.toLowerCase();
     if (this.menu.isOpen && this.menu.onKey(e.key)) return e.preventDefault();
 
-    if (e.key === 'Enter' || e.key === 'Tab') {
+    if (sheetKey(e)) {
+      this.stepSheet(sheetKey(e));
+    } else if (e.key === 'F11' && e.shiftKey) {
+      this.addSheet();
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
       if (!this.commit()) return e.preventDefault();
       const step = e.shiftKey ? -1 : 1;
       selection.advance(e.key === 'Enter' ? step : 0, e.key === 'Tab' ? step : 0);
@@ -265,13 +301,90 @@ class Input {
     this.refresh();
   }
 
-  /** 取り消しで変わった場所を選んで見せる */
+  /** 取り消しで変わった場所を選んで見せる。ほかのシートなら、そこへ移る */
   show(place) {
     if (!place) return;
+    this.openSheet(this.book.sheet(place.sheet));
     const { range } = place;
     if (!range) return;
     this.selection.select(range);
     this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
+  }
+
+  // ---- シート ----
+
+  /**
+   * シートを切り替えて、前に選んでいた所を見せる。前のシートは、もう消えていてもよい
+   * @param {Sheet} sheet @returns {boolean} 式が読めず、編集を続けるときは false
+   */
+  openSheet(sheet) {
+    if (sheet === this.sheet) return true;
+    if (!this.commit()) return false;
+    const { view, selection, book } = this;
+    const { scroller } = view;
+    this.endDrag();
+    if (this.frame && book.sheets.includes(this.sheet)) this.paint(); // まだ描いていない変化も、めくる紙に写す
+    const old = view.picture();
+    const isBack = book.placeOf(sheet.id) < this.tabs.order.indexOf(this.sheet.id);
+    this.places.set(this.sheet, { selected: { ...selection }, left: scroller.scrollLeft, top: scroller.scrollTop });
+    const { selected, left, top } = this.places.get(sheet) ?? { selected: new Selection(), left: 0, top: 0 };
+    Object.assign(selection, selected);
+    this.sheet = sheet;
+    this.ripple = null;
+    // 進むときは、紙がめくれて見えてきたころに、筆で囲む
+    view.enter(sheet, isBack ? -Infinity : performance.now() + FLIP_TIME * 0.45);
+    scroller.scrollTo(left, top);
+    this.refresh();
+    this.leaf.turn(old, isBack);
+    return true;
+  }
+
+  stepSheet(step) {
+    const next = this.book.sheets[this.book.placeOf(this.sheet.id) + step];
+    if (next) this.openSheet(next);
+    else this.commit();
+  }
+
+  /** 並びや名前を変える命令を実行する。見ているシートは変えない */
+  changeSheets(command) {
+    if (!this.commit()) return;
+    this.history.run(command);
+    this.refresh();
+  }
+
+  /** 見ているシートのすぐ右に足して、そこへ移る */
+  addSheet() {
+    if (!this.commit()) return;
+    const at = this.book.placeOf(this.sheet.id) + 1;
+    this.history.run({ name: 'addSheet', title: freeName(this.book), at });
+    this.openSheet(this.book.sheets[at]);
+  }
+
+  /** 取り消せるので、確かめずに消す。右のシートへ移り、なければ左 */
+  deleteSheet() {
+    const at = this.book.placeOf(this.sheet.id);
+    this.history.run({ name: 'deleteSheet', sheet: this.sheet.id });
+    this.openSheet(this.book.sheets[at] ?? this.book.sheets[at - 1]);
+  }
+
+  nameSheet(id) {
+    if (this.openSheet(this.book.sheet(id)) && this.commit()) this.tabs.startNaming(id);
+  }
+
+  openSheetMenu(id, x, y) {
+    if (!this.openSheet(this.book.sheet(id)) || !this.commit()) return;
+    const at = this.book.placeOf(id);
+    const last = this.book.sheets.length - 1;
+    const moveTo = (to) => () => this.changeSheets({ name: 'moveSheet', sheet: id, at: to });
+    this.refresh();
+    this.openTool = null;
+    this.menu.open('シート', [
+      { label: '名前を変える', run: () => this.nameSheet(id) },
+      { label: '右に追加', run: () => this.addSheet() },
+      ...(at > 0 ? [{ label: '左へ動かす', run: moveTo(at - 1) }] : []),
+      ...(at < last ? [{ label: '右へ動かす', run: moveTo(at + 1) }] : []),
+      ...(last > 0 ? [{ label: '削除', run: () => this.deleteSheet() }] : []),
+    ], x, y);
   }
 
   // ---- マウス ----
@@ -536,6 +649,7 @@ class Input {
   /** 次の描画のときに1回だけ描く */
   refresh() {
     this.menu.close();
+    this.tabs.show(this.book.sheets, this.sheet);
     this.view.layout();
     const { scrollLeft, scrollTop } = this.view.scroller;
     this.shown = { scrollLeft, scrollTop };
@@ -564,7 +678,7 @@ class Input {
     this.view.layout();
     this.place();
     const { clip } = this;
-    this.view.copied = clip && clip.version === this.history.version ? clip.range : null;
+    this.view.copied = clip && clip.sheet === this.sheet && clip.version === this.history.version ? clip.range : null;
     // 動いている途中で表が変わったら、残りは見せない
     if (this.ripple?.version !== this.history.version) this.ripple = null;
     this.view.ripple = this.ripple;

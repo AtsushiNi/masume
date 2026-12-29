@@ -56,6 +56,28 @@ class View {
     this.layout();
   }
 
+  /** 別のシートを見せる。選ぶ所は、先に変えておく @param {number} strokeAt 筆で囲み始める時刻 */
+  enter(sheet, strokeAt) {
+    this.sheet = sheet;
+    this.framed = this.frameKey(this.selection.range());
+    this.framedAt = performance.now();
+    this.strokeFrom = strokeAt;
+    this.layout();
+  }
+
+  frameKey({ top, left, bottom, right }) {
+    return [top, left, bottom, right].join();
+  }
+
+  /** いま描いてある表の写し */
+  picture() {
+    const copy = document.createElement('canvas');
+    copy.width = this.canvas.width;
+    copy.height = this.canvas.height;
+    copy.getContext('2d').drawImage(this.canvas, 0, 0);
+    return copy;
+  }
+
   /** スクロールできる広さを、表の大きさに合わせる */
   layout() {
     this.top = this.scroller.offsetTop; // 上に、風景、道具、数式バーがある
@@ -281,7 +303,7 @@ class View {
   drawBrushFrame(range, now) {
     const { g, bodyTop, bottom } = this;
     const right = this.scroller.clientWidth;
-    const framed = [range.top, range.left, range.bottom, range.right].join();
+    const framed = this.frameKey(range);
     if (this.framed !== framed) {
       // 矢印キーの押し続けやドラッグのように、続けて変わる間は、引かずにすぐ囲む
       if (this.framed && now - this.framedAt > STROKE_TIME) this.strokeFrom = now;
@@ -519,7 +541,7 @@ class SeasonPicker {
   }
 }
 
-/** 和紙を1枚だけ描いて、背景に並べる */
+/** 和紙を1枚だけ描いて、背景に並べる @returns {HTMLCanvasElement} */
 function layWashi() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 640;
@@ -528,6 +550,212 @@ function layWashi() {
   canvas.toBlob((blob) => {
     if (blob) document.documentElement.style.setProperty('--washi', `url(${URL.createObjectURL(blob)})`);
   });
+  return canvas;
+}
+
+const FLIP_TIME = 550; // 紙を1枚めくる、ミリ秒
+
+/** シートを切り替えるときの、紙めくり。絵を重ねるだけで、下の表はもう切り替わっていて、触れる */
+class Leaf {
+  constructor(element, { grid, washi, motion }) {
+    Object.assign(this, { element, grid, washi, motion });
+    this.canvas = element.firstChild;
+    this.old = null; // 前のシートの絵。めくっていなければ null
+  }
+
+  /** @param {HTMLCanvasElement} old 前のシートの絵 @param {boolean} isBack 左のシートへ戻るか。新しい紙が、上からかぶさる */
+  turn(old, isBack) {
+    if (!this.motion.isOn || !old.width || !old.height) return this.stop();
+    Object.assign(this, { old, isBack, start: null });
+    this.scale = devicePixelRatio || 1;
+    this.canvas.width = old.width;
+    this.canvas.height = old.height;
+    Object.assign(this.canvas.style, { width: `${old.width / this.scale}px`, height: `${old.height / this.scale}px` });
+    this.element.hidden = false;
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => this.step());
+  }
+
+  step() {
+    if (!this.old) return;
+    const now = performance.now();
+    this.start ??= now; // 重い計算のあとでも、最初の1枚から見せる
+    const t = (now - this.start) / FLIP_TIME;
+    if (t >= 1 || !this.motion.isOn) return this.stop();
+    const eased = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2;
+    const { scale, old, grid, isBack } = this;
+    const g = this.canvas.getContext('2d');
+    // 風景の高さが変わると、表の大きさも変わる。引きのばさずに描く
+    const put = (picture) => (to) => to.drawImage(picture, 0, 0, picture.width / scale, picture.height / scale);
+    const [w, h] = [old.width / scale, old.height / scale];
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (isBack) put(old)(g);
+    paintLeaf(g, w, h, isBack ? 1 - eased : eased, put(isBack ? grid : old), { color: THEME.wash, washi: this.washi });
+    this.frame = requestAnimationFrame(() => this.step());
+  }
+
+  stop() {
+    this.old = null;
+    this.element.hidden = true;
+  }
+}
+
+const DRAG_START = 5; // これより動いたら、押したのではなくドラッグ
+
+/**
+ * 下の帯の、シートの見出し。押されたことを伝え、並びを見せるだけ。シートを変えるのは Input
+ * @typedef {{ press: () => void, open: (id: number) => void, add: () => void, menu: (id: number, x: number, y: number) => void,
+ *   name: (id: number) => void, move: (id: number, at: number) => void, rename: (id: number, title: string) => string|null, done: () => void }} TabActions
+ *   rename は、使えない名前なら理由を返す。done は、名前を打ち終えたとき
+ */
+class SheetTabs {
+  constructor(element) {
+    [this.list, this.adder, this.reason] = element.children;
+    /** @type {TabActions} */
+    this.on = null;
+    this.buttons = new Map(); // シートの番号ごと。押している途中で入れ替わらないよう、使い回す
+    this.order = [];
+    this.naming = null; // 名前を打っているとき。{ id, field }
+    this.drag = null; // つかんでいる見出し。{ id, x, at }。at は入れる所で、まだ動かしていなければ null
+
+    element.addEventListener('mousedown', (e) => {
+      if (e.target === this.naming?.field) return;
+      e.preventDefault(); // 入力欄からフォーカスを外さない
+      this.finish(true);
+      this.on.press();
+      const id = this.idOf(e.target);
+      if (id && e.button === 0 && !e.ctrlKey) this.drag = { id, x: e.clientX, at: null };
+    });
+    element.addEventListener('contextmenu', (e) => {
+      if (e.target === this.naming?.field) return;
+      e.preventDefault();
+      const id = this.idOf(e.target);
+      if (id) this.on.menu(id, e.clientX, e.clientY);
+    });
+    this.adder.addEventListener('click', () => this.on.add());
+    this.list.addEventListener('dblclick', (e) => {
+      const id = this.idOf(e.target);
+      if (id) this.on.name(id);
+    });
+    this.list.addEventListener('wheel', (e) => (this.list.scrollLeft += e.deltaX || e.deltaY), { passive: true });
+    addEventListener('mousemove', (e) => this.onDrag(e));
+    addEventListener('mouseup', () => this.drop());
+    addEventListener('blur', () => this.endDrag());
+  }
+
+  idOf(target) {
+    return Number(target.dataset.sheet) || null;
+  }
+
+  /** @param {Sheet[]} sheets @param {Sheet} current */
+  show(sheets, current) {
+    const state = JSON.stringify([current.id, ...sheets.map(({ id, name }) => [id, name])]);
+    if (this.state === state) return;
+    this.state = state;
+    const order = sheets.map(({ id }) => id);
+    for (const { id, name } of sheets) {
+      if (!this.buttons.has(id)) this.buttons.set(id, this.makeButton(id));
+      const button = this.buttons.get(id);
+      button.textContent = name;
+      button.setAttribute('aria-selected', String(id === current.id));
+    }
+    if (order.join() !== this.order.join()) this.list.replaceChildren(...order.map((id) => this.buttons.get(id)));
+    this.order = order;
+    this.buttons.get(current.id).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  makeButton(id) {
+    const button = document.createElement('button');
+    Object.assign(button, { type: 'button', tabIndex: -1 });
+    button.setAttribute('role', 'tab');
+    button.dataset.sheet = id;
+    return button;
+  }
+
+  // ---- 並べ替え ----
+
+  onDrag(e) {
+    const { drag } = this;
+    if (!drag) return;
+    if (!(e.buttons & 1)) return this.endDrag();
+    if (drag.at === null && Math.abs(e.clientX - drag.x) < DRAG_START) return;
+    // 真ん中より左にマウスがある、最初の見出しの前に入れる
+    const others = this.order.filter((id) => id !== drag.id);
+    const before = others.findIndex((id) => {
+      const { left, width } = this.buttons.get(id).getBoundingClientRect();
+      return e.clientX < left + width / 2;
+    });
+    drag.at = before < 0 ? others.length : before;
+    this.clearMark();
+    if (!others.length || drag.at === this.order.indexOf(drag.id)) return;
+    const isLast = before < 0;
+    this.buttons.get(isLast ? others.at(-1) : others[before]).dataset.drop = isLast ? 'after' : 'before';
+  }
+
+  drop() {
+    const { drag } = this;
+    if (!drag) return;
+    this.endDrag();
+    if (drag.at === null) this.on.open(drag.id);
+    else if (drag.at !== this.order.indexOf(drag.id)) this.on.move(drag.id, drag.at);
+  }
+
+  endDrag() {
+    this.drag = null;
+    this.clearMark();
+  }
+
+  clearMark() {
+    for (const button of this.buttons.values()) delete button.dataset.drop;
+  }
+
+  // ---- 名前 ----
+
+  /** 見出しの所で、名前を打ち直す */
+  startNaming(id) {
+    const button = this.buttons.get(id);
+    const field = document.createElement('input');
+    field.value = button.textContent;
+    field.setAttribute('aria-label', 'シートの名前');
+    field.autocomplete = 'off';
+    field.spellcheck = false;
+    button.after(field);
+    button.hidden = true;
+    this.naming = { id, field };
+    field.addEventListener('input', () => (this.reason.hidden = true));
+    field.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 変換中のEnterは、確定に使う
+      if (e.key === 'Enter') this.finish(true, true);
+      else if (e.key === 'Escape') this.finish(false);
+      else if (e.key !== 'Tab') return;
+      e.preventDefault();
+    });
+    field.addEventListener('blur', () => {
+      if (document.hasFocus()) this.finish(true); // 窓を切り替えただけなら、続ける
+    });
+    field.focus();
+    field.select();
+  }
+
+  /** @param {boolean} isKept 打った名前にするか @param {boolean} [insists] 使えない名前なら、理由を出して続けるか。続けなければ、元の名前に戻す */
+  finish(isKept, insists = false) {
+    if (!this.naming) return;
+    const { id, field } = this.naming;
+    this.naming = null; // 欄を消すと blur が届くので、先に終える
+    const problem = isKept ? this.on.rename(id, field.value) : null;
+    if (problem && insists) {
+      this.naming = { id, field };
+      this.reason.textContent = problem;
+      this.reason.hidden = false;
+      this.reason.style.left = `${Math.max(0, field.getBoundingClientRect().left)}px`;
+      return;
+    }
+    this.reason.hidden = true;
+    this.buttons.get(id).hidden = false;
+    field.remove();
+    this.on.done();
+  }
 }
 
 const SCENE_TIME = 280; // 風景が細くなるまでの、ミリ秒

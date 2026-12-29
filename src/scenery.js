@@ -272,6 +272,70 @@ function paintScene(g, w, h, season, edgeColors) {
 }
 
 /**
+ * 右下の角を左上へ引いて、めくれていく紙。折れ目で折り返して、和紙の裏を見せる。めくれた所は、透きとおったまま残す
+ * @param {CanvasRenderingContext2D} g @param {number} w @param {number} h 紙の大きさ
+ * @param {number} turned どこまでめくれたか。0 で平ら、1 で全部
+ * @param {(g: CanvasRenderingContext2D) => void} draw 紙の表を描く
+ * @param {{ color: string, washi: CanvasImageSource }} back 紙の裏の地の色と、重ねる和紙
+ */
+function paintLeaf(g, w, h, turned, draw, { color, washi }) {
+  const angle = Math.atan2(-0.42, -1); // 引く向き。右下の角を原点にして、この向きを横とみなす
+  const fold = -(w * Math.cos(angle) + h * Math.sin(angle)) * turned;
+  const roll = Math.min(110, fold * 0.5 + 1); // 丸まった所の太さ
+  const far = w + h;
+  const flat = () => {
+    g.rotate(-angle);
+    g.translate(-w, -h);
+  };
+  const shade = (width, stops) => {
+    const gradient = g.createLinearGradient(fold, 0, fold - width, 0);
+    for (const [at, tone] of stops) gradient.addColorStop(at, `rgb(${tone})`);
+    return gradient;
+  };
+
+  g.save();
+  g.translate(w, h);
+  g.rotate(angle);
+  // まだめくれていない側
+  g.save();
+  g.beginPath();
+  g.rect(fold, -far, far * 2, far * 2);
+  g.clip();
+  flat();
+  draw(g);
+  g.restore();
+  // 下の紙に落ちる影
+  g.fillStyle = shade(roll * 0.9, [[0, '40 28 24 / 42%'], [0.35, '40 28 24 / 16%'], [1, '40 28 24 / 0%']]);
+  g.fillRect(fold - roll * 0.9, -far, roll * 0.9, far * 2);
+  // 折り返した裏
+  g.translate(2 * fold, 0);
+  g.scale(-1, 1);
+  g.beginPath();
+  g.rect(-far, -far, far + fold, far * 2);
+  g.clip();
+  flat();
+  g.save();
+  g.shadowColor = 'rgb(40 28 24 / 50%)';
+  g.shadowBlur = 26;
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  g.restore();
+  g.beginPath();
+  g.rect(0, 0, w, h);
+  g.clip();
+  g.fillStyle = g.createPattern(washi, 'repeat');
+  g.fillRect(0, 0, w, h);
+  g.globalAlpha = 0.1; // 表の文字が、うっすら透ける
+  draw(g);
+  g.globalAlpha = 1;
+  g.translate(w, h);
+  g.rotate(angle);
+  g.fillStyle = shade(roll * 1.5, [[0, '50 34 28 / 32%'], [0.18, '50 34 28 / 13%'], [0.45, '255 255 255 / 28%'], [0.75, '50 34 28 / 5%'], [1, '50 34 28 / 3%']]);
+  g.fillRect(-far, -far, far * 2, far * 2);
+  g.restore();
+}
+
+/**
  * 風景を細くするか。戻すのは一番上だけにして、境目を行き来しても、ばたつかないようにする
  * @param {boolean} slim いま細いか @param {number} scrollTop 表を下へ送った量
  */

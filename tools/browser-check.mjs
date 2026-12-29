@@ -13,7 +13,7 @@ const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
 writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
-setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},110000);
+setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},180000);
 let id=0,buf='',sid;const wait=new Map();
 p.stdio[4].on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\0'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(m.method==='Runtime.exceptionThrown')console.log('EXC',JSON.stringify(m.params.exceptionDetails).slice(0,400));if(m.method==='Page.javascriptDialogOpening'){console.log('DIALOG',m.params.message);send('Page.handleJavaScriptDialog',{accept:true})}const w=wait.get(m.id);if(w){wait.delete(m.id);m.error?w[1](new Error(JSON.stringify(m.error))):w[0](m.result)}}});
 const send=(method,params={})=>new Promise((a,b)=>{wait.set(++id,[a,b]);p.stdio[3].write(JSON.stringify({id,method,params,...(sid?{sessionId:sid}:{})})+'\0')});
@@ -24,7 +24,7 @@ await send('Page.navigate',{url:'file://'+D+'/probe.html'});await new Promise(r=
 const raw=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value};
 // 位置を調べる前に、風景の高さが落ち着くのを待つ
 const ev=async e=>{await raw(`(async()=>{for(let i=0;i<100&&window.__i&&!__i.scenery.isHeld()&&(__i.scenery.isMoving||!__i.isShown());i++)await new Promise(r=>setTimeout(r,10))})()`);return raw(e)};
-const VK={End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89};
+const VK={F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89};
 const key=async(k,mod=0,commands)=>{const o={key:k,code:k,windowsVirtualKeyCode:VK[k],modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o,...(commands?{commands}:{})});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
 const type=async s=>{for(const ch of s)await send('Input.dispatchKeyEvent',{type:'keyDown',text:ch,key:ch})};
 const mouse=(type,x,y,o={})=>send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...o});
@@ -380,12 +380,53 @@ await click(1,3);await pressAt('formula',300);await send('Input.imeSetCompositio
 await click(13,6);await send('Input.imeSetComposition',{text:'にし',selectionStart:2,selectionEnd:2});ok('セルの変換中も、バーにそろう',await both(),['にし','にし','editor']);await send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});ok('変換の取りやめ',[JSON.parse(await st()).mode,await bar()],[null,['G14','']]);
 await click(6,1);await pressAt('address');ok('番地を押しても、何も起きない',[await both(),JSON.parse(await st()).mode],[['','650','editor'],null]);
 while(JSON.parse(await st()).n>n0)await key('z',4)}
-// シートをまたぐ番地（見出しはまだないので、シートは命令で足す）
-await ev(`(()=>{__h.run({name:'addSheet',title:'4月 売上'});__h.run({name:'setCells',sheet:__b.sheets[1].id,cells:[[1,1,makeCellX(12)]]});__s.moveTo(40,5);__i.view.reveal(__s.active);__i.refresh()})()`);
-await type("='4月 売上'!B2*2");await key('Enter');await type('=なし!A1');await key('Enter');await key('ArrowUp');
+// シートの見出し
+const tabs=()=>ev(`Array.from(document.querySelectorAll('#sheets [role=tab]'),t=>(t.getAttribute('aria-selected')==='true'?'*':'')+t.textContent)`);
+const at=async i=>JSON.parse(await ev(`JSON.stringify((({left,top,width,height})=>({x:left+width/2,y:top+height/2,w:width}))(document.querySelectorAll('#sheets [role=tab],#sheets>button')[${i}].getBoundingClientRect()))`));
+const press=async(i,o)=>{const q=await at(i);await mouse('mousePressed',q.x,q.y,o);await mouse('mouseReleased',q.x,q.y,o)};
+const flips=()=>raw(`!document.getElementById('leaf').hidden`);
+const landed=()=>raw(`(async()=>{for(let i=0;i<200&&!document.getElementById('leaf').hidden;i++)await new Promise(r=>setTimeout(r,10));return document.getElementById('leaf').hidden})()`);
+const here=()=>ev(`JSON.stringify([__i.sheet.name,__s.active.row,__s.active.col])`);
+const undosAtTabs=JSON.parse(await st()).n;
+await ev(`(()=>{__s.moveTo(200,8);__i.view.reveal(__s.active);__i.refresh()})()`);const farAt=await ev(`__i.view.scroller.scrollTop`);
+ok('見出し：1枚',await tabs(),['*シート1']);
+await press(1);ok('見出し：足すと、右に入って移る',[await tabs(),await here()],[['シート1','*シート2'],'["シート2",0,0]']);
+ok('紙をめくっている',await flips(),true);
+await type('12');ok('めくっている間も打てて、打つと紙が消える',[await flips(),await ev(`__i.editor.value`)],[false,'12']);await key('Enter');
+ok('新しいシートに入る',[await ev(`__b.sheets[1].get(0,0)`),await ev(`document.activeElement.id`)],[12,'editor']);
+await press(0);ok('戻ると、選んだ所とスクロールも戻る',[await here(),await ev(`__i.view.scroller.scrollTop`)],['["シート1",200,8]',farAt]);
+ok('0.55秒で、めくり終わる',await landed(),true);
+await key('ArrowDown',1);ok('Alt+↓ で次のシート',await here(),'["シート2",1,0]');await key('ArrowDown',1);ok('右の端では、そのまま',await here(),'["シート2",1,0]');
+await type('=(1');await press(0);ok('読めない式なら、移らずに理由を出す',[await here(),await ev(`document.getElementById('message').hidden`)],['["シート2",1,0]',false]);await key('Escape');
+await key('PageUp',1);ok('Alt+PageUp で前のシート',await here(),'["シート1",200,8]');
+await key('z',2);ok('取り消すと、変わったシートへ移る',[await here(),await ev(`__b.sheets[1].get(0,0)`)],['["シート2",0,0]',null]);await key('y',2);
+{const q=await at(1);await mouse('mousePressed',q.x,q.y);await mouse('mouseReleased',q.x,q.y);await mouse('mousePressed',q.x,q.y,{clickCount:2});await mouse('mouseReleased',q.x,q.y,{clickCount:2})}
+ok('ダブルクリックで名前を打てる',await ev(`[document.activeElement.value,document.activeElement.getAttribute('aria-label')]`),['シート2','シートの名前']);
+await new Promise(r=>setTimeout(r,60));await type('シート1');await key('Enter');ok('使えない名前は、理由を出して続ける',[await ev(`document.querySelector('#sheets .reason').textContent`),await ev(`document.activeElement.value`)],['「シート1」という名前のシートが、もうあります。','シート1']);
+await shot('tab-name');
+await ev(`document.activeElement.select()`);await type('4月 売上');await key('Enter');ok('名前を変える',[await tabs(),await ev(`document.activeElement.id`),await ev(`document.querySelector('#sheets .reason').hidden`)],[['シート1','*4月 売上'],'editor',true]);
+await press(1,{clickCount:1});await ev(`__i.nameSheet(__i.sheet.id)`);await type('x');await key('Escape');ok('Escなら、元の名前',await tabs(),['シート1','*4月 売上']);
+await ev(`__i.nameSheet(__i.sheet.id)`);await type('集計');await click(3,3);ok('ほかを押すと、名前が決まる',[await tabs(),await here()],[['シート1','*集計'],'["集計",3,3]']);await key('z',2);
+await press(0);await ev(`(()=>{__s.moveTo(40,5);__i.refresh()})()`);
+await type("='4月 売上'!A1*2");await key('Enter');await type('=なし!A1');await key('Enter');await key('ArrowUp');
 ok('ほかのシートを読む',[await get(40,5),await ev(`document.getElementById('message').hidden`),(await ev(`document.getElementById('message').textContent`)).includes('「なし」というシートはありません')],[24,false,true]);
-await ev(`(()=>{__h.run({name:'deleteSheet',sheet:__b.sheets[1].id});__s.moveTo(40,5);__i.refresh()})()`);ok('消すと #REF!',[await ev(`__i.bar.value`),await ev(`toTextX(__b.sheets[0].get(40,5))`)],['=#REF!*2','#REF!']);
-await ev(`(()=>{for(let i=0;i<5;i++)__h.undo();__i.refresh()})()`);ok('全部取り消す',[await ev(`__b.sheets.length`),await get(40,5)],[1,null]);
+await press(1);await click(0,0);await clip('cut');ok('切り取りの破線は、そのシートだけ',[await ev(`(__i.paint(),!!__i.view.copied)`),(await press(0),await ev(`(__i.paint(),!!__i.view.copied)`))],[true,false]);
+await ev(`(()=>{__s.moveTo(50,6);__i.refresh()})()`);await clip('paste');
+ok('切り取って、別のシートへ動かす',[await get(50,6),await ev(`__b.sheets[1].get(0,0)`),await ev(`__b.sheets[0].getCell(40,5).formula`),await get(40,5)],[12,null,'=シート1!G51*2',24]);
+await key('z',2);ok('1回で戻る',[await get(50,6),await ev(`__b.sheets[1].get(0,0)`)],[null,12]);
+await press(0);await press(1,{button:'right',buttons:2});ok('右クリックのメニュー',await ev(`[...document.querySelectorAll('#menu div')].map(d=>d.textContent)`),['名前を変える','右に追加','左へ動かす','削除']);
+await shot('tab-menu');
+await key('ArrowUp');await key('Enter');ok('消すと、隣へ移り、式は #REF! になる',[await tabs(),await ev(`__b.sheets[0].getCell(40,5).formula`)],[['*シート1'],'=#REF!*2']);
+await key('z',2);ok('消したのを取り消す',[await tabs(),await ev(`__b.sheets[1].get(0,0)`)],[['シート1','*4月 売上'],12]);
+await key('F11',8);ok('Shift+F11 で足す',await tabs(),['シート1','4月 売上','*シート3']);
+{const a=await at(2),b=await at(0);await mouse('mousePressed',a.x,a.y);await mouse('mouseMoved',b.x,b.y);await mouse('mouseMoved',b.x-b.w/4,b.y);await shot('tab-drag');ok('入る所の印',await ev(`document.querySelector('[data-drop]')?.textContent`),'シート1');await mouse('mouseReleased',b.x-b.w/4,b.y)}
+ok('ドラッグで並べ替える',await tabs(),['*シート3','シート1','4月 売上']);
+await landed();
+console.log('めくっている間の1コマ（ミリ秒）',await raw(`(async()=>{const mid=a=>a.sort((x,y)=>x-y)[a.length>>1].toFixed(1)+'、最大 '+a.at(-1).toFixed(1),out={};for(const[name,to]of[['進む',1],['戻る',-1]]){await new Promise(r=>setTimeout(r,300));const fs=[];__i.stepSheet(to);let l=await new Promise(requestAnimationFrame);while(!document.getElementById('leaf').hidden){const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}out[name]=mid(fs)}return JSON.stringify(out)})()`));
+await press(1);await new Promise(r=>setTimeout(r,230));await shot('flip');await landed();
+await ev(`(()=>{document.getElementById('motion').click();__i.stepSheet(1)})()`);ok('演出を切ると、めくらない',await flips(),false);await ev(`document.getElementById('motion').click()`);
+for(let i=0;i<20&&JSON.parse(await st()).n>undosAtTabs;i++)await key('z',2);
+ok('シートの操作も全部取り消せる',[await tabs(),await get(40,5)],[['*シート1'],null]);await landed();
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

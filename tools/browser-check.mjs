@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { build } from '../build.mjs';
+import { makeZip } from '../test/zip.mjs';
 
 // 本物のChromeを画面なしで動かし、キー操作と描画を確かめる（開発専用。完成品には入らない）
 // 使い方：node tools/browser-check.mjs　Chromeの場所が違うときは CHROME=/path/to/chrome を付ける
@@ -11,7 +13,7 @@ const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
-writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
+writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.openXlsxX=openXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},180000);
 let id=0,buf='',sid;const wait=new Map();
@@ -427,6 +429,13 @@ await press(1);await new Promise(r=>setTimeout(r,230));await shot('flip');await 
 await ev(`(()=>{document.getElementById('motion').click();__i.stepSheet(1)})()`);ok('演出を切ると、めくらない',await flips(),false);await ev(`document.getElementById('motion').click()`);
 for(let i=0;i<20&&JSON.parse(await st()).n>undosAtTabs;i++)await key('z',2);
 ok('シートの操作も全部取り消せる',[await tabs(),await get(40,5)],[['*シート1'],null]);await landed();
+// xlsxの箱：XMLの読み取りとZIPの展開は、本物のブラウザのもので試す
+const unbox=(bytes)=>ev(`openXlsxX(Uint8Array.from(atob('${Buffer.from(bytes).toString('base64')}'),c=>c.charCodeAt(0))).then(x=>x.sheets.map(s=>s.name).join('|'),e=>'断る：'+e.message.slice(0,8))`);
+const sample=n=>readFileSync(new URL(`../test/files/${n}`,import.meta.url));
+ok('xlsxのシートの名前',await unbox(sample('sheets.xlsx')),'4月 売上|集計|A&B<1>|控え');
+ok('開けないファイルを断る',[await unbox(sample('locked.xlsx')),await unbox(sample('old.xls')),await unbox(sample('sheets.xlsx').subarray(0,3000))],['断る：パスワードの付い','断る：古い形式（.xl','断る：ファイルが壊れて']);
+ok('XMLの壊れたファイルを断る',[await unbox(makeZip({'_rels/.rels':'<Relationships><Relationship'})),await unbox(makeZip({'_rels/.rels':'<a>&nbsp;</a>'}))],['断る：ファイルが壊れて','断る：ファイルが壊れて']);
+{const bomb=deflateRawSync(Buffer.alloc(100*1024*1024));ok('ふくらむファイルを断る',await unbox(makeZip({'_rels/.rels':'x'},e=>({...e,packed:bomb,size:1000}))),'断る：ファイルが壊れて')}
 // 端とはみ出し
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス

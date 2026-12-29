@@ -9,8 +9,9 @@ const COMMANDS = {
    */
   setCells(book, { sheet: id, cells, rows = [], cols = [], follow = false }) {
     const sheet = book.sheet(id);
-    for (const [row, col] of cells) {
+    for (const [row, col, cell] of cells) {
       if (!inTable(row, col)) throw new RangeError(`表の外です：${row}, ${col}`);
+      if (cell && (cell.value !== null || cell.formula) && sheet.merges.covers(row, col)) throw new RangeError(`${colName(col)}${row + 1} は、結合したセルの左上ではないので、書き込めません。`);
     }
     for (const [row] of rows) if (!inTable(row, 0)) throw new RangeError(`表の外です：${row}行`);
     for (const [col] of cols) if (!inTable(0, col)) throw new RangeError(`表の外です：${col}列`);
@@ -52,6 +53,31 @@ const COMMANDS = {
   /** sizes は [列, 幅] の並び。null なら、ふつうの幅に戻す */
   setColInfo(book, { sheet: id, sizes }) {
     return COMMANDS.setCells(book, { sheet: id, cells: [], cols: resize(book.sheet(id).colInfo, sizes) });
+  },
+
+  /** 範囲を1つのセルにする。左上のほかの中身は消える。できるかは mergeProblem、消えるものは lostByMerge で、先に調べられる */
+  mergeCells(book, { sheet: id, range }) {
+    const sheet = book.sheet(id);
+    const problem = mergeProblem(sheet, range);
+    if (problem) throw new RangeError(problem);
+    return COMMANDS.changeMerges(book, { sheet: id, remove: [], add: [range], cells: clearedByMerge(sheet, range) });
+  },
+
+  /** 範囲に少しでもかかる結合を、全部解く。なければ何もしない */
+  unmergeCells(book, { sheet: id, range }) {
+    const remove = book.sheet(id).merges.touching(range);
+    return remove.length ? COMMANDS.changeMerges(book, { sheet: id, remove, add: [], cells: [] }) : null;
+  },
+
+  /** 結合の一覧とセルを、一緒に変える。上の2つと、元に戻すときに使う。cells は setCells と同じ形。add に入るセルの中身は、先に空けておくか、cells で空ける */
+  changeMerges(book, { sheet: id, remove, add, cells }) {
+    const { merges } = book.sheet(id);
+    for (const range of remove) if (!sameRange(merges.at(range.top, range.left) ?? {}, range)) throw new RangeError('その範囲の結合はありません');
+    for (const range of remove) merges.delete(range);
+    // 結合を外している間に書く。中身のあるセルを隠したり、隠れたセルに書いたりしないため
+    const old = COMMANDS.setCells(book, { sheet: id, cells });
+    for (const range of add) merges.add(range);
+    return { name: 'changeMerges', sheet: id, remove: add, add: remove, cells: old?.cells ?? [], range: boundsOf([...remove, ...add]) };
   },
 
   // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く

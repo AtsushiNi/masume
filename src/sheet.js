@@ -67,6 +67,8 @@ class Sheet {
     this.rowInfo = new Lines(MAX_ROWS, ROW_H);
     /** @type {Lines} */
     this.colInfo = new Lines(MAX_COLS, COL_W);
+    /** 結合したセル */
+    this.merges = new Merges();
   }
 
   get styles() {

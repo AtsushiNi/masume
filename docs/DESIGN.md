@@ -142,6 +142,7 @@ PLAN.md には、シートを切り替える画面がどの場面にも書かれ
 | 24 | `insertRows` `deleteRows` `insertCols` `deleteCols` | sheet、位置、数 |
 | 24 | `setRowInfo` `setColInfo` | sheet、番号、高さや幅 |
 | 30 | `addSheet` `deleteSheet` `renameSheet` `moveSheet` | sheet、名前（`title`）、位置（`at`） |
+| 30 | `mergeCells` `unmergeCells` | sheet、範囲 |
 | 37 | `sortRange` `setFilter` `setChart` `setRule` | sheet、範囲、設定 |
 
 - いまの `setCell` は `setCells` に置き換える。1セルの入力も、1万セルの貼り付けも、同じ命令になる

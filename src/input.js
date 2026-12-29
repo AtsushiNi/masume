@@ -26,7 +26,7 @@ function formatKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, bar, address, message, tree, menu, sheet, history, view, selection }) {
+  constructor(editor, { tools, seasons, bar, address, message, tree, menu, sheet, history, view, selection }) {
     Object.assign(this, { editor, tools, bar, address, message, tree, menu, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
@@ -71,6 +71,7 @@ class Input {
     tools.onPress((tool, x, y) => {
       if (tool !== this.pressedOpen) this.useTool(tool, x, y);
     });
+    seasons.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
       if (this.mode === 'type' && editor.value === '') this.end(); // 変換を取りやめた

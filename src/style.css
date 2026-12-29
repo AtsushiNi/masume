@@ -2,33 +2,40 @@
  * 見た目の値は、全部ここに集める。Canvasに描く表も、ここから読む（view.js の THEME）。
  * --inks と --fills は、選べる文字の色と塗り。「名前 色」をカンマで並べる。色は #rrggbb で書く
  */
+/* どの季節でも同じもの。季節で変わる色は、すぐ下 */
 :root {
-  --ink: #1b1d22;
-  --ink-soft: #5c6270;
+  color-scheme: light;
+  --ink: #2b2527;
+  --ink-soft: #64585b;
   --paper: #ffffff;
-  --grid: #e1e3e8;
-  --line: #c3c7d0;
-  --head: #f4f5f7;
-  --head-line: #d3d6dd;
-  --accent: #d2331a;
-  --accent-ink: #a32613;
-  --accent-soft: #f6d3cb;
-  --accent-tint: rgb(210 51 26 / 10%);
-  --shadow: 0 4px 14px rgb(27 29 34 / 18%);
-  --inks: 赤 #c0281c, 橙 #b85c00, 緑 #1f7a3d, 青 #1d5fb4, 紫 #7a3fa8, 灰 #6b7280, 白 #ffffff;
-  --fills: 黄 #ffe9a8, 橙 #ffd3ae, 赤 #f9c9c4, 緑 #cdebcf, 青 #cde2fa, 紫 #e2d3f4, 灰 #e3e5ea, 黒 #1b1d22;
-  --font: "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  --grid: #dfdcdc;
+  --head: var(--wash);
+  --head-line: var(--line);
+  --error: #b3202c; /* 直す所の印。朱色は、印と「動かす」と朱印だけに使う */
+  --shadow: 0 4px 14px rgb(43 37 39 / 18%);
+  --veil: rgb(255 255 255 / 72%); /* 和紙の色に重ねて、白に近づける */
+  --inks: 赤 #b52a1f, 橙 #a35200, 緑 #2f6b3a, 青 #1f5a96, 紫 #6f3f93, 灰 #6a6265, 白 #ffffff;
+  --fills: 黄 #fbe8b0, 橙 #f9d7b8, 赤 #f5cbc6, 緑 #d3e6cc, 青 #cfe0ee, 紫 #e0d4ea, 灰 #e6e2e1, 黒 #2b2527;
+  --font: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", sans-serif;
+  --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
   --size: 14px;
   --small: 13px;
   --tiny: 12px;
+  --kanji: 18px; /* 道具の明朝の漢字 */
   --pad: 6px; /* セルの文字の左右 */
-  --head-w: 56px; /* 行の見出しの幅 */
+  --head-w: 46px; /* 行の見出しの幅 */
   --head-h: 26px; /* 列の見出しの高さ */
-  --tools-h: 36px;
-  --bar-h: 34px;
+  --tools-h: 46px;
+  --bar-h: 36px;
 }
 
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); }
+/* 季節の色。wash は和紙の地、soft は選んだ所、tint は選んだ範囲に重ねる色 */
+:root, :root[data-season='spring'] { --accent: #a83c60; --accent-soft: #f0dde2; --accent-tint: rgb(168 60 96 / 10%); --wash: #f8f1f0; --line: #dccfd0; }
+:root[data-season='summer'] { --accent: #17656d; --accent-soft: #d5e7e2; --accent-tint: rgb(23 101 109 / 10%); --wash: #eff5f2; --line: #c8d6d1; }
+:root[data-season='autumn'] { --accent: #a03a14; --accent-soft: #f1dfc6; --accent-tint: rgb(160 58 20 / 10%); --wash: #f8f2e8; --line: #dfd1bd; }
+:root[data-season='winter'] { --accent: #34465c; --accent-soft: #dbe1e9; --accent-tint: rgb(52 70 92 / 10%); --wash: #eef0f3; --line: #ccd2da; }
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) var(--washi, none); }
 
 /* スクロールはブラウザに任せる。#space が表全体の大きさを持ち、Canvasは画面に貼り付いたまま描き直す */
 #scroller { position: fixed; inset: calc(var(--tools-h) + var(--bar-h)) 0 0; overflow: scroll; outline: 0; cursor: cell; overscroll-behavior: none; }
@@ -48,15 +55,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper)
   border-bottom: 1px solid var(--line);
   font: var(--small)/1.6 var(--font);
   color: var(--ink);
-  background: var(--paper);
+  background: linear-gradient(var(--veil), var(--veil)) var(--wash);
   cursor: default;
 }
 
-#tools button { flex: none; margin: 0; border: 1px solid transparent; border-radius: 4px; padding: 2px 8px; font: inherit; color: inherit; background: none; white-space: nowrap; }
-#tools button:hover { background: var(--head); }
-#tools button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
-#tools button[aria-haspopup]::after { content: ' ▾'; color: var(--ink-soft); }
-#tools [data-tool='bold'] { font-weight: bold; }
+#tools button { position: relative; flex: none; margin: 0; border: 1px solid transparent; border-radius: 4px; padding: 2px 8px; font: inherit; color: inherit; background: none; white-space: nowrap; }
+#tools button:hover { background: var(--accent-soft); }
+#tools button[aria-pressed='true'] { background: var(--accent-soft); }
+#tools button[aria-haspopup]::after { content: ' ▾'; font: var(--small) var(--font); color: var(--ink-soft); }
+#tools button.kanji { padding: 0 9px; font: bold var(--kanji)/32px var(--mincho); }
+#tools .kanji .swatch { position: absolute; bottom: 3px; left: 9px; width: var(--kanji); height: 4px; margin: 0; }
+#seasons { display: flex; flex: none; gap: 2px; margin-left: auto; }
 #tools [data-tool='format'] { min-width: 100px; text-align: left; }
 #tools hr { flex: none; width: 1px; height: 18px; margin: 0 6px; border: 0; background: var(--line); }
 
@@ -77,7 +86,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper)
   cursor: default;
 }
 
-#address { box-sizing: border-box; flex: none; width: 88px; border-right: 1px solid var(--line); line-height: calc(var(--bar-h) - 1px); text-align: center; }
+#address { box-sizing: border-box; flex: none; width: 88px; border-right: 1px solid var(--line); line-height: calc(var(--bar-h) - 1px); font-weight: bold; text-align: center; }
+#bar span { flex: none; padding-left: 12px; font: bold 17px/calc(var(--bar-h) - 1px) var(--mincho); color: var(--accent); }
 #formula { flex: 1; min-width: 0; margin: 0; border: 0; border-radius: 0; padding: 0 10px; outline: 0; font: inherit; color: inherit; background: none; }
 #formula:focus { box-shadow: inset 0 0 0 1px var(--accent); }
 
@@ -104,7 +114,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper)
   box-sizing: border-box;
   max-width: 360px;
   padding: 8px 12px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--error);
   border-radius: 4px;
   font: var(--small)/1.6 var(--font);
   color: var(--ink);
@@ -115,7 +125,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper)
 
 #message code { display: block; font: inherit; font-size: var(--size); overflow-wrap: anywhere; white-space: pre-wrap; }
 #message code { max-height: 8em; overflow: hidden; }
-#message mark { color: var(--paper); background: var(--accent); }
+#message mark { color: var(--paper); background: var(--error); }
 
 /* 押した所に出るメニュー */
 #menu {
@@ -158,8 +168,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper)
 #tree line { stroke: var(--line); stroke-width: 1.5; }
 #tree rect { fill: var(--paper); stroke: var(--ink-soft); }
 #tree .step rect { fill: var(--head); }
-#tree .cause rect { fill: var(--accent); stroke: var(--accent); }
+#tree .cause rect { fill: var(--error); stroke: var(--error); }
 #tree text { font-size: var(--size); text-anchor: middle; dominant-baseline: central; fill: var(--ink); }
 #tree .answer { font-size: var(--tiny); fill: var(--ink-soft); }
-#tree .error .answer { fill: var(--accent); }
+#tree .error .answer { fill: var(--error); }
 #tree .cause text:not(.answer) { fill: var(--paper); }

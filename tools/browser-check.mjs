@@ -11,7 +11,7 @@ const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
-writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.__i=new Input($('));
+writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.paintWashiX=paintWashi;window.__i=new Input($('));
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,720','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},60000);
 let id=0,buf='',sid;const wait=new Map();
@@ -30,13 +30,17 @@ const st=()=>ev(`JSON.stringify({a:[__s.active.row,__s.active.col],r:Object.valu
 const get=(r,c)=>ev(`__b.sheets[0].get(${r},${c})`);
 const shot=async n=>{await new Promise(r=>setTimeout(r,150));writeFileSync(`${D}/${n}.png`,Buffer.from((await send('Page.captureScreenshot')).data,'base64'))};
 let bad=0;const ok=(n,g,w)=>{const s=JSON.stringify(g)===JSON.stringify(w);if(!s)bad++;console.log(s?'ok ':'NG ',n,s?'':JSON.stringify(g)+' want '+JSON.stringify(w))};
+// 選んだ季節は、開き直しても残る。覚えた文字が壊れていたら、今日の季節
+const reopen=async s=>{await ev(`localStorage.setItem('masume-season','${s}')`);await send('Page.reload');await new Promise(r=>setTimeout(r,500));return ev(`document.documentElement.dataset.season`)};
+const today=await ev(`document.documentElement.dataset.season`);ok('開き直しても、選んだ季節',[await reopen('summer'),await reopen('autumn'),await reopen('?')],['summer','autumn',today]);
+await ev(`localStorage.removeItem('masume-season')`);
 const rows=[['顧客','単価','数量'],['あおば商店','480','120'],['港デザイン','35','2000'],['北山工務店','2200','14'],['ひなた書房','160','750'],['川辺印刷','28','1500'],['みどり園芸','650','40']];
 for(const r of rows){for(let c=0;c<3;c++){await type(r[c]);await key(c<2?'Tab':'Enter')}}
 ok('表の打ち込み',[await get(6,0),await get(6,2),JSON.parse(await st()).a],['みどり園芸',40,[7,0]]);
 await shot('table');
 await key('ArrowUp',4);ok('Cmd+↑',JSON.parse(await st()).a,[6,0]);
 await key('ArrowUp',4+8);ok('Cmd+Shift+↑',JSON.parse(await st()).r,[0,0,6,0]);
-await mouse('mousePressed',100,110);await mouse('mouseMoved',300,190);await mouse('mouseReleased',300,190);
+{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(3,2))`));await mouse('mousePressed',100,await ev(`__i.view.bodyTop+12`));await mouse('mouseMoved',q.x+40,q.y+12);await mouse('mouseReleased',q.x+40,q.y+12)}
 ok('ドラッグ',JSON.parse(await st()).r,[0,0,3,2]);
 await shot('range');
 // 実際のコピーのキーで copy が届くか。中継前に止めるので、本物のクリップボードには書かない
@@ -174,7 +178,7 @@ await press(20,HY);ok('左上の角で全部',JSON.parse(await st()).r,[0,0,9999
 await click(8,0);await type('=(1');await press((await center(0,2))[0],HY);ok('読めない式を打っていたら、選ばせない',[JSON.parse(await st()).mode,JSON.parse(await st()).a],['edit',[8,0]]);await key('Escape');
 // 最後の列を広げても、端まで見える
 await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:[[99,600],[50,1500]]});__s.moveTo(0,99);__i.view.reveal(__s.active);__i.refresh()})()`);ok('広げた最後の列が見える',await ev(`(()=>{const q=__i.view.rect(0,99);return q.x+q.w-__i.view.scroller.clientWidth})()`),0);
-await ev(`(()=>{__s.moveTo(0,50);__i.view.reveal(__s.active);__i.refresh()})()`);ok('画面より広い列は、左の端を見せる',(await rect(0,50)).x,56);await ev(`__i.view.scroller.scrollTo(0,0)`);
+await ev(`(()=>{__s.moveTo(0,50);__i.view.reveal(__s.active);__i.refresh()})()`);ok('画面より広い列は、左の端を見せる',(await rect(0,50)).x,46);await ev(`__i.view.scroller.scrollTo(0,0)`);
 // 全部の列を細くすると、表の右に余白が出る
 await ev(`(()=>{__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,10])});__i.refresh()})()`);await shot('all-narrow');
 await key('z',4);while(JSON.parse(await st()).n>n0)await key('z',4);ok('幅と高さも全部取り消せる',[await widths(0,1,2,99),await heights(2)],[[104,104,104,104],[26]]);await ev(`__i.view.scroller.scrollTo(0,0)`)}
@@ -214,7 +218,7 @@ await click(0,0);await key('ArrowRight',8);await key('ArrowRight',8);await key('
 await tool('bold');ok('太字のボタン',[(await at(0,0)).bold,(await at(0,3)).bold,await tools(),await count(),JSON.parse(await st()).r,await ev('document.activeElement.id')],[true,true,['bold','標準'],1,[0,0,0,3],'editor']);
 await tool('center');ok('中央のボタン',[(await at(0,2)).align,await tools()],['center',['bold','center','標準']]);await tool('right');await tool('right');ok('もう一度押すと、寄せが戻る',[(await at(0,2)).align,await tools()],[null,['bold','標準']]);await tool('center');
 await tool('fill');ok('塗りのメニュー',await menu(),['塗り',9,'なし']);await shot('tools-fill');await tool('fill');ok('同じ道具をもう一度押すと閉じる',await menu(),null);
-await tool('fill');await tool('color');ok('ほかの道具を押すと、そのメニューに替わる',await menu(),['文字の色',8,'自動']);await pick('青');await tool('fill');await pick('黄');ok('色と塗り',[(await at(0,1)).color,(await at(0,1)).fill,await menu()],['#1d5fb4','#ffe9a8',null]);
+await tool('fill');await tool('color');ok('ほかの道具を押すと、そのメニューに替わる',await menu(),['文字の色',8,'自動']);await pick('青');await tool('fill');await pick('黄');ok('色と塗り',[(await at(0,1)).color,(await at(0,1)).fill,await menu()],['#1f5a96','#fbe8b0',null]);
 await tool('fill');ok('いまの色に印が付く',await menu(),['塗り',9,'黄']);await key('Escape');
 await click(1,1);ok('選んだセルの状態が出る',await tools(),['標準']);await click(0,0);ok('戻ると、また出る',await tools(),['bold','center','標準']);
 await click(1,3);for(let i=0;i<6;i++)await key('ArrowDown',8);await tool('format');await pick('桁区切り');ok('桁区切りの合計',[await shown(7,3),await tools()],['346,400',['桁区切り']]);await click(9,1);await shot('tools');
@@ -225,14 +229,32 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',9,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#ffe9a8',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',9,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
 // 列をまるごと塗る
-{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,5))`));await mouse('mousePressed',q.x+40,HY);await mouse('mouseReleased',q.x+40,HY)}n=await count();const cells=()=>ev(`[...__b.sheets[0].cellsIn({top:0,left:5,bottom:9999,right:5})].length`);await tool('fill');await pick('緑');ok('列をまるごと塗っても、セルは増えない',[(await at(9000,5)).fill,await cells(),await count()-n],['#cdebcf',0,1]);await shot('tools-column');
+{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,5))`));await mouse('mousePressed',q.x+40,HY);await mouse('mouseReleased',q.x+40,HY)}n=await count();const cells=()=>ev(`[...__b.sheets[0].cellsIn({top:0,left:5,bottom:9999,right:5})].length`);await tool('fill');await pick('緑');ok('列をまるごと塗っても、セルは増えない',[(await at(9000,5)).fill,await cells(),await count()-n],['#d3e6cc',0,1]);await shot('tools-column');
 while(await count()>0)await key('z',4);ok('全部取り消せる',[await at(0,0),await shown(7,3),await tools()],[{bold:false,color:null,fill:null,align:null,format:null},'346400',['標準']])}
 await click(9,1); // 表の下の、何もない所から始める
+// 季節と和紙
+{const season=()=>ev(`[document.documentElement.dataset.season,[...document.querySelectorAll('#seasons button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent).join()]`);
+const months=await ev(`new Date().getMonth()+1`);ok('はじめは、今日の季節',(await season())[0],['winter','spring','summer','autumn'][Math.floor(months%12/3)]);
+const press=async name=>{const q=await ev(`(()=>{const q=document.querySelector('[data-season=${name}]').getBoundingClientRect();return[q.x+15,q.y+15]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
+// 列の見出しの地、選んだ列の見出し、選択枠。Canvasの点と、CSSの値を比べる
+const colors=()=>ev(`(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);const v=__i.view,s=devicePixelRatio,at=(x,y)=>'#'+[...v.g.getImageData(Math.floor(x*s),Math.floor((y-v.top)*s),1,1).data].slice(0,3).map(n=>n.toString(16).padStart(2,'0')).join(''),q=v.rect(1,1),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();return[at(v.rect(0,3).x+8,v.top+5)===css('--wash'),at(q.x+8,v.top+5)===css('--accent-soft'),at(q.x+30,q.y)===css('--accent'),css('--accent')]})()`);
+await click(1,1);n=JSON.parse(await st()).n;
+for(const[name,label,accent]of[['spring','春','#a83c60'],['summer','夏','#17656d'],['autumn','秋','#a03a14'],['winter','冬','#34465c']]){await press(name);ok(label+'に替わる',[await season(),await colors(),await ev(`document.activeElement.id`)],[[name,label],[true,true,true,accent],'editor']);await shot('season-'+name)}
+ok('季節は、表の中身を変えない',JSON.parse(await st()).n,n);
+await click(9,1);await type('=1+');await press('autumn');ok('打っている途中で替えても、編集が続く',[JSON.parse(await st()).mode,await ev(`__i.editor.value`),(await season())[1]],['type','=1+','秋']);await key('Escape');
+ok('選んだ季節を覚える',await ev(`localStorage.getItem('masume-season')`),'autumn');
+ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','字文字の色','塗塗りつぶしの色']);
+ok('道具が画面に収まる',await ev(`(()=>{const t=document.getElementById('tools');return t.scrollWidth<=t.clientWidth&&t.scrollHeight<=t.clientHeight})()`),true);
+// 継ぎ目：右端と左端、下端と上端の差が、中ほどの隣どうしの差と変わらない
+const seam=await ev(`(()=>{const N=640,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle='#f8f1f0';g.fillRect(0,0,N,N);const t=performance.now();paintWashiX(g,N);const d=g.getImageData(0,0,N,N).data,ms=performance.now()-t,p=(x,y)=>d[(y*N+x)*4+2],diff=(a,b,v)=>{let s=0;for(let i=0;i<N;i++)s+=Math.abs(v?p(a,i)-p(b,i):p(i,a)-p(i,b));return s/N};const inner=v=>{let s=0;for(let i=20;i<620;i+=20)s+=diff(i,i+1,v);return s/30};return{x:diff(N-1,0,true)/inner(true),y:diff(N-1,0,false)/inner(false),ms}})()`);
+console.log('和紙',JSON.stringify(seam));ok('和紙の継ぎ目が見えない',[seam.x<1.5,seam.y<1.5],[true,true]);
+await ev(`document.getElementById('scroller').style.visibility='hidden'`);await shot('washi');await ev(`document.getElementById('scroller').style.visibility=''`);
+}
 // 数式バー
 {const n0=JSON.parse(await st()).n,bar=()=>ev(`[document.getElementById('address').textContent,document.getElementById('formula').value]`),both=()=>ev(`[__i.editor.value,__i.bar.value,document.activeElement.id]`);
 const pressAt=async(id,x=20)=>{const q=await box(id);await mouse('mousePressed',q[0]+x,q[1]+12);await mouse('mouseReleased',q[0]+x,q[1]+12)};

@@ -25,7 +25,8 @@
 - 24-6 済。見出しの右クリックとキーで、選んだ数だけ足したり消したりできる。メニューは `Menu`（`view.js`）、操作は `Input.splice`。`Menu` はほかのメニューにも使える
 - 24-7 済。表の上に数式バー（`#bar`。番地は `#address`、入力欄は `#formula`）。編集は1つだけで、セルの欄とバーの文字をそろえる。いま打っているほうは `Input.field`
 - 24-8 済。書式の道具は `Toolbar`（`view.js`、`#tools`）。操作は `Input.useTool(道具の名前)` に集め、ボタンもキーも同じものを通る。選択肢は `Input.styleChoices`、表示形式の一覧は `FORMAT_CHOICES`（`format.js`）
-- 色、文字、余白の値は、`style.css` の先頭の `:root` に集めた。Canvasも `THEME`（`view.js`）でここから読む。24-9 では、まずここを差し替える
+- 24-9 済。色、文字、余白の値は、`style.css` の先頭の `:root` に集めた。季節で変わる5つ（`--accent`、`--accent-soft`、`--accent-tint`、`--wash`、`--line`）は、そのすぐ下に季節ごとに並ぶ。切り替えは `SeasonPicker`（`view.js`）が `<html data-season>` を変え、`THEME` を読み直す。Canvasの色は、描くたびに `THEME` から読む（変数に取っておかない）
+- 和紙は `paintWashi`（`season.js`）が640pxの1枚を描き、`layWashi` が `--washi` に入れて `body` の背景に並べる。いまは表と道具に隠れて見えない。24-10 の風景から見えるようになる。明るさの差は `test/season.test.mjs` が全部の季節で確かめる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
@@ -34,7 +35,7 @@
 
 見た目は、本人と決めた（2026-12-29）。ブランチは `day-24`。
 
-1. `TASKS.md` の 24-9 から 24-12 まで、順に進める。見本は `docs/look.html`、決めたことは `SPEC.md` の「見た目」
+1. `TASKS.md` の 24-10 から 24-12 まで、順に進める。見本は `docs/look.html`、決めたことは `SPEC.md` の「見た目」
 2. 30日目の前に、`TASKS.md` の「30日目より先」の4つを本人に聞き、タスクを足す
 
 式の部品を使うときの注意：

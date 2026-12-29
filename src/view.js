@@ -1,4 +1,4 @@
-/** 見た目の値。style.css の :root に書いたものを読む */
+/** 見た目の値。style.css の :root に書いたものを読む。季節を替えると、色が入れ替わる（SeasonPicker） */
 const THEME = readTheme();
 
 function readTheme() {
@@ -8,9 +8,9 @@ function readTheme() {
   return {
     ink: read('ink'), inkSoft: read('ink-soft'), paper: read('paper'), grid: read('grid'), line: read('line'),
     head: read('head'), headLine: read('head-line'),
-    accent: read('accent'), accentInk: read('accent-ink'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
+    accent: read('accent'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
     inks: colors('inks'), fills: colors('fills'),
-    font: `${read('size')} ${read('font')}`,
+    font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
     pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
   };
 }
@@ -252,6 +252,7 @@ class View {
     g.fillStyle = THEME.head;
     g.fillRect(0, top, width, HEAD_H);
     g.fillRect(0, top, HEAD_W, height);
+    g.font = THEME.headFont;
     g.textAlign = 'center';
 
     g.save();
@@ -288,7 +289,7 @@ class View {
     g.fillStyle = THEME.headLine;
     g.fillRect(x + w - 1, y, 1, h);
     g.fillRect(x, y + h - 1, w, 1);
-    g.fillStyle = selected ? THEME.accentInk : THEME.inkSoft;
+    g.fillStyle = selected ? THEME.accent : THEME.inkSoft;
     g.save();
     g.beginPath();
     g.rect(x, y, w, h);
@@ -310,7 +311,7 @@ function swatch(color) {
 class Toolbar {
   constructor(element) {
     this.element = element;
-    this.buttons = Object.fromEntries(Array.from(element.querySelectorAll('button'), (button) => [button.dataset.tool, button]));
+    this.buttons = Object.fromEntries(Array.from(element.querySelectorAll('[data-tool]'), (button) => [button.dataset.tool, button]));
   }
 
   /** @param {(tool: string, x: number, y: number) => void} press メニューを出す場所も渡す */
@@ -332,6 +333,52 @@ class Toolbar {
     buttons.fill.firstChild.style.background = fill ?? '';
     buttons.format.textContent = formatChoice(format)?.name ?? 'そのほか';
   }
+}
+
+const SEASON_KEY = 'masume-season';
+
+/** 季節の切り替え。選んだ季節は、ブラウザが覚える */
+class SeasonPicker {
+  constructor(element) {
+    this.buttons = Array.from(element.children);
+    this.changed = () => {};
+    for (const button of this.buttons) button.addEventListener('click', () => this.choose(button.dataset.season));
+    this.show(this.saved() ?? seasonOf(new Date().getMonth() + 1));
+  }
+
+  /** 前に選んだ季節。なければ null。ブラウザの設定で、読み書きを断られることがある */
+  saved() {
+    try {
+      const season = localStorage.getItem(SEASON_KEY);
+      return SEASONS.includes(season) ? season : null;
+    } catch {
+      return null;
+    }
+  }
+
+  choose(season) {
+    try {
+      localStorage.setItem(SEASON_KEY, season);
+    } catch {
+      // 覚えられなくても、いまの画面では替える
+    }
+    this.show(season);
+    this.changed();
+  }
+
+  show(season) {
+    document.documentElement.dataset.season = season;
+    Object.assign(THEME, readTheme());
+    for (const button of this.buttons) button.setAttribute('aria-pressed', String(button.dataset.season === season));
+  }
+}
+
+/** 和紙を1枚だけ描いて、背景に並べる */
+function layWashi() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 640;
+  paintWashi(canvas.getContext('2d'), canvas.width);
+  document.documentElement.style.setProperty('--washi', `url(${canvas.toDataURL()})`);
 }
 
 /** 押した所に出るメニュー。フォーカスは入力欄に残し、キーは Input から受け取る */

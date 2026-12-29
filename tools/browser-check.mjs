@@ -242,7 +242,7 @@ await click(9,1); // 表の下の、何もない所から始める
 // 季節と和紙
 {const season=()=>ev(`[document.documentElement.dataset.season,[...document.querySelectorAll('#seasons button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent).join()]`);
 const months=await ev(`new Date().getMonth()+1`);ok('はじめは、今日の季節',(await season())[0],['winter','spring','summer','autumn'][Math.floor(months%12/3)]);
-const press=async name=>{const q=await ev(`(()=>{const q=document.querySelector('[data-season=${name}]').getBoundingClientRect();return[q.x+15,q.y+15]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
+const press=async name=>{const q=await ev(`(()=>{const q=document.querySelector('#seasons [data-season=${name}]').getBoundingClientRect();return[q.x+15,q.y+15]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
 // 列の見出しの地、選んだ列の見出し、選択枠。Canvasの点と、CSSの値を比べる
 const colors=()=>ev(`(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);const v=__i.view,s=devicePixelRatio,at=(x,y)=>'#'+[...v.g.getImageData(Math.floor(x*s),Math.floor((y-v.top)*s),1,1).data].slice(0,3).map(n=>n.toString(16).padStart(2,'0')).join(''),q=v.rect(1,1),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(),rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),near=(a,b)=>rgb(a).every((n,i)=>Math.abs(n-rgb(b)[i])<90);await new Promise(r=>setTimeout(r,300));return[at(v.rect(0,3).x+8,v.top+5)===css('--wash'),at(q.x+8,v.top+5)===css('--accent-soft'),[1,2,3].some(i=>near(at(q.x+30,q.y-i),css('--accent'))),css('--accent')]})()`);
 await click(1,1);n=JSON.parse(await st()).n;
@@ -333,6 +333,23 @@ const press=()=>ev(`document.getElementById('motion').click()`);await click(9,1)
 // 5万セルの貼り付け。演出の入り切りで、交互に測る
 const paste=await raw(`(()=>{const m=__i.scenery.motion,mid=a=>a.sort((x,y)=>x-y)[a.length>>1],out={true:[],false:[]};for(let i=0;i<14;i++){m.isOn=i%2===0;const cells=[];for(let r=0;r<5000;r++)for(let c=20;c<30;c++)cells.push([r,c,makeCellX(r*c+i+1)]);__i.view.scroller.scrollLeft=20*104;const t=performance.now();__i.setCells(cells);__i.paint();out[m.isOn].push(performance.now()-t);if(__i.ripple)throw new Error('動いた')}m.isOn=true;for(let i=0;i<14;i++)__h.undo();__i.view.scroller.scrollLeft=0;__i.refresh();return[mid(out.true),mid(out.false)]})()`);console.log('5万セルを書いて描くまで（ミリ秒、7回の中央値） 演出 入',paste[0].toFixed(1),'切',paste[1].toFixed(1));ok('5万セルの貼り付けが遅くならない',paste[0]<paste[1]*1.5+10,true);
 ok('表の中身は元のまま',JSON.parse(await st()).n,n0);await click(9,1)}
+// 24日目の場面。撮影用の表を、ボタンとキーで仕上げ、途中に行を足す
+{const n0=JSON.parse(await st()).n;await ev(`__i.view.scroller.scrollTo(0,0)`);
+const tool=async name=>{const q=await box0(`[data-tool=${name}]`);await mouse('mousePressed',q[0]+10,q[1]+10);await mouse('mouseReleased',q[0]+10,q[1]+10)};
+const box0=s=>ev(`(()=>{const q=document.querySelector('${s}').getBoundingClientRect();return[q.x,q.y]})()`);
+const chord=async(k,code,vk,mod)=>{const o={key:k,code,windowsVirtualKeyCode:vk,modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
+const choose=async(a,z)=>{const[p,q]=JSON.parse(await ev(`JSON.stringify([__i.view.rect(${a}),__i.view.rect(${z})])`));await mouse('mousePressed',p.x+40,p.y+12);await mouse('mouseMoved',q.x+40,q.y+12);await mouse('mouseReleased',q.x+40,q.y+12)};
+const row=r=>ev(`[0,1,2,3].map(c=>__b.sheets[0].textAt(${r},c))`),look=(r,c)=>ev(`(()=>{const{bold,fill,align,format}=__b.sheets[0].styleAt(${r},${c});return[bold,fill,align,format]})()`);
+await click(7,0);await type('合計');await key('Enter');await click(0,3);await type('金額');await key('Enter');
+await choose('0,0','0,3');await chord('b','KeyB',66,2);await tool('fill');await key('ArrowDown');await key('Enter');await choose('0,1','0,3');await tool('right');
+await choose('1,1','7,3');await chord('!','Digit1',49,2+8);await choose('7,0','7,3');await chord('b','KeyB',66,2);
+ok('24日目の場面：桁区切りの合計',[await row(1),await row(7)],[['あおば商店','480','120','57,600'],['合計','','','346,400']]);ok('24日目の場面：書式',[await look(0,1),await look(7,3)],[[true,'#fbe8b0','right',null],[true,null,null,'#,##0']]);
+await click(7,3);
+for(const s of['spring','summer','autumn','winter']){const q=await box0(`#seasons [data-season=${s}]`);await mouse('mousePressed',q[0]+15,q[1]+15);await mouse('mouseReleased',q[0]+15,q[1]+15);await new Promise(r=>setTimeout(r,300));await shot('scene24-'+s)}
+await click(4,1);await chord('-','Minus',189,2);await key('Escape');await ev(`(()=>{__s.selectLines('row',4);__i.refresh()})()`);await chord('+','Equal',187,2+8);await click(4,0);
+for(const t of['夕凪食堂','1000','30','=B5*C5']){await type(t);await key('Tab')}
+await new Promise(r=>setTimeout(r,900));ok('24日目の場面：足した行も、合計と桁区切りに入る',[await row(4),await row(8),await formula(8,3)],[['夕凪食堂','1,000','30','30,000'],['合計','','','376,400'],'=SUM(D2:D8)']);await shot('scene24-row');
+while(JSON.parse(await st()).n>n0)await key('z',4);ok('24日目の場面：全部取り消せる',[await get(7,3),await look(0,1)],[346400,[false,null,null,null]]);await click(9,1)}
 // 式の木と説明が出ていても、矢印の1コマが遅くならない
 {const n0=JSON.parse(await st()).n;await click(9,1);await type('=1/0');await key('Enter');await key('ArrowUp');
 const ms=await raw(`(async()=>{const fs=[];let l=await new Promise(requestAnimationFrame);for(let i=0;i<60;i++){__i.refresh();const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}return[document.getElementById('tree').hidden,document.getElementById('message').hidden,fs.sort((a,b)=>a-b)[30]]})()`);console.log('木と説明が出ているときの1コマ',ms[2].toFixed(1));ok('木と説明が出ていても遅くならない',[ms[0],ms[1],ms[2]<25],[false,false,true]);ok('和紙が背景にある',await ev(`getComputedStyle(document.body).backgroundImage.startsWith('url("blob:')`),true);

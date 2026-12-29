@@ -21,6 +21,7 @@ const HEAD_W = THEME.headW;
 const HEAD_H = THEME.headH;
 const FONT = THEME.font;
 const PADDING = THEME.pad * 2; // 文字の左右のすき間を足したもの
+const STROKE_TIME = 250; // 筆で囲み終わるまでの、ミリ秒
 const GRIP = 4; // 見出しの境目を、つかめる近さ
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
@@ -34,12 +35,16 @@ function numberIn(value, format, fits) {
 
 /** 表をCanvasに描く。見えているセルだけを描く */
 class View {
-  constructor({ scroller, space, canvas }, sheet, selection) {
-    Object.assign(this, { scroller, canvas, sheet, selection });
+  constructor({ scroller, space, canvas }, sheet, selection, motion) {
+    Object.assign(this, { scroller, canvas, sheet, selection, motion });
     this.g = canvas.getContext('2d');
     this.copied = null; // コピー中の範囲。破線で囲む
     this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
     this.space = space;
+    this.framed = null; // 筆で囲んだ範囲
+    this.framedAt = -Infinity; // 囲みを変えた時刻
+    this.strokeFrom = -Infinity; // 筆を引き始めた時刻
+    this.isStroking = false; // まだ引いている途中か。途中なら、次のコマでも描く
     this.layout();
   }
 
@@ -177,11 +182,11 @@ class View {
       const value = sheet.get(row, col);
       if (value !== null) this.drawValue(value, sheet.styleAt(row, col), this.rect(row, col));
     }
-    this.drawFrame(range, 2, []);
-    if (this.copied) this.drawFrame(this.copied, 1.5, [5, 3]);
+    if (this.copied) this.drawCopied(this.copied);
     g.restore();
 
     this.drawHeads(first, last, range, width);
+    this.drawBrushFrame(range, performance.now());
     if (this.guide) {
       g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
@@ -217,13 +222,53 @@ class View {
     g.fill('evenodd');
   }
 
-  drawFrame(range, line, dash) {
+  /** 選んだ範囲を、筆の線で囲む。数字にかからないよう、外側に引く */
+  drawBrushFrame(range, now) {
+    const { g, bodyTop, bottom } = this;
+    const right = this.scroller.clientWidth;
+    const framed = [range.top, range.left, range.bottom, range.right].join();
+    if (this.framed !== framed) {
+      // 矢印キーの押し続けやドラッグのように、続けて変わる間は、引かずにすぐ囲む
+      if (this.framed && now - this.framedAt > STROKE_TIME) this.strokeFrom = now;
+      else this.strokeFrom = -Infinity;
+      this.framed = framed;
+      this.framedAt = now;
+    }
+    const passed = this.motion.isOn ? Math.min(1, Math.max(0, now - this.strokeFrom) / STROKE_TIME) : 1;
+    this.isStroking = passed < 1;
+    const drawn = (1 - (1 - passed) ** 2) * 4; // 4本を順に引く
+
+    const a = this.rect(range.top, range.left);
+    const b = this.rect(range.bottom, range.right);
+    const [x1, y1, x2, y2] = [a.x - 1, a.y - 1, b.x + b.w - 1, b.y + b.h - 1];
+    // 端のセルでは、線が見出しに少しかかる。見出しの下に隠れたセルでは、かけない
+    const clipX = a.x < HEAD_W ? HEAD_W : HEAD_W - 5;
+    const clipY = a.y < bodyTop ? bodyTop : bodyTop - 5;
+    if (x2 < clipX || y2 < clipY || x1 > right || y1 > bottom) return;
+    g.save();
+    g.beginPath();
+    g.rect(clipX, clipY, right - clipX, bottom - clipY);
+    g.clip();
+    const style = (i, seen) => ({ width: 3, color: THEME.accent, seed: i + 2, alpha: 1, progress: Math.min(1, drawn - i), seen });
+    const [left, top, w, h] = [x1 - 3, y1 - 3, x2 - x1 + 6, y2 - y1 + 6];
+    const seenX = [Math.max(0, clipX - left - 20), Math.min(w, right - left + 20)];
+    const seenY = [Math.max(0, clipY - top - 20), Math.min(h, bottom - top + 20)];
+    const back = ([from, to], length) => [length - to, length - from];
+    if (drawn > 0) paintBrush(g, left, y1 - 1, left + w, y1 - 1, style(0, seenX));
+    if (drawn > 1) paintBrush(g, x2 + 1, top, x2 + 1, top + h, style(1, seenY));
+    if (drawn > 2) paintBrush(g, left + w, y2 + 1, left, y2 + 1, style(2, back(seenX, w)));
+    if (drawn > 3) paintBrush(g, x1 - 1, top + h, x1 - 1, top, style(3, back(seenY, h)));
+    g.restore();
+  }
+
+  /** コピー中の範囲を、破線で囲む */
+  drawCopied(range) {
     const { g } = this;
     const { x, y, w, h } = this.box(range);
     if (w <= 0 || h <= 0) return;
     g.strokeStyle = THEME.accent;
-    g.lineWidth = line;
-    g.setLineDash(dash);
+    g.lineWidth = 1.5;
+    g.setLineDash([5, 3]);
     g.strokeRect(x, y, w - 1, h - 1);
     g.setLineDash([]);
   }
@@ -337,6 +382,48 @@ class Toolbar {
   }
 }
 
+/** ブラウザに覚えてもらった文字。なければ null。設定で、読み書きを断られることがある */
+function recall(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** ブラウザに覚えてもらう。断られても、いまの画面はそのまま動く */
+function remember(key, text) {
+  try {
+    localStorage.setItem(key, text);
+  } catch {
+    // 次に開いたときは、はじめの状態になる
+  }
+}
+
+const MOTION_KEY = 'masume-motion';
+
+/** 「演出」の入り切り。切ると、動きの途中を見せずに、すぐ終わりの形にする */
+class Motion {
+  constructor(button) {
+    this.button = button;
+    this.changed = () => {};
+    const still = matchMedia('(prefers-reduced-motion: reduce)'); // OSの、動きを減らす設定
+    this.set(!still.matches && recall(MOTION_KEY) !== 'off');
+    still.addEventListener('change', () => this.set(!still.matches));
+    button.addEventListener('click', () => {
+      this.set(!this.isOn);
+      remember(MOTION_KEY, this.isOn ? 'on' : 'off');
+    });
+  }
+
+  set(isOn) {
+    this.isOn = isOn;
+    this.button.setAttribute('aria-pressed', String(isOn));
+    this.button.textContent = isOn ? '演出 入' : '演出 切';
+    this.changed();
+  }
+}
+
 const SEASON_KEY = 'masume-season';
 
 /** 季節の切り替え。選んだ季節は、ブラウザが覚える */
@@ -348,22 +435,14 @@ class SeasonPicker {
     this.show(this.saved() ?? seasonOf(new Date().getMonth() + 1));
   }
 
-  /** 前に選んだ季節。なければ null。ブラウザの設定で、読み書きを断られることがある */
+  /** 前に選んだ季節。なければ null */
   saved() {
-    try {
-      const season = localStorage.getItem(SEASON_KEY);
-      return SEASONS.includes(season) ? season : null;
-    } catch {
-      return null;
-    }
+    const season = recall(SEASON_KEY);
+    return SEASONS.includes(season) ? season : null;
   }
 
   choose(season) {
-    try {
-      localStorage.setItem(SEASON_KEY, season);
-    } catch {
-      // 覚えられなくても、いまの画面では替える
-    }
+    remember(SEASON_KEY, season);
     this.show(season);
     this.changed();
   }
@@ -380,16 +459,19 @@ function layWashi() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 640;
   paintWashi(canvas.getContext('2d'), canvas.width);
-  document.documentElement.style.setProperty('--washi', `url(${canvas.toDataURL()})`);
+  // 絵そのものを文字にして渡すと、箱を動かすたびに長い文字を読み直して遅くなる。短い名前で渡す
+  canvas.toBlob((blob) => {
+    if (blob) document.documentElement.style.setProperty('--washi', `url(${URL.createObjectURL(blob)})`);
+  });
 }
 
 const SCENE_TIME = 280; // 風景が細くなるまでの、ミリ秒
 
 /** 表の上の風景。表を下へ送ると細くなり、一番上に戻すと戻る。高さが変わるたびに moved を呼ぶ */
 class Scenery {
-  constructor(element) {
+  constructor(element, motion) {
     this.canvas = element.querySelector('canvas');
-    this.still = matchMedia('(prefers-reduced-motion: reduce)');
+    this.motion = motion;
     this.slim = false; // これから向かう形
     this.at = 0; // いまの形。0 で元の高さ、1 で細い
     this.frame = 0;
@@ -417,7 +499,7 @@ class Scenery {
     const passed = Math.max(0, Math.min(now - this.last, 50));
     this.last = now;
     if (!this.isMoving) return;
-    if (!this.isHeld()) this.moveTo(this.still.matches ? Number(this.slim) : clamp(this.at + ((this.slim ? 1 : -1) * passed) / SCENE_TIME, 0, 1));
+    if (!this.isHeld()) this.moveTo(this.motion.isOn ? clamp(this.at + ((this.slim ? 1 : -1) * passed) / SCENE_TIME, 0, 1) : Number(this.slim));
     if (this.isMoving && !this.frame) this.frame = requestAnimationFrame((next) => this.step(next));
   }
 

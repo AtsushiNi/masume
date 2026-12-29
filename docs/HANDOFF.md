@@ -28,6 +28,7 @@
 - 24-9 済。色、文字、余白の値は、`style.css` の先頭の `:root` に集めた。季節で変わる5つ（`--accent`、`--accent-soft`、`--accent-tint`、`--wash`、`--line`）は、そのすぐ下に季節ごとに並ぶ。切り替えは `SeasonPicker`（`view.js`）が `<html data-season>` を変え、`THEME` を読み直す。Canvasの色は、描くたびに `THEME` から読む（変数に取っておかない）
 - 和紙は `paintWashi`（`season.js`）が640pxの1枚を描き、`layWashi` が `--washi` に入れて `body` の背景に並べる。風景の所で見える。明るさの差は `test/season.test.mjs` が全部の季節で確かめる
 - 24-10 済。風景の絵は `paintScene`、筆の線は `paintBrush`（どちらも `scenery.js`）。高さは `Scenery`（`view.js`）が `--scene-h` を変え、そのたびに `Input.paint` を呼んで、同じコマで表を描き直す。遅らせると、表が消えて見える
+- 24-11 済。選択枠は `View.drawBrushFrame`。引いている途中は `isStroking` が真で、`Input.paint` が次のコマも描く。長い枠は、`paintBrush` の `seen` で見える所だけを描く。動きを入れるかは `Motion`（`view.js`）の `isOn` を見る。これから足す動きも、必ずこれに従う。ブラウザに覚えさせるときは `remember` と `recall` を使う
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
@@ -36,7 +37,7 @@
 
 見た目は、本人と決めた（2026-12-29）。ブランチは `day-24`。
 
-1. `TASKS.md` の 24-11 と 24-12 を、順に進める。見本は `docs/look.html`、決めたことは `SPEC.md` の「見た目」
+1. `TASKS.md` の 24-12 を進める。見本は `docs/look.html`、決めたことは `SPEC.md` の「見た目」
 2. 30日目の前に、`TASKS.md` の「30日目より先」の4つを本人に聞き、タスクを足す
 
 式の部品を使うときの注意：
@@ -73,6 +74,7 @@
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす。シートをまたぐ番地を足す30日目には、全シートの式を直すように広げる
 - 編集を始めたり終えたりするのは `editCurrent`、`commit`、`end`。フォーカスを戻すときは `editor` ではなく `field` へ。バーにフォーカスがあるのは、バーで編集している間だけ
 - 画面の試験の `ev` は、風景が落ち着くのを待ってから調べる。動いている途中を見るときは `raw` を使う
+- CSSの変数に、長いデータURLを入れない。それを背景に使う箱が出ている間、1コマが 16.7 から 33〜67 ミリ秒に延びた。和紙は `URL.createObjectURL` の短い名前で渡している
 - メニューは、開いてもフォーカスを入力欄に残す。`refresh` を呼ぶと閉じるので、開くのは `refresh` のあと
 
 ## 気づいたこと

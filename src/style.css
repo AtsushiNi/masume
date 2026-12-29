@@ -79,7 +79,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #tools button[aria-haspopup]::after { content: ' ▾'; font: var(--small) var(--font); color: var(--ink-soft); }
 #tools button.kanji { padding: 0 9px; font: bold var(--kanji)/32px var(--mincho); }
 #tools .kanji .swatch { position: absolute; bottom: 3px; left: 9px; width: var(--kanji); height: 4px; margin: 0; }
-#seasons { display: flex; flex: none; gap: 2px; margin-left: auto; }
+#tools #motion { margin-left: auto; }
+#seasons { display: flex; flex: none; gap: 2px; margin-left: 8px; }
 #tools [data-tool='format'] { min-width: 100px; text-align: left; }
 #tools hr { flex: none; width: 1px; height: 18px; margin: 0 6px; border: 0; background: var(--line); }
 
@@ -132,7 +133,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
   border-radius: 4px;
   font: var(--small)/1.6 var(--font);
   color: var(--ink);
-  background: var(--paper);
+  background: linear-gradient(var(--veil), var(--veil)), var(--wash) var(--washi, none);
   box-shadow: var(--shadow);
   pointer-events: none;
 }
@@ -148,10 +149,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
   min-width: 160px;
   padding: 4px 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   font: var(--small)/1.6 var(--font);
   color: var(--ink);
-  background: var(--paper);
+  background: linear-gradient(var(--veil), var(--veil)), var(--wash) var(--washi, none);
   box-shadow: var(--shadow);
   cursor: default;
 }
@@ -167,17 +168,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
   box-sizing: border-box;
   max-width: calc(50vw - 36px);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 4px;
   font: var(--small)/1.6 var(--font);
   color: var(--ink);
-  background: var(--paper);
+  background: linear-gradient(var(--veil), var(--veil)), var(--wash) var(--washi, none);
   box-shadow: var(--shadow);
 }
 
 #tree button { display: block; width: 100%; margin: 0; border: 0; padding: 5px 12px; font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
+#tree button { font: bold 16px/1.6 var(--mincho); letter-spacing: 1px; }
+#tree button:hover { background: var(--accent-soft); }
 #tree button::before { content: '▸ '; }
 #tree button[aria-expanded='true']::before { content: '▾ '; }
-#tree > div { overflow: auto; max-height: calc(100vh - 340px); border-top: 1px solid var(--grid); padding: 8px; }
+#tree > div { overflow: auto; max-height: calc(100vh - 340px); border-top: 1px solid var(--line); padding: 8px; }
 #tree svg { display: block; margin: 0 auto; }
 #tree line { stroke: var(--line); stroke-width: 1.5; }
 #tree rect { fill: var(--paper); stroke: var(--ink-soft); }

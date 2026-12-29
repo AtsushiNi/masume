@@ -10,14 +10,18 @@ const SCENES = {
 
 /**
  * 筆の線。細い毛を束ねて引き、終わりに近いほどかすれさせる
- * @param {{ width: number, color: string, seed: number, alpha?: number, progress?: number }} style progress は、どこまで引いたか（0〜1）
+ * progress は、どこまで引いたか（0〜1）。seen は、線の始まりから数えて、画面に見える所。長い線では、ここだけを描く
+ * @param {{ width: number, color: string, seed: number, alpha?: number, progress?: number, seen?: number[] }} style
  */
-function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progress = 1 }) {
+function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progress = 1, seen }) {
   const random = randomFrom(seed * 7919 + 13);
   const length = Math.hypot(x2 - x1, y2 - y1);
   if (!length) return;
   const ux = (x2 - x1) / length;
   const uy = (y2 - y1) / length;
+  const [seenFrom, seenTo] = seen ?? [0, length];
+  if (seenFrom >= seenTo) return;
+  const drawn = progress < 1 ? seenFrom + (seenTo - seenFrom) * progress : length;
   const hairs = Math.max(4, Math.floor(width * 1.3));
   g.save();
   g.strokeStyle = color;
@@ -25,12 +29,14 @@ function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progre
   for (let i = 0; i < hairs; i++) {
     const side = (i / (hairs - 1) - 0.5) * width;
     const start = random() * width * 0.35;
-    const end = length * progress - random() * width * 0.5;
+    const end = Math.min(drawn - random() * width * 0.5, seenTo);
     const dry = length * (0.55 + random() * 0.5); // ここから先は、かすれる
     g.globalAlpha = alpha * (0.55 + random() * 0.45);
     g.lineWidth = (width / hairs) * (1.1 + random() * 0.9);
     if (end <= start) continue;
-    const stroke = (from, to) => {
+    const stroke = (a, to) => {
+      const from = Math.max(a, seenFrom);
+      if (from >= to) return;
       g.moveTo(x1 + ux * from - uy * side, y1 + uy * from + ux * side);
       g.lineTo(x1 + ux * to - uy * side, y1 + uy * to + ux * side);
     };

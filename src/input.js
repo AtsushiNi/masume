@@ -26,7 +26,7 @@ function formatKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, scenery, bar, address, message, tree, menu, sheet, history, view, selection }) {
+  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, sheet, history, view, selection }) {
     Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
@@ -73,7 +73,7 @@ class Input {
     });
     scenery.isHeld = () => Boolean(this.drag || this.sizing || menu.isOpen);
     scenery.moved = () => this.paint(); // 高さと表を同じコマで直す。遅れると、表が消えて見える
-    seasons.changed = () => this.refresh();
+    seasons.changed = motion.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
       if (this.mode === 'type' && editor.value === '') this.end(); // 変換を取りやめた
@@ -535,12 +535,15 @@ class Input {
     this.scenery.follow(scrollTop);
     this.tell();
     this.place();
-    if (!this.frame) {
-      this.frame = requestAnimationFrame(() => {
-        this.frame = 0;
-        this.paint();
-      });
-    }
+    this.paintNext();
+  }
+
+  /** 次のコマで1回だけ描く */
+  paintNext() {
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.paint();
+    });
   }
 
   /** いまの表の位置に、もう合わせてあるか */
@@ -556,6 +559,7 @@ class Input {
     const { clip } = this;
     this.view.copied = clip && clip.version === this.history.version ? clip.range : null;
     this.view.draw();
+    if (this.view.isStroking) this.paintNext();
   }
 
   /** 入力欄を、選んだセルに重ねる */

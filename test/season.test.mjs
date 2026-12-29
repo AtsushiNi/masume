@@ -82,6 +82,8 @@ for (const season of SEASONS) {
     check('選んだ見出し', color('accent'), grounds.soft);
     check('数式バーの「式」', color('accent'), grounds.paper);
     check('エラー', color('error'), grounds.paper);
+    check('木のエラー', color('error'), grounds.tools);
+    check('印を付けた文字', color('paper'), color('error'));
 
     const list = (name) => values[name].split(',').map((item) => item.trim().split(' '));
     for (const [name, ink] of list('inks')) if (name !== '白') check(`文字の色の${name}`, parse(ink), grounds.paper);

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
@@ -14,8 +14,9 @@ const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
-writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.openXlsxX=openXlsx;window.readXlsxX=readXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
-const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
+writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.openXlsxX=openXlsx;window.readXlsxX=readXlsx;window.writeXlsxX=writeXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
+// 言語の設定がないLinuxでは、日本語の名前のファイルが「download」になるので、文字の種類を渡す
+const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env,LC_ALL:process.env.LC_ALL||'C.UTF-8'}});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},180000);
 let id=0,buf='',sid;const wait=new Map();
 p.stdio[4].on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\0'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(m.method==='Runtime.exceptionThrown')console.log('EXC',JSON.stringify(m.params.exceptionDetails).slice(0,400));if(m.method==='Page.javascriptDialogOpening'){console.log('DIALOG',m.params.message);send('Page.handleJavaScriptDialog',{accept:true})}const w=wait.get(m.id);if(w){wait.delete(m.id);m.error?w[1](new Error(JSON.stringify(m.error))):w[0](m.result)}}});
@@ -29,7 +30,7 @@ await send('Page.navigate',{url:'file://'+D+'/probe.html'});await new Promise(r=
 const raw=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value};
 // 位置を調べる前に、風景の高さが落ち着くのを待つ
 const ev=async e=>{await raw(`(async()=>{for(let i=0;i<100&&window.__i&&!__i.scenery.isHeld()&&(__i.scenery.isMoving||!__i.isShown());i++)await new Promise(r=>setTimeout(r,10))})()`);return raw(e)};
-const VK={F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89,o:79};
+const VK={F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89,o:79,s:83};
 const key=async(k,mod=0,commands)=>{const o={key:k,code:k,windowsVirtualKeyCode:VK[k],modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o,...(commands?{commands}:{})});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
 const type=async s=>{for(const ch of s)await send('Input.dispatchKeyEvent',{type:'keyDown',text:ch,key:ch})};
 const mouse=(type,x,y,o={})=>send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...o});
@@ -483,11 +484,25 @@ await drag('dragEnter',[path('styles.xlsx'),path('mac.xlsx')]);await drag('dragO
 await raw(`window.__picked=0;document.getElementById('picker').addEventListener('click',e=>{e.preventDefault();window.__picked++})`);
 await key('o',2);await key('o',4);await raw(`document.getElementById('open').click()`);ok('Ctrl+O、Cmd+O、ボタン',await raw(`window.__picked`),3);
 await click(1,1);await type('=1+');await key('o',2);ok('読めない式の途中では、選ぶ画面を出さない',[await raw(`window.__picked`),await ev(`__i.mode`)],[3,'edit']);await key('Escape');
+// 保存：ボタン、Ctrl+S、Cmd+S。本当にダウンロードして、開き直す。入らないものは先に知らせる。朱印は、始められたときだけ
+{const out=join(D,'saved');mkdirSync(out);await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:out});
+const landedFile=async name=>{for(let i=0;i<200&&!existsSync(join(out,name));i++)await new Promise(r=>setTimeout(r,20));return existsSync(join(out,name))};
+await raw(`(()=>{window.__stamps=0;const real=__i.stamp.press.bind(__i.stamp);__i.stamp.press=()=>{__stamps++;real()}})()`);
+const open=()=>raw(`document.getElementById('notice').open`),state=()=>ev(`[document.title,__stamps,__i.savedVersion===__h.version,document.activeElement.id]`);
+await choose('cells.xlsx');n=await notice();if(n[2].includes('開く')){await press('開く');n=await notice()}await press('閉じる');await landed();
+await click(1,1);await type('500');await key('s',2);n=await notice();ok('保存の前に、入らないものを知らせる',[n[0],n[1].includes('cells（ますめ）.xlsx'),n[1].includes('下の3行'),n[1].includes('まだない関数'),n[2]],['入らないものがありますが、保存しますか',true,true,false,'やめる,保存']);await shot('save-ask');
+await press('やめる');ok('やめると、保存しない',await state(),['cells.xlsx — ますめ',0,false,'editor']);
+await raw(`document.getElementById('save').click()`);await notice();await press('保存');ok('別の名前で保存する',[await landedFile('cells（ますめ）.xlsx'),await state()],[true,['cells（ますめ）.xlsx — ますめ',1,true,'editor']]);await shot('saved');
+rmSync(join(out,'cells（ますめ）.xlsx'));await click(1,1);await type('510');await key('Enter');await key('s',4);ok('同じことは、二度聞かない',[await open(),await landedFile('cells（ますめ）.xlsx'),await state()],[false,true,['cells（ますめ）.xlsx — ますめ',2,true,'editor']]);
+await choose(join(out,'cells（ますめ）.xlsx'));await notice();await press('閉じる');await landed();ok('保存したものを開く',await ev(`[__i.sheet.get(1,1),__i.sheet.textAt(7,3),__i.sheet.textAt(1,3),__i.book.sheets.length]`),[510,'350000','61200',2]);
+await click(1,1);await type('=1+');await key('s',2);ok('読めない式の途中では、保存しない',[await ev(`__i.mode`),await raw(`__stamps`)],['edit',2]);await key('Escape');
+await raw(`(()=>{window.__make=URL.createObjectURL;URL.createObjectURL=()=>{throw new Error('わざと')}})()`);await key('s',2);if((await notice())[2].includes('保存'))await press('保存');ok('失敗したら、朱印を押さない',[(await notice())[0],await raw(`__stamps`)],['保存できませんでした',2]);await raw(`URL.createObjectURL=__make`);await press('閉じる')}
 const D5=join(D,'five.xlsx'),R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',N='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',P='xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
 writeFileSync(D5,makeZip({'_rels/.rels':`<Relationships ${P}><Relationship Id="a" Type="${R}/officeDocument" Target="w.xml"/></Relationships>`,'w.xml':`<workbook ${N} xmlns:r="${R}"><sheets><sheet name="a" r:id="s"/></sheets></workbook>`,'_rels/w.xml.rels':`<Relationships ${P}><Relationship Id="s" Type="${R}/worksheet" Target="s.xml"/></Relationships>`,'s.xml':`<worksheet ${N}><sheetData>${Array.from({length:5000},(_,r)=>`<row r="${r+1}">${Array.from({length:10},(_,c)=>`<c r="${'ABCDEFGHIJ'[c]}${r+1}">${c===9?`<f>SUM(A${r+1}:I${r+1})</f>`:''}<v>${c}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`}));
 await raw(`(()=>{const real=__i.openFile.bind(__i);window.__times=[];__i.openFile=async f=>{const t=performance.now();await real(f);__i.paint();__times.push(performance.now()-t|0)}})()`);
 for(let i=1;i<=5;i++){await choose(D5);await raw(`(async()=>{while(__times.length<${i})await new Promise(r=>setTimeout(r,10))})()`)}
-ok('5万セルを開く',await ev(`[__i.sheet.get(4999,9),document.getElementById('report').hidden]`),[36,true]);console.log('5万セルのxlsxを開いて描くまで（ミリ秒、5回）',await raw(`__times.join()`))}
+ok('5万セルを開く',await ev(`[__i.sheet.get(4999,9),document.getElementById('report').hidden]`),[36,true]);console.log('5万セルのxlsxを開いて描くまで（ミリ秒、5回）',await raw(`__times.join()`));
+console.log('5万セルをxlsxにする（ミリ秒、5回）',await raw(`(()=>{const ts=[];let size;for(let i=0;i<5;i++){const t=performance.now();size=writeXlsxX(__i.book).bytes.length;ts.push(performance.now()-t|0)}return ts.join()+'、'+size+'バイト'})()`))}
 // 性能：100万セルを入れて、描画とスクロール
 console.log(await ev(`(async()=>{const c=[];for(let r=0;r<10000;r++)for(let k=0;k<100;k++)c.push([r,k,makeCellX(r*k)]);let t=performance.now();__h.run({name:'setCells',sheet:1,cells:c});const w=performance.now()-t;const v=__i.view,ds=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();ds.push(performance.now()-t)}ds.sort((a,b)=>a-b);__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,60+i%7*20])});__h.run({name:'setRowInfo',sheet:1,sizes:Array.from({length:10000},(_,i)=>[i,20+i%5*4])});__i.refresh();const es=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();es.push(performance.now()-t)}es.sort((a,b)=>a-b);const fs=[];let l=await new Promise(requestAnimationFrame);for(let i=0;i<120;i++){v.scroller.scrollTo(i*10,i*700);const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}fs.sort((a,b)=>a-b);return JSON.stringify({write1M_ms:w|0,draw_median:ds[100],draw_max:ds[199],sized_median:es[100],sized_max:es[199],frame_median:fs[60],frame_max:fs[119]})})()`));
 console.log('選択枠の時間（ミリ秒、200回の中央値）',await ev(`(async()=>{const v=__i.view,real=v.drawBrushFrame,mid=a=>a.sort((x,y)=>x-y)[a.length>>1].toFixed(2),out={};const time=()=>{const o=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);const t=performance.now();v.draw();o.push(performance.now()-t)}return mid(o)};for(const[name,pick]of[['1つ',()=>__s.moveTo(3,3)],['全部',()=>__s.select({top:0,left:0,bottom:9999,right:99})]]){pick();v.draw();v.drawBrushFrame=()=>{};const none=time();v.drawBrushFrame=real;out[name]='枠なし '+none+' → あり '+time()}

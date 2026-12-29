@@ -2,7 +2,7 @@
 
 環境やアカウントを替えるときに読む。終えるたびに書き直し、古い内容は残さない。
 
-最終更新：2026-12-29
+最終更新：2026-12-30
 
 ## いまの状態
 
@@ -38,13 +38,14 @@
 - 30-5 済。`readXlsx(xlsx)`（`xlsx-cells.js`）が、値と式を入れた新しい `Book` を返す。一緒に、`lost`（シートなど）、`losses`（理由とシートごとの、セルの一覧）、`cuts`（省いた行と列の数）も返す
 - 30-6 済。書式は `XlsxStyles`（`xlsx-styles.js`）が、番号ごとに `looks`（ますめの書式と、入らない書式の名前）へ直す。濃淡は `tintColor`、表示形式は `toFormat`。行と列の書式と大きさは `XlsxCells.setLine`
 - 30-7 済。xlsxを画面から開ける。入り口は `FileDoor`、知らせと確かめの箱は `Notice`（どちらも `view.js`）、流れは `Input.openFile`、取り替えは `Input.showBook` と `History.reset`。知らせの文は `reportOf`（`report.js`、画面に触らない）が作る
+- 30-8 済。xlsxで保存できる。`writeXlsx(book, 見ているシート)`（`xlsx-write.js`、画面に触らない）が `{ bytes, losses }` を返す。式は `fileFormula` が本家の書き方に直し、ZIPは `packZip`（`zip.js`）。流れは `Input.save`、名前と知らせは `saveName` と `saveReportOf`（`report.js`）、ダウンロードは `FileDoor.download`、朱印は `Stamp`
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24日目）
 
 ## 次にやること
 
-ブランチ `day-30` で、`TASKS.md` の 30-8 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+ブランチ `day-30` で、`TASKS.md` の 30-9 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -91,9 +92,10 @@
 - xlsxのテストは、`DOMParser` の代わりに `test/xml.mjs` を渡す。要素の `attributes`、`children`、`textContent` など、使う所だけがある。壊れたZIPは `test/zip.mjs` で作る。本物の `DOMParser` では、画面の試験で確かめる
 - シートのXMLは、`RowSieve` が1万行より後ろを抜いてから、木にする。`sheetData` のほか（`cols`、`mergeCells` など）は、前も後ろも残る。大きい部品は `zip.read` ではなく `zip.flow` で少しずつ読む
 - `losses` の `cells` は、行や列のまるごとなら `[行, null]` や `[null, 列]`
-- 保存（30-8）のとき：保存していない変更があるかは、`history.version` と `Input.savedVersion` が違うかで見る。保存できたら `savedVersion` を合わせる。入らなかったものは `Input.report` に残っている（空なら何もない）。ファイルの名前は、いまは `document.title` に出すだけなので、`showBook` で覚えるようにする
+- 保存していない変更があるかは、`history.version` と `Input.savedVersion` が違うかで見る。開いたファイルの読んだ結果は `Input.opened`、名前は `Input.fileName`、伝え終えた一覧は `Input.agreed`
+- セルや書式の項目を足したら、`xlsx-write.js` にも書く。`test/xlsx-write.test.mjs` の `whole` に足せば、保存して開き直しても同じかを確かめられる。結合（30-12）は、`sheetXml` の `sheetData` のあとに `mergeCells` を書く
 - 結合を読めるようにしたら（30-12）、`xlsx-cells.js` の `SKIPPED` から `mergeCells` を外す
-- xlsxから式を読むときに外した `_xlfn.` などの印は、保存（30-8）で付け直さないと、本家で #NAME? になる
+- xlsxから式を読むときに外した `_xlfn.` などの印は、`fileFunction` が付け直す。本家に新しい関数が増えたら `NEW_FUNCTIONS` に足す
 - フォーカスを戻すときは `Input.refocus`。シートの名前を打っている間は、その欄へ戻す
 - 画面の試験で季節のボタンを探すときは `#seasons [data-season=…]`。`<html>` も同じ印を持つ
 - 画面の試験で、ファイルを開いたあとの Book は `__b` ではなく `__i.book`。`Notice` が出ている間は、`ev` ではなく `raw` を使うと確実
@@ -104,7 +106,7 @@
 ## 気づいたこと
 
 - 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか。シートの切り替え（Mac の Option + ↓、Windows の Alt + PageDown）と、名前を日本語変換で打つこと
-- 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか
+- 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか。ますめで保存したファイルを本物のExcelで開いて、直す案内が出ず、答え、色、列幅が合うか（XLOOKUP や LET の式も）
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
 - 画面の試験で、メニューが勝手に閉じて落ちたことが1回だけある（130回近く繰り返しても再現せず）。窓がフォーカスを失ったためとみて、試験中はフォーカスを保つようにした。また起きたら、「メニューを閉じたもの」という行に原因が出る
 

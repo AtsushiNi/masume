@@ -139,6 +139,13 @@ class History {
     this.version = 0; // 表が変わるたびに増える
   }
 
+  /** 別の Book に取り替える。前の Book への取り消しは、できなくなる */
+  reset(book) {
+    if (this.marks.length) throw new Error('束の途中です');
+    Object.assign(this, { book, undos: [], redos: [], open: [] });
+    this.version++;
+  }
+
   apply(command) {
     const run = COMMANDS[command.name];
     if (!run) throw new Error(`知らない命令です：${command.name}`);

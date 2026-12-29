@@ -5,7 +5,7 @@
  * @typedef {{ what: string, sheet: string, cells: [number|null, number|null][] }} Loss
  * 表の大きさを超えて省いた数。中身のある行と列だけを数える
  * @typedef {{ sheet: string, rows: number, cols: number }} Cut
- * @typedef {{ book: Book, lost: string[], losses: Loss[], cuts: Cut[] }} Opened lost は、セルではないもの（グラフのシートなど）
+ * @typedef {{ book: Book, first: number, lost: string[], losses: Loss[], cuts: Cut[] }} Opened lost は、セルではないもの（グラフのシートなど）。first は、最初に見せるシートの順番
  */
 
 const LOSS = {
@@ -17,9 +17,19 @@ const LOSS = {
   FUNCTION: 'まだない関数',
   HIDDEN: '隠れている行と列（見えるようにしました）',
   RICH: '書式「文字の一部だけの飾り」',
+  FONT: '書式「文字の種類」',
 };
 
 const DAYS_1904 = 1462; // 1904年から数える日付と、1900年から数える日付の差
+
+/** シートの中の、読まないもの。要素の名前ごと */
+const SKIPPED = {
+  conditionalFormatting: '条件付き書式', dataValidations: '入力の決まり（入力規則）', autoFilter: 'フィルター', hyperlinks: 'リンク', sheetProtection: 'シートの保護', mergeCells: 'セルの結合',
+};
+/** シートや図から行ける部品の、読まないもの。部品の種類ごと */
+const SKIPPED_PARTS = {
+  image: '画像', chart: 'グラフ', chartEx: 'グラフ', diagramData: '図形', pivotTable: 'ピボットテーブル', comments: 'コメント', threadedComment: 'コメント', table: 'テーブルの見た目', ctrlProp: 'ボタンなどの部品', oleObject: '埋め込んだファイル', slicer: 'スライサー',
+};
 
 /** じかの子のうち、名前の合うもの @returns {Element[]} */
 function childrenNamed(parent, name) {
@@ -154,11 +164,14 @@ class XlsxCells {
     book.sheets = [];
     book.lastId = 0;
     // 式はほかのシートも指すので、先に全部のシートを並べる
-    for (const { name } of xlsx.sheets) {
+    for (const { name, isHidden } of xlsx.sheets) {
       const problem = nameProblem(book, name);
       if (problem) this.lost.push(`シートの名前「${name}」（${problem}）`);
+      if (isHidden) this.lost.push(`隠れているシート「${name}」（見えるようにしました）`);
       book.sheets.push(book.newSheet(problem ? freeName(book) : name));
     }
+    if (xlsx.parts.has('vbaProject')) this.lost.push('マクロ（VBA）');
+    if (xlsx.hasNames) this.lost.push('範囲に付けた名前');
     const part = async (type) => (xlsx.parts.has(type) ? xlsx.xml(xlsx.parts.get(type)) : null);
     for (const [i, node] of childrenNamed((await part('sharedStrings'))?.documentElement, 'si').entries()) {
       this.strings.push(richText(node));
@@ -168,7 +181,8 @@ class XlsxCells {
     this.styleIds = this.styles.looks.map(({ style }) => book.styles.idOf(style));
     for (const [i, { path }] of xlsx.sheets.entries()) await this.readSheet(book.sheets[i], path);
     book.relink();
-    return { book, lost: this.lost, losses: [...this.losses.values()], cuts: this.cuts };
+    const first = Math.max(0, xlsx.sheets.findIndex(({ isHidden }) => !isHidden));
+    return { book, first, lost: this.lost, losses: [...this.losses.values()], cuts: this.cuts };
   }
 
   /** @param {Sheet} sheet */
@@ -183,9 +197,26 @@ class XlsxCells {
     const doc = this.xlsx.toXml(sieve.end());
     this.readCols(sheet, doc.documentElement);
     const lastCol = this.readCells(sheet, childNamed(doc.documentElement, 'sheetData'));
-    if (childNamed(doc.documentElement, 'conditionalFormatting')) this.lost.push(`条件付き書式（シート「${sheet.name}」）`);
+    for (const thing of await this.skippedIn(doc.documentElement, path)) this.lost.push(`${thing}（シート「${sheet.name}」）`);
     const cut = { sheet: sheet.name, rows: Math.max(0, sieve.lastCut - MAX_ROWS), cols: Math.max(0, lastCol + 1 - MAX_COLS) };
     if (cut.rows || cut.cols) this.cuts.push(cut);
+  }
+
+  /** シートにあるもののうち、読まないもの @param {Element} root @returns {Promise<Set<string>>} */
+  async skippedIn(root, path) {
+    const { xlsx } = this;
+    const found = new Set();
+    for (const { localName } of root.children) if (SKIPPED[localName]) found.add(SKIPPED[localName]);
+    if (elements(root, 'pane').some((pane) => /^frozen/.test(pane.getAttribute('state') ?? ''))) found.add('ウィンドウ枠の固定');
+    if (elements(root, 'sparklineGroup').length) found.add('スパークライン');
+    for (const { type, path: part } of (await xlsx.links(path)).values()) {
+      if (SKIPPED_PARTS[type]) found.add(SKIPPED_PARTS[type]);
+      if (type !== 'drawing' || !xlsx.zip.has(part)) continue;
+      for (const link of (await xlsx.links(part)).values()) if (SKIPPED_PARTS[link.type]) found.add(SKIPPED_PARTS[link.type]);
+      const drawing = await xlsx.xml(part);
+      if (['sp', 'cxnSp'].some((name) => elements(drawing, name).length)) found.add('図形');
+    }
+    return found;
   }
 
   /** 列の幅と書式 @param {Sheet} sheet @param {Element} root */

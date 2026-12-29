@@ -12,7 +12,10 @@
 <svg viewBox="0 0 44 44" aria-hidden="true"><defs><filter id="rough"><feTurbulence baseFrequency=".09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter></defs><g filter="url(#rough)"><rect x="3" y="3" width="38" height="38" rx="4"/><path d="M10 10h24v24H10zM22 10v24M10 22h24"/></g></svg>
 <h1>ますめ</h1>
 </div></header>
-<div id="tools" role="toolbar" aria-label="書式">
+<div id="tools" role="toolbar" aria-label="ファイルと書式">
+<button type="button" tabindex="-1" id="open" title="ファイルを開く（Ctrl / Cmd + O）" aria-label="ファイルを開く" class="kanji">開</button>
+<button type="button" tabindex="-1" id="report" title="開いたときに、入らなかったもの" hidden>知らせ</button>
+<hr>
 <button type="button" tabindex="-1" data-tool="bold" title="太字（Ctrl / Cmd + B）" aria-label="太字" aria-pressed="false" class="kanji">太</button>
 <button type="button" tabindex="-1" data-tool="color" title="文字の色" aria-label="文字の色" aria-haspopup="menu" class="kanji"><span class="swatch"></span>字</button>
 <button type="button" tabindex="-1" data-tool="fill" title="塗りつぶしの色" aria-label="塗りつぶしの色" aria-haspopup="menu" class="kanji"><span class="swatch"></span>塗</button>
@@ -43,6 +46,8 @@
 <button type="button" aria-expanded="false">式の木</button>
 <div hidden></div>
 </section>
+<input id="picker" type="file" accept=".xlsx,.xlsm" aria-label="開くファイル" hidden>
+<dialog id="notice" aria-labelledby="notice-title"><h2 id="notice-title"></h2><div></div><footer></footer></dialog>
 <script>/*JS*/</script>
 </body>
 </html>

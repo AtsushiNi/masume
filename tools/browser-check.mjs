@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { build } from '../build.mjs';
 import { makeZip } from '../test/zip.mjs';
 
@@ -26,7 +27,7 @@ await send('Page.navigate',{url:'file://'+D+'/probe.html'});await new Promise(r=
 const raw=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value};
 // 位置を調べる前に、風景の高さが落ち着くのを待つ
 const ev=async e=>{await raw(`(async()=>{for(let i=0;i<100&&window.__i&&!__i.scenery.isHeld()&&(__i.scenery.isMoving||!__i.isShown());i++)await new Promise(r=>setTimeout(r,10))})()`);return raw(e)};
-const VK={F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89};
+const VK={F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89,o:79};
 const key=async(k,mod=0,commands)=>{const o={key:k,code:k,windowsVirtualKeyCode:VK[k],modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o,...(commands?{commands}:{})});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
 const type=async s=>{for(const ch of s)await send('Input.dispatchKeyEvent',{type:'keyDown',text:ch,key:ch})};
 const mouse=(type,x,y,o={})=>send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...o});
@@ -452,6 +453,36 @@ for(const[n,d]of[['5万セル',five],['30万行×5列',many]])console.log(`xlsx�
 await key('ArrowDown',4);await key('ArrowRight',4);ok('端へ',JSON.parse(await st()).a,[9999,99]);await shot('corner');
 // 遠くへスクロールしても入力欄が見出しに重ならない／フォーカス
 await ev(`__i.view.scroller.scrollTo(0,0)`);await type('端');ok('入力で見える所へ戻る',await ev(`__i.view.scroller.scrollTop>200000`),true);await key('Escape');ok('フォーカス',await ev(`document.activeElement.id`),'editor');
+// ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
+{const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
+const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};
+const notice=()=>raw(`(async()=>{for(let i=0;i<200&&(__i.isReading||!document.getElementById('notice').open);i++)await new Promise(r=>setTimeout(r,10));const n=document.getElementById('notice');return n.open?[n.querySelector('h2').textContent,n.children[1].textContent,[...n.querySelectorAll('button')].map(b=>b.textContent).join()]:null})()`);
+const press=async label=>{await raw(`[...document.querySelectorAll('#notice button')].find(b=>b.textContent==='${label}').click()`);await raw(`new Promise(r=>setTimeout(r,60))`)};
+const seen=()=>ev(`[document.title,__i.sheet.name,__i.book.sheets.length,__h.undos.length,document.activeElement.id,document.getElementById('report').hidden]`);
+await ev(`__i.view.scroller.scrollTo(0,0)`);await click(1,1);await type('途中');
+const before=await ev(`(__h.version,[__i.book.sheets[0].rows.size,document.title])`);
+await choose('locked.xlsx');let n=await notice();ok('開けないファイルの理由',[n[0],n[1].slice(0,8),n[2]],['「locked.xlsx」を開けません','パスワードの付い','閉じる']);await shot('open-refused');
+await key('Escape');ok('Escで閉じ、いまの表は変わらない',[await raw(`document.getElementById('notice').open`),await ev(`document.activeElement.id`),await ev(`__i.sheet.get(1,1)`)],[false,'editor','途中']);
+await choose('cells.xlsx');n=await notice();ok('保存していない変更を確かめる',[n[0],n[2]],['いまの表を閉じて、開きますか','やめる,開く']);await shot('open-ask');
+await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});await raw(`new Promise(r=>setTimeout(r,60))`);ok('やめると、そのまま',[await raw(`document.getElementById('notice').open`),await ev(`__i.sheet.get(1,1)`),await ev(`document.title`)],[false,'途中',before[1]]);
+await choose('cells.xlsx');await notice();await press('開く');n=await notice();ok('開いて、入らなかったものを出す',[n[0],n[1].includes('下の3行'),n[1].includes('VLOOKUP')],['入らなかったものがあります',true,true]);await shot('open-report');
+await press('閉じる');ok('開いたあと',await seen(),['cells.xlsx — ますめ','4月 売上',2,0,'editor',false]);ok('合計',await ev(`__i.sheet.textAt(7,3)`),'346400');await landed();await shot('opened');
+await key('z',2);ok('前の表への取り消しはできない',await ev(`__i.sheet.get(1,0)`),'あおば商店');
+await raw(`document.getElementById('report').click()`);ok('知らせを、もう一度見る',(await notice())[0],'入らなかったものがあります');await press('閉じる');
+// 変更がなければ、確かめずに開く。落としても開く
+const b=await ev(`(()=>{const r=__i.view.scroller.getBoundingClientRect();return[r.left+200,r.top+100]})()`);
+const drag=(type,files)=>send('Input.dispatchDragEvent',{type,x:b[0],y:b[1],data:{items:[],files,dragOperationsMask:1}});
+await drag('dragEnter',[path('styles.xlsx')]);await drag('dragOver',[path('styles.xlsx')]);ok('落とす所の印',await raw(`document.body.classList.contains('dropping')`),true);await shot('dropping');
+await drag('drop',[path('styles.xlsx')]);n=await notice();ok('落として開く',[n[0],await raw(`document.body.classList.contains('dropping')`),await ev(`document.title`)],['入らなかったものがあります',false,'styles.xlsx — ますめ']);await press('閉じる');await landed();await shot('opened-styles');
+await drag('dragEnter',[path('styles.xlsx'),path('mac.xlsx')]);await drag('dragOver',[path('styles.xlsx'),path('mac.xlsx')]);await drag('drop',[path('styles.xlsx'),path('mac.xlsx')]);ok('2つ落とすと断る',(await notice())[0],'1つずつ開いてください');await press('閉じる');
+await raw(`window.__picked=0;document.getElementById('picker').addEventListener('click',e=>{e.preventDefault();window.__picked++})`);
+await key('o',2);await key('o',4);await raw(`document.getElementById('open').click()`);ok('Ctrl+O、Cmd+O、ボタン',await raw(`window.__picked`),3);
+await click(1,1);await type('=1+');await key('o',2);ok('読めない式の途中では、選ぶ画面を出さない',[await raw(`window.__picked`),await ev(`__i.mode`)],[3,'edit']);await key('Escape');
+const D5=join(D,'five.xlsx'),R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',N='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',P='xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+writeFileSync(D5,makeZip({'_rels/.rels':`<Relationships ${P}><Relationship Id="a" Type="${R}/officeDocument" Target="w.xml"/></Relationships>`,'w.xml':`<workbook ${N} xmlns:r="${R}"><sheets><sheet name="a" r:id="s"/></sheets></workbook>`,'_rels/w.xml.rels':`<Relationships ${P}><Relationship Id="s" Type="${R}/worksheet" Target="s.xml"/></Relationships>`,'s.xml':`<worksheet ${N}><sheetData>${Array.from({length:5000},(_,r)=>`<row r="${r+1}">${Array.from({length:10},(_,c)=>`<c r="${'ABCDEFGHIJ'[c]}${r+1}">${c===9?`<f>SUM(A${r+1}:I${r+1})</f>`:''}<v>${c}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`}));
+await raw(`(()=>{const real=__i.openFile.bind(__i);window.__times=[];__i.openFile=async f=>{const t=performance.now();await real(f);__i.paint();__times.push(performance.now()-t|0)}})()`);
+for(let i=1;i<=5;i++){await choose(D5);await raw(`(async()=>{while(__times.length<${i})await new Promise(r=>setTimeout(r,10))})()`)}
+ok('5万セルを開く',await ev(`[__i.sheet.get(4999,9),document.getElementById('report').hidden]`),[36,true]);console.log('5万セルのxlsxを開いて描くまで（ミリ秒、5回）',await raw(`__times.join()`))}
 // 性能：100万セルを入れて、描画とスクロール
 console.log(await ev(`(async()=>{const c=[];for(let r=0;r<10000;r++)for(let k=0;k<100;k++)c.push([r,k,makeCellX(r*k)]);let t=performance.now();__h.run({name:'setCells',sheet:1,cells:c});const w=performance.now()-t;const v=__i.view,ds=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();ds.push(performance.now()-t)}ds.sort((a,b)=>a-b);__h.run({name:'setColInfo',sheet:1,sizes:Array.from({length:100},(_,i)=>[i,60+i%7*20])});__h.run({name:'setRowInfo',sheet:1,sizes:Array.from({length:10000},(_,i)=>[i,20+i%5*4])});__i.refresh();const es=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);t=performance.now();v.draw();es.push(performance.now()-t)}es.sort((a,b)=>a-b);const fs=[];let l=await new Promise(requestAnimationFrame);for(let i=0;i<120;i++){v.scroller.scrollTo(i*10,i*700);const n=await new Promise(requestAnimationFrame);fs.push(n-l);l=n}fs.sort((a,b)=>a-b);return JSON.stringify({write1M_ms:w|0,draw_median:ds[100],draw_max:ds[199],sized_median:es[100],sized_max:es[199],frame_median:fs[60],frame_max:fs[119]})})()`));
 console.log('選択枠の時間（ミリ秒、200回の中央値）',await ev(`(async()=>{const v=__i.view,real=v.drawBrushFrame,mid=a=>a.sort((x,y)=>x-y)[a.length>>1].toFixed(2),out={};const time=()=>{const o=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);const t=performance.now();v.draw();o.push(performance.now()-t)}return mid(o)};for(const[name,pick]of[['1つ',()=>__s.moveTo(3,3)],['全部',()=>__s.select({top:0,left:0,bottom:9999,right:99})]]){pick();v.draw();v.drawBrushFrame=()=>{};const none=time();v.drawBrushFrame=real;out[name]='枠なし '+none+' → あり '+time()}

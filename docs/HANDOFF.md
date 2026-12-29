@@ -34,9 +34,10 @@
 - 30-1 済。シートの命令は `addSheet`、`deleteSheet`、`renameSheet`、`moveSheet`。シートの名前は `title`（`name` は命令の名前）、場所は `at`。名前が使えるかは `nameProblem`（`book.js`）で先に調べられ、理由の文が返る。新しい名前は `freeName`
 - 30-2 済。`=売上!B2` や `='4月 売上'!B2:B9` が計算でき、シートの操作、行と列、切り取りで、全シートの式が直る。試験は `test/cross.test.mjs`。答えと直り方は LibreOffice 24.2 と比べた
 - 30-3 済。下の帯の見出しは `SheetTabs`、紙めくりは `Leaf`（どちらも `view.js`。絵は `scenery.js` の `paintLeaf`）。シートを切り替えるのは `Input.openSheet` だけで、選んだ所とスクロールは `Input.places` が覚える
-- 30-4 済。`openXlsx(バイト列)`（`xlsx.js`）が、シートの名前と並びまで読んだ `Xlsx` を返す。画面からはまだ呼ばれない（30-7）。ZIPは `zip.js`。開けないときは `FileError`（理由の文が `message`）
-- 30-5 済。`readXlsx(xlsx)`（`xlsx-cells.js`）が、値と式を入れた新しい `Book` を返す。一緒に、`lost`（シートなど）、`losses`（理由とシートごとの、セルの一覧）、`cuts`（省いた行と列の数）も返す。画面からはまだ呼ばれない（30-7）
+- 30-4 済。`openXlsx(バイト列)`（`xlsx.js`）が、シートの名前と並びまで読んだ `Xlsx` を返す。ZIPは `zip.js`。開けないときは `FileError`（理由の文が `message`）
+- 30-5 済。`readXlsx(xlsx)`（`xlsx-cells.js`）が、値と式を入れた新しい `Book` を返す。一緒に、`lost`（シートなど）、`losses`（理由とシートごとの、セルの一覧）、`cuts`（省いた行と列の数）も返す
 - 30-6 済。書式は `XlsxStyles`（`xlsx-styles.js`）が、番号ごとに `looks`（ますめの書式と、入らない書式の名前）へ直す。濃淡は `tintColor`、表示形式は `toFormat`。行と列の書式と大きさは `XlsxCells.setLine`
+- 30-7 済。xlsxを画面から開ける。入り口は `FileDoor`、知らせと確かめの箱は `Notice`（どちらも `view.js`）、流れは `Input.openFile`、取り替えは `Input.showBook` と `History.reset`。知らせの文は `reportOf`（`report.js`、画面に触らない）が作る
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18日目）
@@ -44,7 +45,7 @@
 ## 次にやること
 
 1. 24日目の本人の確認。確認のあとに、`npm run release -- 24` と、`main` への取り込み
-2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-7 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+2. 確認を待たずに、ブランチ `day-30`（`day-24` から切った）で、`TASKS.md` の 30-8 から進めてよい。24日目を直すことになったら、`day-24` で直して `day-30` に取り込む。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -86,15 +87,17 @@
 - `History.undo` と `redo` が返す場所の `range` は、シートの操作だけなら null。`sheet` は、いつも今あるシート。`Input.show` が、このシートへ画面を移す
 - 消したシートは、元に戻す命令が `Sheet` をそのまま持っている。直したほかのシートの式は、`formulas` に元のセルを持つ
 - `Book.named` は、大文字と小文字を区別せずにシートを探す
-- いま見ているシートは `Input.sheet` と `View.sheet`。変えるのは `openSheet` だけ。Book を丸ごと取り替えるとき（30-7）は、`history.book`、`places`、`clip`、見出しも一緒に替える。前のシートは消えていてもよいが、描こうとすると落ちる（答えの一覧にないため）
+- いま見ているシートは `Input.sheet` と `View.sheet`。変えるのは `openSheet` だけ。Book を丸ごと取り替えるのは `showBook` だけ。前のシートは消えていてもよいが、描こうとすると落ちる（答えの一覧にないため）
 - xlsxの部品は `xlsx.xml(名前)` で木にし、`elements(木, 要素の名前)` で取り出す。シートの部品は `sheets[].path`、文字や書式の部品は `parts.get('sharedStrings')` など。`sheets[].isHidden`、`is1904`、`lost`（読めなかったもの）もある
 - xlsxのテストは、`DOMParser` の代わりに `test/xml.mjs` を渡す。要素の `attributes`、`children`、`textContent` など、使う所だけがある。壊れたZIPは `test/zip.mjs` で作る。本物の `DOMParser` では、画面の試験で確かめる
 - シートのXMLは、`RowSieve` が1万行より後ろを抜いてから、木にする。`sheetData` のほか（`cols`、`mergeCells` など）は、前も後ろも残る。大きい部品は `zip.read` ではなく `zip.flow` で少しずつ読む
-- `losses` の `cells` は、行や列のまるごとなら `[行, null]` や `[null, 列]`。セルの数が多いこともある（罫線など）ので、30-7 では数と始めの数か所だけを出す。`文字の種類` は LibreOffice で作ったファイルでよく出るので、目立たせない
-- 画像、グラフ、ピボット、VBA、入力規則、コメントは、まだ調べていない。30-7 で、シートからの行き先（`xlsx.links`）を見て、知らせに足す
+- `losses` の `cells` は、行や列のまるごとなら `[行, null]` や `[null, 列]`
+- 保存（30-8）のとき：保存していない変更があるかは、`history.version` と `Input.savedVersion` が違うかで見る。保存できたら `savedVersion` を合わせる。入らなかったものは `Input.report` に残っている（空なら何もない）。ファイルの名前は、いまは `document.title` に出すだけなので、`showBook` で覚えるようにする
+- 結合を読めるようにしたら（30-12）、`xlsx-cells.js` の `SKIPPED` から `mergeCells` を外す
 - xlsxから式を読むときに外した `_xlfn.` などの印は、保存（30-8）で付け直さないと、本家で #NAME? になる
 - フォーカスを戻すときは `Input.refocus`。シートの名前を打っている間は、その欄へ戻す
 - 画面の試験で季節のボタンを探すときは `#seasons [data-season=…]`。`<html>` も同じ印を持つ
+- 画面の試験で、ファイルを開いたあとの Book は `__b` ではなく `__i.book`。`Notice` が出ている間は、`ev` ではなく `raw` を使うと確実
 - 画面の試験の `ev` は、風景が落ち着くのを待ってから調べる。動いている途中を見るときは `raw` を使う
 - CSSの変数に、長いデータURLを入れない。それを背景に使う箱が出ている間、1コマが 16.7 から 33〜67 ミリ秒に延びた。和紙は `URL.createObjectURL` の短い名前で渡している
 - メニューは、開いてもフォーカスを入力欄に残す。`refresh` を呼ぶと閉じるので、開くのは `refresh` のあと
@@ -102,6 +105,7 @@
 ## 気づいたこと
 
 - 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか。シートの切り替え（Mac の Option + ↓、Windows の Alt + PageDown）と、名前を日本語変換で打つこと
+- 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
 
 ## 環境の用意

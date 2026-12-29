@@ -67,6 +67,8 @@ class Xlsx {
     this.sheets = [];
     /** 日付を1904年から数えるか */
     this.is1904 = false;
+    /** 範囲に名前を付けてあるか。印刷の範囲などの、本家が付けた名前は数えない */
+    this.hasNames = false;
     /** 読めなかったもの。開いたあとに知らせる @type {string[]} */
     this.lost = [];
     /** ブックから行ける部品。種類ごと。シートのほかの、文字や書式を読むのに使う @type {Map<string, string>} */
@@ -108,6 +110,8 @@ class Xlsx {
     const doc = await this.xml(main);
     if (doc.documentElement.localName !== 'workbook') throw new FileError(NOT_EXCEL);
     this.is1904 = elements(doc, 'workbookPr').some((node) => isOn(node.getAttribute('date1904')));
+
+    this.hasNames = elements(doc, 'definedName').some((node) => !node.getAttribute('name')?.startsWith('_xlnm.'));
 
     const links = await this.links(main);
     for (const { type, path } of links.values()) if (type !== 'worksheet') this.parts.set(type, path);

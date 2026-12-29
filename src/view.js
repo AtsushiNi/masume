@@ -892,6 +892,111 @@ class Menu {
   }
 }
 
+/** ファイルの入り口。ボタン、Ctrl / Cmd + O、窓に落とす、の3つ。選ばれたことを伝えるだけで、読むのは Input */
+class FileDoor {
+  constructor({ button, picker }) {
+    this.picker = picker;
+    /** @type {(files: File[]) => void} */
+    this.chosen = () => {};
+    /** 選ぶ画面を出してよいか。打ちかけの式が読めないときなどは、出さない @type {() => boolean} */
+    this.mayOpen = () => true;
+    button.addEventListener('click', () => this.pick());
+    picker.addEventListener('change', () => this.chosen(Array.from(picker.files)));
+    // どこを打っていても、ブラウザがこのページの代わりにファイルを開かないように、窓で止める
+    addEventListener('keydown', (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'o') return;
+      e.preventDefault();
+      if (!e.repeat) this.pick();
+    });
+    const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
+    const mark = (isOver) => document.body.classList.toggle('dropping', isOver);
+    addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      mark(true);
+    });
+    addEventListener('dragleave', (e) => {
+      if (!e.relatedTarget) mark(false); // 窓の外へ出た
+    });
+    addEventListener('drop', (e) => {
+      mark(false);
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      this.chosen(Array.from(e.dataTransfer.files));
+    });
+  }
+
+  pick() {
+    if (!this.mayOpen()) return;
+    this.picker.value = ''; // 同じファイルを続けて選んでも、伝わるように
+    this.picker.click();
+  }
+}
+
+/** 画面の真ん中に出す、知らせと確かめ。出ている間は、ほかを触れない */
+class Notice {
+  /** @param {HTMLDialogElement} element */
+  constructor(element) {
+    this.element = element;
+    [this.title, this.body, this.foot] = element.children;
+  }
+
+  get isOpen() {
+    return this.element.open;
+  }
+
+  /** @param {{ title: string, lines: string[] }[]} sections */
+  tell(title, sections) {
+    return this.open(title, sections.flatMap(({ title: name, lines }) => [textElement('h3', name), listElement(lines)]), [['閉じる', true]]);
+  }
+
+  /** 1つの文を見せる */
+  say(title, text) {
+    return this.open(title, [textElement('p', text)], [['閉じる', true]]);
+  }
+
+  /** @returns {Promise<boolean>} yes を押したか */
+  ask(title, text, yes) {
+    return this.open(title, [textElement('p', text)], [['やめる', false], [yes, true]]);
+  }
+
+  /** 最初のボタンを、Enter で押せるようにしておく @returns {Promise<boolean>} 押したボタンの値。Esc で閉じたら false */
+  open(title, nodes, buttons) {
+    this.title.textContent = title;
+    this.body.replaceChildren(...nodes);
+    return new Promise((done) => {
+      let answer = false;
+      this.foot.replaceChildren(...buttons.map(([label, value]) => {
+        const button = textElement('button', label);
+        button.type = 'button';
+        button.classList.toggle('main', value);
+        button.addEventListener('click', () => {
+          answer = value;
+          this.element.close();
+        });
+        return button;
+      }));
+      this.element.addEventListener('close', () => done(answer), { once: true });
+      this.element.showModal();
+      this.foot.firstChild.focus();
+      this.body.scrollTop = 0;
+    });
+  }
+}
+
+function textElement(name, text) {
+  const element = document.createElement(name);
+  element.textContent = text;
+  return element;
+}
+
+function listElement(lines) {
+  const list = document.createElement('ul');
+  list.append(...lines.map((line) => textElement('li', line)));
+  return list;
+}
+
 const TREE_W = 76;
 const TREE_H = 64;
 const SVG = 'http://www.w3.org/2000/svg';

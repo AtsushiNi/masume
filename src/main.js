@@ -8,4 +8,4 @@ const motion = new Motion($('motion'));
 const view = new View({ scroller: $('scroller'), space: $('space'), canvas: $('grid') }, book.sheets[0], selection, motion);
 const tree = new TreePanel($('tree'));
 const leaf = new Leaf($('leaf'), { grid: $('grid'), washi, motion });
-new Input($('editor'), { tools: new Toolbar($('tools')), seasons, motion, scenery: new Scenery($('scenery'), motion), bar: $('formula'), address: $('address'), message: $('message'), tree, menu: new Menu($('menu')), tabs: new SheetTabs($('sheets')), leaf, sheet: book.sheets[0], history: bookHistory, view, selection });
+new Input($('editor'), { tools: new Toolbar($('tools')), seasons, motion, scenery: new Scenery($('scenery'), motion), bar: $('formula'), address: $('address'), message: $('message'), tree, menu: new Menu($('menu')), tabs: new SheetTabs($('sheets')), door: new FileDoor({ button: $('open'), picker: $('picker') }), notice: new Notice($('notice')), reporter: $('report'), leaf, sheet: book.sheets[0], history: bookHistory, view, selection });

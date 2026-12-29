@@ -33,8 +33,8 @@ function sheetKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, tabs, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, tabs, leaf, sheet, history, view, selection });
+  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, tabs, door, notice, reporter, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, tabs, door, notice, reporter, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -47,6 +47,9 @@ class Input {
     this.pressedOpen = null;
     this.told = {}; // いま説明を出しているセル
     this.places = new WeakMap(); // ほかのシートで選んでいた所と、スクロールの位置
+    this.savedVersion = history.version; // 開いたときの history.version。違えば、保存していない変更がある
+    this.isReading = false; // ファイルを読んでいる途中か
+    this.report = []; // 開いたときに、入らなかったもの
 
     for (const [field, other] of [[editor, bar], [bar, editor]]) {
       field.addEventListener('input', () => {
@@ -96,6 +99,9 @@ class Input {
       },
       done: () => this.refocus(),
     };
+    door.mayOpen = () => !this.isReading && !notice.isOpen && this.commit();
+    door.chosen = (files) => this.openFiles(files);
+    reporter.addEventListener('click', () => this.showReport());
     seasons.changed = motion.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
@@ -311,6 +317,55 @@ class Input {
     this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
   }
 
+  // ---- ファイル ----
+
+  /** @param {File[]} files */
+  openFiles(files) {
+    if (!files.length || this.isReading || this.notice.isOpen) return;
+    if (files.length > 1) return this.notice.say('1つずつ開いてください', `${files.length}個のファイルが選ばれました。ますめで開けるのは、一度に1つです。`);
+    return this.openFile(files[0]);
+  }
+
+  /** xlsxを開く。読み終わるまで、いまの表は変えない @param {File} file */
+  async openFile(file) {
+    const root = document.documentElement;
+    this.isReading = true;
+    root.classList.add('busy');
+    let opened;
+    try {
+      opened = await readXlsx(await openXlsx(new Uint8Array(await file.arrayBuffer())));
+    } catch (e) {
+      if (!(e instanceof FileError)) console.error(e);
+      this.notice.say(`「${file.name}」を開けません`, e instanceof FileError ? e.message : 'ファイルを読む途中で、思わぬ失敗をしました。いまの表は、そのままです。');
+      return;
+    } finally {
+      this.isReading = false;
+      root.classList.remove('busy');
+    }
+    // 読んでいる間に打ち始めた文字も、変更に数える
+    const isChanged = this.mode || this.history.version !== this.savedVersion;
+    if (isChanged && !(await this.notice.ask('いまの表を閉じて、開きますか', `保存していない変更があります。「${file.name}」を開くと、いまの表は消えて、取り消しでも戻せません。`, '開く'))) return;
+    this.showBook(opened.book, file.name, opened.book.sheets[opened.first]);
+    this.report = reportOf(opened);
+    this.reporter.hidden = !this.report.length;
+    if (this.report.length) this.showReport();
+  }
+
+  /** Book を丸ごと取り替える @param {Book} book @param {string} fileName @param {Sheet} sheet 最初に見せるシート */
+  showBook(book, fileName, sheet) {
+    this.tabs.finish(false);
+    if (this.mode) this.end();
+    this.history.reset(book);
+    this.savedVersion = this.history.version;
+    this.clip = null;
+    this.turnTo(sheet, false);
+    document.title = `${fileName} — ますめ`;
+  }
+
+  showReport() {
+    if (this.commit() && !this.notice.isOpen) this.notice.tell('入らなかったものがあります', this.report);
+  }
+
   // ---- シート ----
 
   /**
@@ -320,12 +375,18 @@ class Input {
   openSheet(sheet) {
     if (sheet === this.sheet) return true;
     if (!this.commit()) return false;
-    const { view, selection, book } = this;
+    const { book } = this;
+    if (this.frame && book.sheets.includes(this.sheet)) this.paint(); // まだ描いていない変化も、めくる紙に写す
+    this.turnTo(sheet, book.placeOf(sheet.id) < this.tabs.order.indexOf(this.sheet.id));
+    return true;
+  }
+
+  /** 紙をめくって、シートを見せる @param {boolean} isBack 左のシートへ戻るか */
+  turnTo(sheet, isBack) {
+    const { view, selection } = this;
     const { scroller } = view;
     this.endDrag();
-    if (this.frame && book.sheets.includes(this.sheet)) this.paint(); // まだ描いていない変化も、めくる紙に写す
     const old = view.picture();
-    const isBack = book.placeOf(sheet.id) < this.tabs.order.indexOf(this.sheet.id);
     this.places.set(this.sheet, { selected: { ...selection }, left: scroller.scrollLeft, top: scroller.scrollTop });
     const { selected, left, top } = this.places.get(sheet) ?? { selected: new Selection(), left: 0, top: 0 };
     Object.assign(selection, selected);
@@ -336,7 +397,6 @@ class Input {
     scroller.scrollTo(left, top);
     this.refresh();
     this.leaf.turn(old, isBack);
-    return true;
   }
 
   stepSheet(step) {

@@ -246,11 +246,12 @@ class Input {
     this.tree.show(report);
   }
 
-  setCells(cells, lines = {}) {
+  /** more は、一緒に変わる行と列の情報と、結合。changeMerges に渡す形 */
+  setCells(cells, more = {}) {
     const { sheet, history, view } = this;
     const seen = view.motion.isOn ? view.seen() : null;
     const before = seen && looksIn(sheet, seen);
-    history.run({ name: 'setCells', sheet: sheet.id, cells, ...lines });
+    history.run({ name: 'changeMerges', sheet: sheet.id, remove: [], add: [], cells, ...more });
     const moving = seen && rippleOf(sheet, seen, before, cells.map(([row, col]) => keyOf(row, col)));
     if (moving) this.ripple = { cells: moving, version: history.version };
   }
@@ -706,6 +707,11 @@ class Input {
     if (this.mode) return;
     e.preventDefault();
     const range = this.selection.range();
+    const problem = cut ? cutProblem(this.sheet, range) : null;
+    if (problem) {
+      alert(problem);
+      return;
+    }
     const block = copyBlock(this.sheet, range);
     const text = blockToText(this.sheet, range);
     e.clipboardData.setData('text/plain', text);
@@ -729,10 +735,18 @@ class Input {
       alert('表の端からはみ出すので、貼り付けられません。');
       return;
     }
+    const problem = cut ? moveProblem(own.sheet, own.range, range, this.sheet) : pasteProblem(this.sheet, block, range);
+    if (problem) {
+      alert(problem);
+      return;
+    }
     if (cut) {
       runMove(this.history, own.sheet, own.range, range, this.sheet);
       this.clip = null;
-    } else this.setCells(pasteCells(this.sheet, block, range, own?.range), pasteLines(block, range));
+    } else {
+      const { cells, ...more } = pasteChange(this.sheet, block, range, own?.range);
+      this.setCells(cells, more);
+    }
     this.selection.select(range);
     this.refresh();
   }

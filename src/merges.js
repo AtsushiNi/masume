@@ -44,6 +44,14 @@ class Merges {
     }
   }
 
+  /** 全部を入れ替える @param {Iterable<Range>} ranges どの2つも重ならないこと */
+  reset(ranges) {
+    const list = [...ranges];
+    this.list.clear();
+    this.rows.clear();
+    for (const range of list) this.add(range);
+  }
+
   /** @param {Range} range いまある結合と、ちょうど同じ範囲 */
   delete({ top, left, bottom }) {
     const range = this.at(top, left);
@@ -85,8 +93,20 @@ function clearedByMerge(sheet, range) {
   return cells;
 }
 
-/** 全部を囲む範囲 @param {Range[]} ranges */
+/** 全部を囲む範囲 @param {Range[]} ranges 1つ以上 */
 function boundsOf(ranges) {
-  const all = (name) => ranges.map((range) => range[name]);
-  return { top: Math.min(...all('top')), left: Math.min(...all('left')), bottom: Math.max(...all('bottom')), right: Math.max(...all('right')) };
+  return ranges.reduce((a, b) => ({ top: Math.min(a.top, b.top), left: Math.min(a.left, b.left), bottom: Math.max(a.bottom, b.bottom), right: Math.max(a.right, b.right) }));
+}
+
+const contains = (outer, { top, left, bottom, right }) => top >= outer.top && bottom <= outer.bottom && left >= outer.left && right <= outer.right;
+const isOneCell = ({ top, left, bottom, right }) => top === bottom && left === right;
+const slide = ({ top, left, bottom, right }, rows, cols) => ({ top: top + rows, left: left + cols, bottom: bottom + rows, right: right + cols });
+
+/** 行や列を足すか消したあとの結合。範囲の番地と同じ規則で、広がる、縮む、ずれる。全部消えるか、1つのセルになれば null @param {Range} range @param {'row'|'col'} axis @returns {Range|null} */
+function spliceMerge(range, axis, at, count) {
+  const [low, high] = axis === 'row' ? ['top', 'bottom'] : ['left', 'right'];
+  const ends = splicedEnds(range[low], range[high], at, count, axis === 'row' ? MAX_ROWS : MAX_COLS);
+  if (!ends) return null;
+  const next = { ...range, [low]: ends[0], [high]: ends[1] };
+  return isOneCell(next) ? null : next;
 }

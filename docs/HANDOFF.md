@@ -41,13 +41,14 @@
 - 30-8 済。xlsxで保存できる。`writeXlsx(book, 見ているシート)`（`xlsx-write.js`、画面に触らない）が `{ bytes, losses }` を返す。式は `fileFormula` が本家の書き方に直し、ZIPは `packZip`（`zip.js`）。流れは `Input.save`、名前と知らせは `saveName` と `saveReportOf`（`report.js`）、ダウンロードは `FileDoor.download`、朱印は `Stamp`
 - 30-9 済。結合の一覧は `sheet.merges`（`Merges`、`merges.js`）。`at(行, 列)` が結合の範囲、`covers` が隠れたセルか、`touching(範囲)` がかかる結合を返す。命令は `mergeCells` と `unmergeCells`（中身は `changeMerges`）。先に調べるのは `mergeProblem`（できない理由）と `lostByMerge`（消えるセル）
 - 30-10 済。結合が1つのセルとして描かれ、選べ、動ける。画面での大きさは `view.area(行, 列)`（`view.rect` は、結合を見ない1セル分）。選択は `Selection`（`selection.js`）が、`selection.sheet` の結合を見て広げる。結合を作るボタンはまだない（30-12）ので、画面の試験では命令をじかに呼ぶ
+- 30-11 済。結合が、行と列の追加と削除、コピー、切り取りで一緒に動く。行と列は `spliceMerge`（`merges.js`）で、範囲の番地と同じ `splicedEnds` を使う。貼り付けは `pasteChange` が作るものを、命令 `changeMerges` に渡す。できない理由は `pasteProblem`、`cutProblem`、`moveProblem`（`clipboard.js`）で先に調べる。試験は `test/merge-move.test.mjs`
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24日目）
 
 ## 次にやること
 
-ブランチ `day-30` で、`TASKS.md` の 30-11 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
+ブランチ `day-30` で、`TASKS.md` の 30-12 から順に進める。結合セルは、30-9 から 30-12 で作る（本人が決めた）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -82,7 +83,7 @@
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
 - 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--scene-h`、`--tools-h`、`--bar-h` の和。下は `--foot-h`。`#leaf` も同じ値）を変えれば、ほかはそろう。上の高さは動くので、位置を変数に取っておかない。メニューをセルの下に出すときは、先に `scenery.settle()` を呼ぶ。`getImageData` だけは、`view.top` を引く
-- 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは `pasteCells` と `pasteLines` を一緒に使う
+- 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは、結合も行と列も入る `pasteChange` を使う
 - 答えは全部のシートで1つ（`book.answers`。`sheet.answers` も同じもの）。シートを縦に積んだ1つの表とみなすので、場所は `sheet.keyOf(行, 列)` で数える。1枚の中だけの `keyOf` と混ぜない。行や列を足すか消す、シートを足す、消す、名前を変えると、新しいものに替わる（`book.relink`）。`answers` を変数に取っておかない
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす
 - 編集を始めたり終えたりするのは `editCurrent`、`commit`、`end`。フォーカスを戻すときは `editor` ではなく `field` へ。バーにフォーカスがあるのは、バーで編集している間だけ
@@ -97,8 +98,8 @@
 - 保存していない変更があるかは、`history.version` と `Input.savedVersion` が違うかで見る。開いたファイルの読んだ結果は `Input.opened`、名前は `Input.fileName`、伝え終えた一覧は `Input.agreed`
 - セルや書式の項目を足したら、`xlsx-write.js` にも書く。`test/xlsx-write.test.mjs` の `whole` に足せば、保存して開き直しても同じかを確かめられる。結合（30-12）は、`sheetXml` の `sheetData` のあとに `mergeCells` を書く
 - `selection.active` は読むだけ（結合の左上）。動かすのは `moveTo`、`select`、`move`、`advance`。1つのセルか1つの結合だけを選んでいるかは `selection.isSingle`。`range()` の高さと幅が1かどうかで見分けない
-- 行や列のまるごとの選択は、結合の途中で切れることがある（広げない決まり）。30-11 で、切り取りと貼り付けを断るときに気を付ける
-- 結合に隠れたセルは、中身を持たない決まり。`setCells` は断るが、`sheet.setCell` と `book.putCells` は調べないので、命令の中で使うときは自分で守る。`spliceLines` と `runMove` は、まだ結合を動かさない（30-11）。両方とも `changeMerges` を使うと、取り消しもまとまる
+- 行や列のまるごとの選択は、結合の途中で切れることがある（広げない決まり）。切り取りは `cutProblem` が断る
+- 結合に隠れたセルは、中身を持たない決まり。`setCells` は断るが、`sheet.setCell` と `book.putCells` は調べないので、命令の中で使うときは自分で守る。結合を残したまま貼るのは、1つのセルと文字だけ（`keepsMerges`）
 - 結合を読めるようにしたら（30-12）、`xlsx-cells.js` の `SKIPPED` から `mergeCells` を外す
 - xlsxから式を読むときに外した `_xlfn.` などの印は、`fileFunction` が付け直す。本家に新しい関数が増えたら `NEW_FUNCTIONS` に足す
 - フォーカスを戻すときは `Input.refocus`。シートの名前を打っている間は、その欄へ戻す

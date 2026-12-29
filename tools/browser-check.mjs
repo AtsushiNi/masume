@@ -477,6 +477,16 @@ await raw(`__i.view.scroller.scrollTo(0,26*20)`);await raw(`new Promise(r=>setTi
 const ink=await ev(`(()=>{__s.moveTo(25,8);__i.refresh();__i.paint();const v=__i.view,s=devicePixelRatio,a=v.area(1,5),d=v.g.getImageData((a.x+10)*s,(a.y+a.h/2-10-v.top)*s,(a.w-20)*s,20*s).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<120)n++;return n>5})()`);ok('左上が画面の外でも、結合の文字を描く',ink,true);await shot('merged-scrolled');
 await raw(`__i.view.scroller.scrollTo(0,0)`);ok('列幅の自動調整は、横の結合を数えない',await ev(`[__i.view.fitWidth(1),__i.view.fitWidth(5)>0]`),[null,true]);
 {const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,2))`));await mouse('mousePressed',q.x+50,await ev(`__i.view.top+12`));await mouse('mouseReleased',q.x+50,await ev(`__i.view.top+12`))}ok('列の見出しでは、その列だけ',await where(),[0,2,0,2,9999,2]);
+// 結合のコピー、切り取り、行の追加。警告は出さずに、文だけを受け取る
+{const merges=()=>ev(`[...__i.sheet.merges.list].map(m=>Object.values(m).join()).sort()`),before=await merges(),undoAll=async()=>{await key('z',2);return JSON.stringify(await merges())===JSON.stringify(before)};
+await raw(`(window.__alert=window.alert,window.__said=[],window.alert=t=>__said.push(t),null)`);const said=()=>raw(`__said.splice(0).map(t=>t.slice(0,12))`);
+await click(2,2);await clip('copy');await click(10,1);await clip('paste');ok('結合をコピーして貼る',[(await merges()).includes('10,1,12,3'),await ev(`__i.sheet.get(10,1)`),await where()],[true,'直した',[10,1,10,1,12,3]]);await shot('merged-pasted');ok('取り消し1回で戻る',await undoAll(),true);
+await click(2,2);await clip('cut');await click(10,1);await clip('paste');ok('結合を切り取って貼る',[(await merges()).includes('10,1,12,3'),(await merges()).includes('1,1,3,3'),await ev(`__i.sheet.get(1,1)`)],[true,false,null]);ok('切り取りも1回で戻る',[await undoAll(),await ev(`__i.sheet.get(1,1)`)],[true,'直した']);
+await click(2,2);await clip('copy');await click(4,3);await clip('paste');await click(4,2);await clip('paste');ok('一部だけに重なるなら、断る',[await said(),await merges()],[['結合したセルの一部だけに','結合したセルの一部だけに'],before]);
+{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,2))`));await mouse('mousePressed',q.x+50,await ev(`__i.view.top+12`));await mouse('mouseReleased',q.x+50,await ev(`__i.view.top+12`))}await clip('cut');ok('列の切り取りも、結合が切れるなら断る',await said(),['結合したセルの一部だけを']);
+await click(2,2);await clip('paste','1つ');ok('1つの文字は、結合の左上に入る',[await merges(),await ev(`__i.sheet.get(1,1)`)],[before,'1つ']);await undoAll();
+await ev(`(__s.selectLines('row',2),__i.splice('row',1),__i.paint(),null)`);ok('途中に行を足すと、結合が広がる',(await merges()).includes('1,1,4,3'),true);await shot('merged-inserted');ok('追加も1回で戻る',await undoAll(),true);
+await raw(`(window.alert=window.__alert,null)`)}
 console.log('結合が2000個あるときの描画（ミリ秒、200回の中央値）',await ev(`(()=>{for(let i=0;i<2000;i++)__i.sheet.merges.add({top:100+i,left:0,bottom:100+i,right:3});const v=__i.view,o=[];for(let i=0;i<200;i++){v.scroller.scrollTo(0,2600+i*200);const t=performance.now();v.draw();o.push(performance.now()-t)}v.scroller.scrollTo(0,0);return o.sort((a,b)=>a-b)[100].toFixed(2)})()`));
 await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る

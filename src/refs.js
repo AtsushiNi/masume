@@ -145,18 +145,14 @@ function followAcross(text, { source, rows, cols, from, to }, home, rides) {
  */
 function spliceFormula(text, axis, at, count, isHere = () => true) {
   const limit = axis === 'row' ? MAX_ROWS : MAX_COLS;
-  const gone = (n) => n >= at && n < at - count;
   const to = (cell, n) => ({ row: cell.row, col: cell.col, [axis]: n });
   return rewriteRefs(text, (ref) => {
     if (!isHere(ref)) return null;
-    if (ref.type !== 'range') return inTable(ref.row, ref.col) ? { move: (cell) => to(cell, gone(cell[axis]) ? -1 : movedLine(cell[axis], at, count)) } : null;
+    if (ref.type !== 'range') return inTable(ref.row, ref.col) ? { move: (cell) => to(cell, isGone(cell[axis], at, count) ? -1 : movedLine(cell[axis], at, count)) } : null;
     const { from, to: end } = ref;
     if (!inTable(from.row, from.col) || !inTable(end.row, end.col)) return null;
     const low = Math.min(from[axis], end[axis]);
-    const high = Math.max(from[axis], end[axis]);
-    const first = gone(low) ? at : movedLine(low, at, count);
-    // 端の行まで読む範囲は、押し出されても端で止まる
-    const last = gone(high) ? at - 1 : Math.min(movedLine(high, at, count), limit - 1);
-    return { move: (cell) => to(cell, first > last ? -1 : cell[axis] === low ? first : last) };
+    const [first, last] = splicedEnds(low, Math.max(from[axis], end[axis]), at, count, limit) ?? [-1, -1];
+    return { move: (cell) => to(cell, cell[axis] === low ? first : last) };
   });
 }

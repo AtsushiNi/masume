@@ -69,15 +69,19 @@ const COMMANDS = {
     return remove.length ? COMMANDS.changeMerges(book, { sheet: id, remove, add: [], cells: [] }) : null;
   },
 
-  /** 結合の一覧とセルを、一緒に変える。上の2つと、元に戻すときに使う。cells は setCells と同じ形。add に入るセルの中身は、先に空けておくか、cells で空ける */
-  changeMerges(book, { sheet: id, remove, add, cells }) {
+  /** 結合の一覧とセルを、一緒に変える。上の2つと、貼り付けと、元に戻すときに使う。cells、rows、cols は setCells と同じ形。add に入るセルの中身は、先に空けておくか、cells で空ける */
+  changeMerges(book, { sheet: id, remove: before, add: after, cells, rows, cols }) {
     const { merges } = book.sheet(id);
+    // 外してすぐ同じ形に戻すものは、触らない
+    const remove = withoutSame(before, after);
+    const add = withoutSame(after, before);
     for (const range of remove) if (!sameRange(merges.at(range.top, range.left) ?? {}, range)) throw new RangeError('その範囲の結合はありません');
     for (const range of remove) merges.delete(range);
     // 結合を外している間に書く。中身のあるセルを隠したり、隠れたセルに書いたりしないため
-    const old = COMMANDS.setCells(book, { sheet: id, cells });
+    const old = COMMANDS.setCells(book, { sheet: id, cells, rows, cols });
     for (const range of add) merges.add(range);
-    return { name: 'changeMerges', sheet: id, remove: add, add: remove, cells: old?.cells ?? [], range: boundsOf([...remove, ...add]) };
+    if (!remove.length && !add.length) return old;
+    return { ...(old ?? { cells: [] }), name: 'changeMerges', sheet: id, remove: add, add: remove, range: boundsOf([...remove, ...add]) };
   },
 
   // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く
@@ -128,6 +132,13 @@ const COMMANDS = {
     return { name: 'moveSheet', sheet: id, at: from };
   },
 };
+
+/** list から、others と同じ範囲を除く @param {Range[]} list @param {Range[]} others */
+function withoutSame(list, others) {
+  const keyOfRange = ({ top, left, bottom, right }) => `${top},${left},${bottom},${right}`;
+  const known = new Set(others.map(keyOfRange));
+  return list.filter((range) => !known.has(keyOfRange(range)));
+}
 
 function checkName(book, title, id) {
   const problem = nameProblem(book, title, id);

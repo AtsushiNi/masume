@@ -32,7 +32,8 @@ class Node {
 }
 
 /** @param {(message: string) => Error} fail */
-export const xmlParser = (fail) => (text) => {
+export const xmlParser = (fail) => (source) => {
+  const text = source.replace(/\r\n?/g, '\n'); // XMLの決まり。文字の中の改行も、読むときにそろう
   const stack = [new Node('#document')];
   for (const [, comment, cdata, close, name, inside, empty, plain] of text.matchAll(/(<!--[^]*?-->|<\?[^]*?\?>)|<!\[CDATA\[([^]*?)\]\]>|<\/([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+|<)/g)) {
     if (comment) continue;

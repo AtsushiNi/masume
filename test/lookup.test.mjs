@@ -46,6 +46,7 @@ test('探す関数が、LibreOffice と同じ答えになる', () => {
   gives([
     ['=VLOOKUP(20,A1:C6,2,FALSE)', 'みかん'], ['=VLOOKUP(20,A1:C6,2)', 'ぶどう'], ['=VLOOKUP(25,A1:C6,2,TRUE)', 'ぶどう'], ['=VLOOKUP(5,A1:C6,2)', NA], ['=VLOOKUP(99,A1:C6,2)', '20'],
     ['=VLOOKUP(25,A1:C6,2,FALSE)', NA], ['=VLOOKUP("りんご",B1:C6,2,0)', '120'], ['=VLOOKUP("apple",B1:C6,2,0)&"x"', 'x'], ['=VLOOKUP("み*",B1:C6,2,0)', '80'], ['=VLOOKUP("a~*b",B1:C6,2,0)', '6'],
+    ['=VLOOKUP(99,A1:C6,0,0)', NA], // 本物のExcelが保存した答え。見つからないことのほうが先
     ['=VLOOKUP(20,B1:C6,2,0)', NA], ['=VLOOKUP(10,A1:C6,2.9,0)', 'りんご'], ['=VLOOKUP(D5,A1:C6,2,0)', DIV], ['=VLOOKUP(A6,A1:C6,2,0)', NA], ['=VLOOKUP(40,A1:D6,4,0)', DIV],
     ['=VLOOKUP(20,A1:C6,2,)', 'みかん'], ['=VLOOKUP(10,A1,1,0)', '10'], ['=VLOOKUP("あ",A1:C6,"い",0)', VALUE],
     ['=MATCH(20,A1:A6,0)', '2'], ['=MATCH(20,A1:A6)', '3'], ['=MATCH(20,A1:A6,1)', '3'], ['=MATCH(40,E1:E5,-1)', '3'], ['=MATCH(35,E1:E5,-1)', '3'], ['=MATCH(60,E1:E5,-1)', NA], ['=MATCH(5,E1:E5,-1)', '5'],

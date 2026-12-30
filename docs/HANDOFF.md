@@ -69,13 +69,14 @@
 - 37-22 済。フィルターは `sheet.filter`（範囲、列ごとの条件、隠した行。`filter.js`、画面に触らない）で、命令は `setFilter`。隠した行は `LineInfo` ではなく `rowInfo.filtered` に入り、`Lines.isHidden` は手で隠した行と両方を見る。手で隠した行だけなら `get(n)?.hidden`。画面の印は `View.filterMark`、メニューは `Input.openFilter`、値の一覧は `ValueList` と `Notice.pick`。範囲を変える操作を足すときは、`shownRanges` で隠れた行をよけるかを決める。隠れた行が何千もあることがあるので、描く所では `shownIn` を使う。隠れた行を除いたコピーの四角は `from` を持つ。保存したフィルターは LibreOffice でも読めた。
 - 37-23 済。検索と置き換えは `find.js`（画面に触らない）。合うセルは `findCells`、次は `nextFound`、置き換える命令の並びは `replaceCommands`（中は `setCells`。まとめるのは呼ぶ側）。窓は `Finder`（`view.js`、`#find`）、流れは `Input.openFind`、`findNext`、`replaceOne`、`replaceAll`。窓の中で打っている間は `finder.field` があるので、`Input.refocus` がフォーカスを取り返さない
 - 画面の試験で「4つの枠の絵」がたまに落ちていたのは、比べる途中で風景の高さが動いたため。送るのと描くのを、ひと続きにして直した
+- 37-24 済。通しの試験は `test/scene.test.mjs` と、画面の試験の「37日目の場面」。本物のExcelのファイルでの結果は `SPEC.md` の「答え合わせの方法」の下。同じ確かめ方をするときは、`XlsxCells.prototype.putFormula` を包んで、保存されていた答えを取っておき、`sheet.get` と比べる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-24（仕上げ）を進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+37日目のタスクは全部済。次は、本人の確認（`TASKS.md` の37日目の「確認の手順」）。44日目のタスクはまだない。始める前に、必要な判断（マクロの言葉の一覧など。`SPEC.md` の「これから決めること」と `MACRO.md`）をまとめて本人に聞き、`TASKS.md` に足す。直しは `day-37` で行う。37日目に作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 

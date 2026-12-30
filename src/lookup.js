@@ -125,13 +125,14 @@ const LOOKUPS = {
       if (area instanceof CellError) return area;
       const col = wholeNumber(nth, read, note);
       if (col instanceof CellError) return col;
-      if (col < 1) return fail(note, nth, ERRORS.VALUE, '何列目かは、1から数えます。1は、範囲の左端の列です');
-      if (col > sizeOf(area)[1]) return fail(note, nth, ERRORS.REF, `範囲は${sizeOf(area)[1]}列なので、${col}列目はありません`);
       const isRough = rough ? toCondition(evaluate(rough, read, note)) : true;
       if (isRough instanceof CellError) return isRough;
       const line = new Line(area.reader, { ...area.range, right: area.range.left });
       const at = isRough ? line.near(target, -1, true) : line.alike(target);
-      return at < 0 ? notFound(note, what, target, line) : valueIn(area, at, col - 1, note);
+      if (at < 0) return notFound(note, what, target, line); // 列の番号が違っていても、こちらが先（本家で保存された答えで確かめた）
+      if (col < 1) return fail(note, nth, ERRORS.VALUE, '何列目かは、1から数えます。1は、範囲の左端の列です');
+      if (col > sizeOf(area)[1]) return fail(note, nth, ERRORS.REF, `範囲は${sizeOf(area)[1]}列なので、${col}列目はありません`);
+      return valueIn(area, at, col - 1, note);
     },
   },
   XLOOKUP: {

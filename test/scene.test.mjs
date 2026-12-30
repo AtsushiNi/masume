@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { load } from './load.mjs';
 import { xmlParser } from './xml.mjs';
 
-const { Book, History, textToBlock, copyBlock, pasteRange, pasteCells, readCell, enterCell, openXlsx, readXlsx, writeXlsx, reportOf, saveReportOf, FileError, BROKEN } = load(
-  'Book', 'History', 'textToBlock', 'copyBlock', 'pasteRange', 'pasteCells', 'readCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'reportOf', 'saveReportOf', 'FileError', 'BROKEN',
+const { Book, History, textToBlock, copyBlock, pasteRange, pasteCells, readCell, enterCell, openXlsx, readXlsx, writeXlsx, reportOf, saveReportOf, FileError, BROKEN, chartPlan, chartData, sortPlan, findCells, replaceCommands } = load(
+  'Book', 'History', 'textToBlock', 'copyBlock', 'pasteRange', 'pasteCells', 'readCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'reportOf', 'saveReportOf', 'FileError', 'BROKEN', 'chartPlan', 'chartData', 'sortPlan', 'findCells', 'replaceCommands',
 );
 
 // PLAN.md の「場面の撮影に使う表」
@@ -87,4 +87,40 @@ test('30日目の場面：xlsxを開き、行を足し、保存して、もう�
   assert.deepEqual([sales2.textAt(8, 3), plan2.textAt(10, 3), merges(plan2), plan2.styleAt(0, 0)], ['376,400', '346,400', merges(plan), plan.styleAt(0, 0)]);
   for (let i = 0; i < 4; i++) history.undo();
   assert.deepEqual([sales.textAt(7, 3), merges(plan)], ['346,400', ['0,0,0,4', '2,0,4,0', '5,0,7,0', '8,0,8,2', '9,0,9,2']]);
+});
+
+test('37日目の場面：グラフを作り、単価を変えると棒の数が変わる。並べ替え、条件付き書式、フィルター、置き換えを重ねても、保存して開き直しても合う', async () => {
+  const read = async (bytes) => readXlsx(await openXlsx(bytes, xmlParser(() => new FileError(BROKEN))));
+  const { book } = await read(new Uint8Array(readFileSync(new URL('./files/scene.xlsx', import.meta.url))));
+  const [sales, plan] = book.sheets;
+  const history = new History(book);
+  const run = (name, more) => history.run({ name, sheet: sales.id, ...more });
+  const cell = { top: 1, left: 3, bottom: 1, right: 3 };
+  const { refs } = chartPlan(sales, cell, { row: 1, col: 3 });
+  run('addFloat', { float: { kind: 'chart', type: 'bar', place: { row: 1, col: 5, dx: 0, dy: 0 }, w: 460, h: 320, refs } });
+  const chart = () => chartData(sales, sales.floats[0].refs);
+  assert.deepEqual([chart().title, chart().series[0].values], ['顧客ごとの金額', [57600, 70000, 30800, 120000, 42000, 26000]]);
+  run('setCells', { cells: [[1, 1, enterCell(sales, 1, 1, '500')]] });
+  assert.deepEqual([chart().series[0].values[0], sales.textAt(7, 3), plan.textAt(8, 3)], [60000, '348,800', '348,800']);
+
+  const { range, col, hasHeader } = sortPlan(sales, cell, { row: 1, col: 3 });
+  assert.deepEqual([hasHeader, range.bottom], [true, 6], '合計の行は動かさない');
+  run('sortRows', { range: { ...range, top: 1 }, col, descending: true });
+  assert.deepEqual([chart().names[0], chart().series[0].values], ['ひなた書房', [120000, 70000, 60000, 42000, 30800, 26000]]);
+  run('setRules', { rules: [{ kind: 'cell', op: '>=', values: ['=60000'], ranges: [{ top: 1, left: 3, bottom: 6, right: 3 }], style: { fill: '#fbe8b0' } }] });
+  run('setFilter', { filter: { range, columns: [{ col: 3, tests: ['>=60000'] }] } });
+  assert.deepEqual([chart().names.length, sales.textAt(7, 3)], [3, '348,800'], '合計は、隠れた行も足す');
+  const query = { word: 'あおば' };
+  const { commands, count, skipped } = replaceCommands(book.sheets.flatMap((sheet) => findCells(sheet, query).shown), query, 'わかば');
+  history.begin();
+  for (const command of commands) history.run(command);
+  history.end();
+  assert.deepEqual([count, skipped.map(({ problem }) => problem)], [1, ['answer']], '「納品」は式なので、元と一緒に変わる');
+
+  const { bytes, losses } = writeXlsx(book);
+  assert.deepEqual(losses.map(({ what }) => what), ['グラフ']);
+  const [again] = (await read(bytes)).book.sheets;
+  assert.deepEqual([again.get(3, 0), again.textAt(7, 3), again.filter, again.rules], ['わかば商店', '348,800', sales.filter, sales.rules]);
+  while (history.undo());
+  assert.deepEqual([sales.textAt(7, 3), sales.floats.length, sales.filter, sales.get(1, 0)], ['346,400', 0, null, 'あおば商店']);
 });

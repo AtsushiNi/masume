@@ -79,14 +79,14 @@ function lostByMerge(sheet, range) {
   return lost;
 }
 
-/** 結合したあとの、左上でないセル。中身をなくし、左上の書式にそろえる。結合を解いても、塗りなどが残る（本家と同じ） @param {Sheet} sheet @param {Range} range */
+/** 結合したあとの、左上でないセル。中身をなくし、左上の書式にそろえる。結合を解いても、塗りなどが残る（本家と同じ）。罫線は、外のふちのものだけを残す @param {Sheet} sheet @param {Range} range */
 function clearedByMerge(sheet, range) {
-  const style = sheet.styleId(range.top, range.left);
+  const styleOf = coveredStyles(sheet, range);
   const cells = [];
   for (let row = range.top; row <= range.bottom; row++) {
     for (let col = range.left; col <= range.right; col++) {
       if (isCorner(range, row, col)) continue;
-      const cell = withStyle(null, style, sheet.lineStyle(row, col));
+      const cell = withStyle(null, styleOf(row, col), sheet.lineStyle(row, col));
       if (!sameCell(cell, sheet.getCell(row, col))) cells.push([row, col, cell]);
     }
   }

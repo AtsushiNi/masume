@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { load } from './load.mjs';
 import { xmlParser } from './xml.mjs';
 
-const { Book, History, makeCell, enterCell, openXlsx, readXlsx, writeXlsx, fileFormula, fileText, unescapeText, packZip, Zip, saveReportOf, saveName, FileError, BROKEN, WRITE_LOSS, ERRORS } = load(
-  'Book', 'History', 'makeCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'fileFormula', 'fileText', 'unescapeText', 'packZip', 'Zip', 'saveReportOf', 'saveName', 'FileError', 'BROKEN', 'WRITE_LOSS', 'ERRORS',
+const { Book, History, makeCell, enterCell, openXlsx, readXlsx, writeXlsx, fileFormula, fileText, unescapeText, packZip, Zip, saveReportOf, saveName, FileError, BROKEN, WRITE_LOSS, ERRORS, LINE_KINDS } = load(
+  'Book', 'History', 'makeCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'fileFormula', 'fileText', 'unescapeText', 'packZip', 'Zip', 'saveReportOf', 'saveName', 'FileError', 'BROKEN', 'WRITE_LOSS', 'ERRORS', 'LINE_KINDS',
 );
 const read = async (bytes) => readXlsx(await openXlsx(bytes, xmlParser(() => new FileError(BROKEN))));
 const again = async (book) => read(writeXlsx(book).bytes);
@@ -46,6 +46,9 @@ test('保存してもう一度開くと、値、式、書式、大きさ、シ�
   history.run({ name: 'setCells', sheet: 2, cells: [[0, 0, makeCell(null, "=シート1!$D$2+SUM(シート1!B2:C2)")]] });
   run({ name: 'setCells', cells: [[10, 0, makeCell(null, "='4月 ''A&B'' 売上'!A1")]] });
   history.run({ name: 'addSheet', title: '空', at: 0 });
+
+  Object.keys(LINE_KINDS).forEach((kind, i) => run({ name: 'setStyle', range: { top: 20 + i, left: 3, bottom: 20 + i, right: 4 }, style: { lineTop: kind, lineRight: `${kind} #c0504d`, lineLeft: i % 2 ? 'thin' : null, lineBottom: i % 3 ? null : 'double #112233' } }));
+  run({ name: 'setStyle', range: { top: 40, left: 0, bottom: 40, right: 99 }, style: { lineBottom: 'medium' } });
 
   const before = whole(book);
   const { bytes, losses } = writeXlsx(book, book.sheets[1]);

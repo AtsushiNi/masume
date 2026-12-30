@@ -14,7 +14,7 @@ const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
 if(!page.includes(hook))throw new Error('main.js の形が変わりました');
-writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.toTextX=toText;window.openXlsxX=openXlsx;window.readXlsxX=readXlsx;window.writeXlsxX=writeXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
+writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.LINE_KINDSX=LINE_KINDS;window.toTextX=toText;window.openXlsxX=openXlsx;window.readXlsxX=readXlsx;window.writeXlsxX=writeXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
 // 言語の設定がないLinuxでは、日本語の名前のファイルが「download」になるので、文字の種類を渡す
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env,LC_ALL:process.env.LC_ALL||'C.UTF-8'}});
 setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},180000);
@@ -243,7 +243,7 @@ await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+B�
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
 // 列をまるごと塗る
 {const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,5))`));await mouse('mousePressed',q.x+40,await HY());await mouse('mouseReleased',q.x+40,await HY())}n=await count();const cells=()=>ev(`[...__b.sheets[0].cellsIn({top:0,left:5,bottom:9999,right:5})].length`);await tool('fill');await pick('緑');ok('列をまるごと塗っても、セルは増えない',[(await at(9000,5)).fill,await cells(),await count()-n],['#d3e6cc',0,1]);await shot('tools-column');
-while(await count()>0)await key('z',4);ok('全部取り消せる',[await at(0,0),await shown(7,3),await tools()],[{bold:false,color:null,fill:null,align:null,format:null},'346400',['標準']])}
+while(await count()>0)await key('z',4);ok('全部取り消せる',[await at(0,0),await shown(7,3),await tools()],[await ev('__b.styles.list[0]'),'346400',['標準']])}
 await click(9,1); // 表の下の、何もない所から始める
 // 季節と和紙
 {const season=()=>ev(`[document.documentElement.dataset.season,[...document.querySelectorAll('#seasons button')].filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent).join()]`);
@@ -527,6 +527,25 @@ await raw(`(__i.view.scroller.scrollTo(0,0),null)`);await cells([[10,12,long]]);
 await raw(`(()=>{const v=__i.view;v.scroller.scrollTo(Math.max(0,v.sheet.colInfo.startOf(12)-v.scroller.clientWidth+46),0);__i.refresh()})()`);ok('右の外から入ってくる文字',await ev(`(()=>{__i.paint();const v=__i.view,s=devicePixelRatio,q=v.rect(10,11),d=v.g.getImageData((q.x+2)*s,(q.y+2-v.top)*s,(q.w-6)*s,(q.h-5)*s).data;for(let i=0;i<d.length;i+=4)if(d[i+1]<130)return true;return false})()`),true);
 // 見えている行の全部が、はみ出すとき。はみ出しを止めたときと、交互に測る
 console.log('文字がはみ出す表の描画（ミリ秒、200回の中央値）',await raw(`(()=>{const cells=[];for(let r=0;r<10000;r++)for(let c=0;c<100;c+=4)cells.push([r,c,makeCellX('${long}'+r)]);__h.run({name:'setCells',sheet:__i.sheet.id,cells});__i.refresh();const v=__i.view,real=v.spread,out={あり:[],なし:[]};for(let i=0;i<400;i++){const on=i%2;v.spread=on?real:()=>null;v.scroller.scrollTo((i>>1)*20,(i>>1)*1200);const t=performance.now();v.draw();out[on?'あり':'なし'].push(performance.now()-t)}v.spread=real;v.scroller.scrollTo(0,0);return JSON.stringify(out,(k,a)=>Array.isArray(a)?a.sort((x,y)=>x-y)[100].toFixed(2):a)})()`));
+await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 罫線：描いた点の色で、線の場所と太さを調べる
+{const M=(name,more)=>ev(`(__h.run({name:'${name}',sheet:__i.sheet.id,...${JSON.stringify(more)}}),__i.refresh(),__i.paint(),null)`),R=(top,left,bottom,right)=>({top,left,bottom,right}),line=(range,style)=>M('setStyle',{range,style});
+await ev(`(__i.addSheet(),null)`);await landed();await raw(`(__i.view.scroller.scrollTo(0,0),__s.moveTo(20,7),__i.refresh(),null)`);await new Promise(r=>setTimeout(r,400));
+// (r,c) の右下の角から dx,dy だけ動いた点が、濃いか（1）薄いか（0）。-1 が、セルの間の線の上
+const dark=(r,c,points)=>ev(`(()=>{__i.paint();const v=__i.view,s=devicePixelRatio,q=v.rect(${r+1},${c+1});return ${JSON.stringify(points)}.map(([x,y])=>+(v.g.getImageData((q.x+x)*s,(q.y+y-v.top)*s,1,1).data[1]<130)).join('')})()`);
+const down=(from,to)=>Array.from({length:to-from+1},(_,i)=>[-40,from+i]),across=(from,to)=>Array.from({length:to-from+1},(_,i)=>[from+i,-10]);
+const grid=(kind)=>({lineTop:kind,lineRight:kind,lineBottom:kind,lineLeft:kind});
+await line(R(1,1,1,1),{lineBottom:'thin',lineRight:'medium'});await line(R(1,3,1,3),{lineBottom:'thick',lineRight:'double'});
+ok('細い線は1、中くらいは2、太い線は3、二重線は間が空く',[await dark(1,1,down(-4,2)),await dark(1,1,across(-4,2)),await dark(1,3,down(-4,2)),await dark(1,3,across(-4,2))],['0001000','0011000','0011100','0010100']);
+await line(R(4,1,6,3),grid('thin'));await line(R(9,1,12,3),grid('medium #c00000'));await line(R(9,1,12,3),{fill:'#fff2cc'});await line(R(10,2,10,2),{lineBottom:'dashed',lineTop:'dotted'});
+ok('角がつながる',[await dark(4,1,[[-2,-1],[-1,-1],[0,-1],[-1,-2],[-1,0]]),await dark(12,3,[[-2,-2],[-1,-1],[0,0]])],['11111','110']);
+await M('mergeCells',{range:R(4,5,6,6)});await line(R(4,5,6,6),{...grid('thin'),fill:'#e2efda'});ok('結合の中に線は出ない',[await dark(5,5,[[-1,-10],[-40,-1]]),await dark(6,6,[[-1,-10],[-40,-1]]),await dark(4,4,[[-1,-10]]),await dark(3,5,[[-40,-1]])],['00','11','1','1']);
+await line(R(0,0,0,0),{lineTop:'thick',lineLeft:'thick'});ok('表の端の線は、見出しに隠れない',await ev(`(()=>{__i.paint();const v=__i.view,s=devicePixelRatio,q=v.rect(0,0);return[[0,10],[2,10],[4,10],[40,0],[40,2],[40,4]].map(([x,y])=>+(v.g.getImageData((q.x+x)*s,(q.y+y-v.top)*s,1,1).data[1]<130)).join('')})()`),'110110');
+{let i=0;for(const kind of await ev(`Object.keys(LINE_KINDSX)`))await line(R(14+(i>>2),i%4*2,14+(i>>2),i++%4*2),{lineBottom:kind})}
+await shot('borders');await ev(`(__s.select({top:4,left:0,bottom:11,right:3}),__i.refresh(),null)`);await shot('borders-selected');
+// スクロールしても、破線の模様は表に付いて動く
+const row=()=>raw(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(11,2);v.draw();return[...v.g.getImageData((q.x+3)*s,(q.y-2-v.top)*s,(q.w-9)*s,3*s).data].join()})()`);await line(R(10,2,10,2),{lineBottom:'dashDot'});await ev(`(__s.moveTo(20,7),__i.refresh(),null)`);const still=await row();await raw(`(__i.view.scroller.scrollTo(57,0),__i.refresh(),null)`);ok('破線は、スクロールしても流れない',await row()===still,true);await raw(`(__i.view.scroller.scrollTo(0,0),null)`);
+console.log('罫線のある表の描画（ミリ秒、200回の中央値）',await raw(`(()=>{const out={};const time=name=>{const v=__i.view,o=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i*20,i*1200);const t=performance.now();v.draw();o.push(performance.now()-t)}v.scroller.scrollTo(0,0);out[name]=o.sort((a,b)=>a-b)[100].toFixed(2)};const all={top:0,left:0,bottom:9999,right:99},set=style=>__h.run({name:'setStyle',sheet:__i.sheet.id,range:all,style});set({lineTop:null,lineRight:null,lineBottom:null,lineLeft:null});time('線なし');set({lineRight:'thin',lineBottom:'thin'});time('全部に細い線');set({lineRight:'dashed',lineBottom:'dashed'});time('全部に破線');return JSON.stringify(out)})()`));
 await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));

@@ -104,7 +104,7 @@ function isSet(node) {
 }
 
 /** 何もないセルでも見えるもの */
-const SEEN_WHEN_EMPTY = ['書式「罫線」', '書式「模様の塗り」'];
+const SEEN_WHEN_EMPTY = ['書式「斜めの罫線」', '書式「模様の塗り」'];
 
 /**
  * 書式の番号1つ分。lost は、ますめにない書式の名前
@@ -156,11 +156,12 @@ class XlsxStyles {
       const names = [...font.lost, ...fill.lost, ...place.lost];
       if (font.name !== usual.name) names.push('文字の種類');
       if (font.size !== usual.size) names.push('文字の大きさ');
-      if (hasBorder(pick(borders, 'borderId'))) names.push('罫線');
+      const border = this.readBorder(pick(borders, 'borderId'));
+      names.push(...border.lost);
       const lost = names.map((name) => `書式「${name}」`);
       if (!isSame) lost.push(`表示形式「${code}」`);
       this.formats.push(code);
-      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, format }, lost });
+      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, format, ...border.lines }, lost });
     }
   }
 
@@ -177,18 +178,33 @@ class XlsxStyles {
     return base ? tintColor(base, Math.max(-1, Math.min(1, Number(node.getAttribute('tint')) || 0))) : null;
   }
 
+  /** 文字と罫線の色。ふつうの文字の色は、自動とみなす。ますめの墨の色で出る @param {Element|null} node */
+  readInk(node) {
+    const isPlain = Number(node?.getAttribute('theme') ?? -1) === DARK && !Number(node.getAttribute('tint'));
+    return isPlain ? null : this.readColor(node);
+  }
+
+  /** @param {Element|undefined} node @returns {{ lines: Partial<Style>, lost: string[] }} */
+  readBorder(node) {
+    const lines = {};
+    const kindOf = (side) => side?.getAttribute('style') ?? 'none';
+    for (const [name, ...sides] of [['lineTop', 'top'], ['lineRight', 'right', 'end'], ['lineBottom', 'bottom'], ['lineLeft', 'left', 'start']]) {
+      const side = sides.map((s) => childNamed(node, s)).find(Boolean);
+      if (Object.hasOwn(LINE_KINDS, kindOf(side))) lines[name] = lineText(kindOf(side), this.readInk(childNamed(side, 'color')));
+    }
+    const isSlanted = kindOf(childNamed(node, 'diagonal')) !== 'none' && ['diagonalUp', 'diagonalDown'].some((name) => isOn(node.getAttribute(name)));
+    return { lines, lost: isSlanted ? ['斜めの罫線'] : [] };
+  }
+
   /** @param {Element|undefined} node */
   readFont(node) {
     const of = (name) => childNamed(node, name);
-    const color = of('color');
-    // ふつうの文字の色は、自動とみなす。ますめの墨の色で出る
-    const isPlain = Number(color?.getAttribute('theme') ?? -1) === DARK && !Number(color.getAttribute('tint'));
     const name = of('name')?.getAttribute('val') ?? '';
     const size = Number(of('sz')?.getAttribute('val') ?? 11);
     const underline = of('u') && of('u').getAttribute('val') !== 'none';
     const lost = [[isSet(of('i')), '斜体'], [underline, '下線'], [isSet(of('strike')), '取り消し線'], [/^s/.test(of('vertAlign')?.getAttribute('val') ?? ''), '上付きと下付き']].filter(([on]) => on).map(([, word]) => word);
     const isWide = /[^\x00-\x7f]|Yu Gothic|Meiryo/i.test(name);
-    return { bold: isSet(of('b')), color: isPlain ? null : this.readColor(color), name, size, digit: Math.max(1, Math.round(((isWide ? 8 : 7) * size) / 11)), lost };
+    return { bold: isSet(of('b')), color: this.readInk(of('color')), name, size, digit: Math.max(1, Math.round(((isWide ? 8 : 7) * size) / 11)), lost };
   }
 
   /** @param {Element|undefined} node @returns {{ color: string|null, lost: string[] }} */
@@ -198,11 +214,6 @@ class XlsxStyles {
     if (type === 'solid') return { color: this.readColor(childNamed(pattern, 'fgColor')), lost: [] };
     return { color: null, lost: type !== 'none' || childNamed(node, 'gradientFill') ? ['模様の塗り'] : [] };
   }
-}
-
-/** @param {Element|undefined} node */
-function hasBorder(node) {
-  return Array.from(node?.children ?? []).some((side) => (side.getAttribute('style') ?? 'none') !== 'none');
 }
 
 /** @param {Element|null} node @returns {{ align: Style['align'], lost: string[] }} */

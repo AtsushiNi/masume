@@ -48,13 +48,14 @@
 - 37-2 済。VLOOKUP、XLOOKUP、INDEX、MATCH（`lookup.js`）と、ROUNDUP、ROUNDDOWN、INT、MOD、ABS、CEILING、FLOOR が使える。数だけを受け取る関数は `onNumbers` で1行で足せる。探す列の写しと索引は `Line` が作り、`Answers.memos` に置いて、どこかのセルが変わったら全部捨てる
 - 37-3 済。LEFT、RIGHT、MID、LEN、TRIM、CONCAT、CONCATENATE、TEXT、TODAY、DATE、YEAR、MONTH、DAY、WEEKDAY、EOMONTH が使える（`texts.js`）。TEXT は `toFormat`（`xlsx-styles.js`）と `formatValue` をそのまま使う。TODAY の答えは `Answers.today` にあり、日が変わると、次に `mark` が呼ばれたときに TODAY を使う式（`daily`）を計算し直す。答えが日付になる関数を足したら `DATE_MAKERS` に入れる
 - 37-4 済。長い文字が、空いている隣の上まではみ出す。どの列まで使うかは `spreadOf`、画面の外から入ってくる文字は `spreadingInto`（どちらも `spread.js`、画面に触らない）。描くものは、先に `View.shownValues` が全部集め、線を消してから `drawValue` が描く。寄せは `alignOf` で決める
+- 37-5 済。罫線は、書式の `lineTop`、`lineRight`、`lineBottom`、`lineLeft` に `'thin #c00000'` の形で持つ（`borders.js`。種類は `LINE_KINDS`、読むのは `readLine`）。描く線は `linesIn` が決め、`View.drawLine` が引く。隣のセルの線とぶつかると強いほうが出るので、線を消すときは、隣のセルの同じ所の線も消さないと残る（37-6 で要る）。保存した13種類の線は、LibreOffice でも読めた
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-5 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-6 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 

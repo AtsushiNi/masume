@@ -3,7 +3,8 @@
 /**
  * align が null なら、値の種類に合わせる（数は右、文字は左）
  * format は表示形式の書き方（format.js）。null なら値のまま
- * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null }} Style
+ * line… は上下左右の罫線（borders.js）
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
  */
 
 const isColor = (v) => v === null || (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v));
@@ -15,6 +16,7 @@ const STYLE_ITEMS = {
   fill: { normal: null, allows: isColor },
   align: { normal: null, allows: (v) => [null, 'left', 'center', 'right'].includes(v) },
   format: { normal: null, allows: (v) => v === null || readFormat(v) !== null },
+  ...Object.fromEntries(LINE_ITEMS.map((name) => [name, { normal: null, allows: isLine }])),
 };
 
 /** 書式の一覧。0番は、何も決めていない書式。増えるだけで、取り消しても消さない */
@@ -23,6 +25,7 @@ class Styles {
     /** @type {Style[]} */
     this.list = [];
     this.ids = new Map(); // 書式の中身から番号を引く
+    this.hasLines = false; // 罫線のある書式が、1つでもあるか。なければ、描くときに探さない
     this.idOf({});
   }
 
@@ -30,7 +33,10 @@ class Styles {
   idOf(style) {
     const whole = Object.fromEntries(Object.entries(STYLE_ITEMS).map(([name, { normal }]) => [name, style[name] ?? normal]));
     const key = JSON.stringify(whole);
-    if (!this.ids.has(key)) this.ids.set(key, this.list.push(Object.freeze(whole)) - 1);
+    if (!this.ids.has(key)) {
+      this.ids.set(key, this.list.push(Object.freeze(whole)) - 1);
+      this.hasLines ||= hasLines(whole);
+    }
     return this.ids.get(key);
   }
 

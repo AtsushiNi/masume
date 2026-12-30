@@ -239,6 +239,7 @@ class View {
     const shown = this.shownValues(seen, merged, passed);
     for (const { row, spread } of shown) if (spread) this.clearLines(row, spread);
     this.drawSelectionFill(range);
+    for (const run of linesIn(sheet, seen)) this.drawLine(run);
     if (this.isRippling) this.drawTrails(passed);
     for (const item of shown) this.drawValue(item);
     if (this.copied) this.drawCopied(this.copied);
@@ -305,6 +306,40 @@ class View {
       const { x, y, h } = this.rect(row, col);
       g.fillRect(x - 1, y, 1, h - 1);
     }
+  }
+
+  /** 罫線を1本引く。セルの間の線に重ね、太ければ両側へ広げる @param {LineRun} run */
+  drawLine({ axis, at, from, to, line }) {
+    const { g } = this;
+    const { kind, color } = readLine(line);
+    const { width, dash } = LINE_KINDS[kind];
+    const isRow = axis === 'row';
+    const edge = (n, down) => (down ? this.rect(n, 0).y : this.rect(0, n).x) - 1;
+    const before = width > 1 ? 1 : 0;
+    // 表の左と上の端では、見出しに隠れないように、セルの側へ寄せる
+    const across = at === 0 ? edge(0, isRow) + 1 : edge(at, isRow) - before;
+    const start = edge(from, !isRow) - before; // 角がつながるように、交わる線の太さだけ延ばす
+    const length = edge(to + 1, !isRow) + width - before - start;
+    g.fillStyle = g.strokeStyle = color ?? THEME.ink;
+    const bar = (shift, thick) => (isRow ? g.fillRect(start, across + shift, length, thick) : g.fillRect(across + shift, start, thick, length));
+    if (dash) {
+      const middle = across + width / 2;
+      g.lineWidth = width;
+      g.setLineDash(dash);
+      // 模様を表に固定する。スクロールしても流れない
+      g.lineDashOffset = start + (isRow ? this.scroller.scrollLeft : this.scroller.scrollTop - this.bodyTop);
+      g.beginPath();
+      g.moveTo(...(isRow ? [start, middle] : [middle, start]));
+      g.lineTo(...(isRow ? [start + length, middle] : [middle, start + length]));
+      g.stroke();
+      g.setLineDash([]);
+      g.lineDashOffset = 0;
+    } else if (kind === 'double') {
+      bar(0, 1);
+      bar(2, 1);
+      g.fillStyle = THEME.paper;
+      bar(1, 1);
+    } else bar(0, width);
   }
 
   /** 範囲の四角。画面の外は切り詰める（巨大な四角の破線は遅い） */

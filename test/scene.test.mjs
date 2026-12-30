@@ -71,7 +71,7 @@ test('30日目の場面：xlsxを開き、行を足し、保存して、もう�
   assert.deepEqual([sales.name, plan.name, sales.textAt(7, 3), plan.textAt(8, 3)], ['1月 売上', '納品', '346,400', '346,400']);
   assert.deepEqual([texts(plan, 2, 4), texts(plan, 5, 4)], [['東の組', 'あおば商店', '2027/1/4', '57,600', '16.6%'], ['西の組', 'ひなた書房', '2027/1/18', '120,000', '34.6%']]);
   assert.deepEqual([merges(plan), plan.get(9, 3)], [['0,0,0,4', '2,0,4,0', '5,0,7,0', '8,0,8,2', '9,0,9,2'], 25]);
-  assert.deepEqual([plan.styleAt(0, 0), sales.styleAt(7, 3).fill, plan.styleAt(10, 0).color], [{ bold: true, color: '#ffffff', fill: '#34465c', align: 'center', format: null }, '#fbe8b0', '#b3202c']);
+  assert.deepEqual([plan.styleAt(0, 0), sales.styleAt(7, 3).fill, plan.styleAt(10, 0).color], [{ ...plan.styles.list[0], bold: true, color: '#ffffff', fill: '#34465c', align: 'center' }, '#fbe8b0', '#b3202c']);
 
   const history = new History(book);
   const run = (sheet, name, more) => history.run({ name, sheet: sheet.id, ...more });

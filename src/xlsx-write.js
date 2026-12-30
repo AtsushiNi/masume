@@ -90,6 +90,8 @@ function fileFormula(formula, book) {
   return found;
 }
 
+const argb = (hex) => `rgb="FF${hex.slice(1).toUpperCase()}"`;
+
 /** 使った書式だけを集めて、書式の部品を作る */
 class StyleSheetWriter {
   /** @param {Styles} styles */
@@ -99,6 +101,7 @@ class StyleSheetWriter {
     this.xfs = [];
     this.fonts = new Map([[FILE_FONT, 0]]);
     this.fills = new Map(['none', 'gray125'].map((type, i) => [`<patternFill patternType="${type}"/>`, i])); // この2つは、必ず要る
+    this.borders = new Map([[this.border({}), 0]]);
     this.formats = new Map();
     this.idOf(0);
   }
@@ -109,18 +112,29 @@ class StyleSheetWriter {
     return this.known.get(style);
   }
 
+  /** @param {Partial<Style>} style */
+  border(style) {
+    const side = (tag, line) => {
+      if (!line) return `<${tag}/>`;
+      const { kind, color } = readLine(line);
+      return `<${tag} style="${kind}"><color ${color ? argb(color) : 'auto="1"'}/></${tag}>`;
+    };
+    return `${side('left', style.lineLeft)}${side('right', style.lineRight)}${side('top', style.lineTop)}${side('bottom', style.lineBottom)}<diagonal/>`;
+  }
+
   /** @param {Style} style */
-  xf({ bold, color, fill, align, format }) {
+  xf(style) {
+    const { bold, color, fill, align, format } = style;
     const add = (map, xml) => {
       if (!map.has(xml)) map.set(xml, map.size);
       return map.get(xml);
     };
-    const argb = (hex) => `rgb="FF${hex.slice(1).toUpperCase()}"`;
     const font = add(this.fonts, `${bold ? '<b/>' : ''}${color ? FILE_FONT.replace('/>', `/><color ${argb(color)}/>`) : FILE_FONT}`);
     const paint = fill ? add(this.fills, `<patternFill patternType="solid"><fgColor ${argb(fill)}/><bgColor indexed="64"/></patternFill>`) : 0;
+    const border = add(this.borders, this.border(style));
     const number = format === null ? 0 : FIXED_FORMATS[format] ?? 164 + add(this.formats, format); // 164番からが、自分で決める番号
-    const applies = [[number, 'NumberFormat'], [font, 'Font'], [paint, 'Fill'], [align, 'Alignment']].filter(([on]) => on).map(([, name]) => ` apply${name}="1"`).join('');
-    const head = `<xf numFmtId="${number}" fontId="${font}" fillId="${paint}" borderId="0" xfId="0"${applies}`;
+    const applies = [[number, 'NumberFormat'], [font, 'Font'], [paint, 'Fill'], [border, 'Border'], [align, 'Alignment']].filter(([on]) => on).map(([, name]) => ` apply${name}="1"`).join('');
+    const head = `<xf numFmtId="${number}" fontId="${font}" fillId="${paint}" borderId="${border}" xfId="0"${applies}`;
     return align ? `${head}><alignment horizontal="${align}"/></xf>` : `${head}/>`;
   }
 
@@ -131,7 +145,7 @@ class StyleSheetWriter {
       this.formats.size ? list('numFmts', Array.from(this.formats, ([code, i]) => `<numFmt numFmtId="${164 + i}" formatCode="${escapeXml(code)}"/>`)) : '',
       list('fonts', Array.from(this.fonts.keys(), (font) => `<font>${font}</font>`)),
       list('fills', Array.from(this.fills.keys(), (fill) => `<fill>${fill}</fill>`)),
-      list('borders', ['<border><left/><right/><top/><bottom/><diagonal/></border>']),
+      list('borders', Array.from(this.borders.keys(), (border) => `<border>${border}</border>`)),
       list('cellStyleXfs', [`${plain}/>`]),
       list('cellXfs', this.xfs),
       list('cellStyles', ['<cellStyle name="Normal" xfId="0" builtinId="0"/>']),

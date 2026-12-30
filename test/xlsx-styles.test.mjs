@@ -5,8 +5,8 @@ import { load } from './load.mjs';
 import { makeZip } from './zip.mjs';
 import { xmlParser } from './xml.mjs';
 
-const { openXlsx, readXlsx, XlsxStyles, tintColor, toFormat, readFormat, formatChoice, BUILTIN_FORMATS, FileError, BROKEN, colName } = load(
-  'openXlsx', 'readXlsx', 'XlsxStyles', 'tintColor', 'toFormat', 'readFormat', 'formatChoice', 'BUILTIN_FORMATS', 'FileError', 'BROKEN', 'colName',
+const { openXlsx, readXlsx, XlsxStyles, tintColor, toFormat, readFormat, formatChoice, BUILTIN_FORMATS, FileError, BROKEN, colName, LINE_ITEMS } = load(
+  'openXlsx', 'readXlsx', 'XlsxStyles', 'tintColor', 'toFormat', 'readFormat', 'formatChoice', 'BUILTIN_FORMATS', 'FileError', 'BROKEN', 'colName', 'LINE_ITEMS',
 );
 
 const parse = xmlParser(() => new FileError(BROKEN));
@@ -56,14 +56,15 @@ test('文字、寄せと、ますめにない書式の名前', () => {
   const { looks, digit } = stylesOf({
     fonts: [font('<b/><color rgb="FFC00000"/>'), font('<b val="0"/><i/><u/><strike val="1"/><vertAlign val="superscript"/>'), font('<color theme="1" tint="0.5"/><u val="none"/>', 'Arial', 14)].join(''),
     fills: '<fill><patternFill patternType="gray125"/></fill><fill><gradientFill/></fill>',
-    borders: '<border><left/><right style="thin"><color auto="1"/></right></border>',
+    borders: '<border><left/><right style="thin"><color auto="1"/></right></border><border diagonalUp="1"><start style="double"><color rgb="FFC00000"/></start><end style="hair"><color theme="1"/></end><top style="none"/><bottom style="変"/><diagonal style="thin"/></border>',
     xfs: '<xf/><xf fontId="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2"/><xf fontId="3"/><xf fillId="1"/><xf fillId="2" borderId="1"/>'
-      + '<xf><alignment horizontal="centerContinuous" vertical="top" wrapText="1" shrinkToFit="true" textRotation="90" indent="2"/></xf><xf><alignment horizontal="general" vertical="bottom" wrapText="false" textRotation="0" indent="0"/></xf>',
+      + '<xf><alignment horizontal="centerContinuous" vertical="top" wrapText="1" shrinkToFit="true" textRotation="90" indent="2"/></xf><xf><alignment horizontal="general" vertical="bottom" wrapText="false" textRotation="0" indent="0"/></xf><xf borderId="2"/>',
   });
   const plain = { bold: false, color: null, fill: null, align: null, format: null };
-  assert.deepEqual(looks.map(({ style }) => style), [plain, { ...plain, bold: true, color: '#c00000', align: 'center' }, plain, { ...plain, color: '#808080' }, plain, plain, plain, plain]);
+  const [thin, slanted] = [{ ...plain, lineRight: 'thin' }, { ...plain, lineLeft: 'double #c00000', lineRight: 'hair' }];
+  assert.deepEqual(looks.map(({ style }) => style), [plain, { ...plain, bold: true, color: '#c00000', align: 'center' }, plain, { ...plain, color: '#808080' }, plain, thin, plain, plain, slanted]);
   assert.deepEqual(looks.map(({ lost }) => lost.map((s) => s.slice(3, -1)).join(' ')), [
-    '', '', '斜体 下線 取り消し線 上付きと下付き', '文字の種類 文字の大きさ', '模様の塗り', '模様の塗り 罫線', '左右の特別な寄せ 上下の寄せ 折り返し 縮めて表示 文字の向き 字下げ', '',
+    '', '', '斜体 下線 取り消し線 上付きと下付き', '文字の種類 文字の大きさ', '模様の塗り', '模様の塗り', '左右の特別な寄せ 上下の寄せ 折り返し 縮めて表示 文字の向き 字下げ', '', '斜めの罫線',
   ]);
   assert.equal(digit, 8);
 });
@@ -84,14 +85,15 @@ test('表示形式を、ますめの書き方に直す', () => {
 test('LibreOffice で作ったxlsxの、書式と大きさ', async () => {
   const { book, losses } = await read(new Uint8Array(readFileSync(new URL('./files/styles.xlsx', import.meta.url))));
   const [sheet] = book.sheets;
-  const at = (row, col) => Object.values(sheet.styleAt(row, col));
+  const at = (row, col) => Object.values(sheet.styleAt(row, col)).slice(0, 5);
+  assert.deepEqual(LINE_ITEMS.map((name) => sheet.styleAt(1, 0)[name]), [null, null, 'thin', null]);
   assert.deepEqual(at(0, 0), [true, '#ffffff', '#4472c4', 'center', null]);
   assert.deepEqual([[1, 1], [1, 3], [1, 4], [2, 1], [2, 2], [2, 4], [2, 3]].map(([r, c]) => sheet.textAt(r, c)), ['¥480', '57,600', '2027年1月4日', '-35', '12.5%', '2027/01/05', '-4.375']);
   assert.deepEqual([at(1, 0)[1], at(4, 0)[2], at(7, 50)[2], at(5000, 6)[2], at(7, 6)[2], at(5000, 5)[2]], ['#c00000', '#fff2cc', '#fce4d6', '#e2efda', '#fce4d6', null], '文字の色、値のない塗り、行、列、交わる所');
   assert.ok(sheet.rows.size <= 4, '行や列の塗りで、セルを作らない');
   assert.deepEqual([sheet.rowInfo.sizeOf(0), sheet.rowInfo.sizeOf(1), sheet.colInfo.sizeOf(0), sheet.colInfo.sizeOf(1)], [40, 26, 140, 104]);
   const lost = Object.fromEntries(losses.map(({ what, cells }) => [what.replace(/（.*/, ''), cells.map(([r, c]) => (c === null ? '' : colName(c)) + (r === null ? '' : r + 1)).join(' ')]));
-  assert.deepEqual([lost['書式「斜体」'], lost['書式「罫線」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], lost['隠れている行と列']], ['A2', 'A2', 'B3', 'C']);
+  assert.deepEqual([lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], lost['隠れている行と列']], ['A2', 'B3', 'C']);
 });
 
 /** 書式の番号が 0（なし）、1（黄）、2（緑） */
@@ -114,7 +116,7 @@ test('行と列の書式と、セルの書式の優先', async () => {
   assert.deepEqual([fill(1, 0), fill(1, 1), fill(1, 2), fill(2, 1), fill(3, 1), fill(9999, 99)], ['#00ff00', null, '#00ff00', null, '#ffff00', '#ffff00']);
   assert.deepEqual([sheet.colInfo.size, sheet.getCell(1, 2), sheet.getCell(0, 2).style], [99, null, null], '行や列と同じ書式は、セルに書かない');
   assert.equal(sheet.get(0, 3), 1, '書式のある式');
-  assert.deepEqual(losses, [{ what: '書式「罫線」', sheet: '表', cells: [[4, null], [4, 0]] }]);
+  assert.deepEqual([sheet.styleAt(4, 0).lineTop, sheet.styleAt(4, 99).lineTop, sheet.getCell(4, 0), losses], ['thin', 'thin', null, []], '行の罫線');
 });
 
 test('幅と高さ', async () => {

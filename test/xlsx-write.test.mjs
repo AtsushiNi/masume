@@ -49,6 +49,8 @@ test('保存してもう一度開くと、値、式、書式、大きさ、シ�
 
   Object.keys(LINE_KINDS).forEach((kind, i) => run({ name: 'setStyle', range: { top: 20 + i, left: 3, bottom: 20 + i, right: 4 }, style: { lineTop: kind, lineRight: `${kind} #c0504d`, lineLeft: i % 2 ? 'thin' : null, lineBottom: i % 3 ? null : 'double #112233' } }));
   run({ name: 'setStyle', range: { top: 40, left: 0, bottom: 40, right: 99 }, style: { lineBottom: 'medium' } });
+  run({ name: 'setStyle', range: { top: 42, left: 0, bottom: 42, right: 2 }, style: { italic: true, underline: true, bold: true, fontSize: 20, color: '#1f5a96' } });
+  run({ name: 'setStyle', range: { top: 43, left: 0, bottom: 43, right: 99 }, style: { fontSize: 10.5 } });
 
   const before = whole(book);
   const { bytes, losses } = writeXlsx(book, book.sheets[1]);

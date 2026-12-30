@@ -14,25 +14,37 @@ class Lines extends Map {
     this.count = count;
     this.normal = normal;
     this.edges = null;
+    /** 決めていないときの大きさ。中身で決まらなければ null @type {(n: number) => number|null} */
+    this.autoOf = () => null;
+    /** 番号の情報が変わったときに呼ぶ。全部なら null @type {(n: number|null) => void} */
+    this.changed = () => {};
+  }
+
+  /** 位置を数え直す。自動の大きさが変わったときも呼ぶ */
+  recount() {
+    this.edges = null;
   }
 
   set(n, info) {
     this.edges = null;
+    this.changed(n);
     return super.set(n, info);
   }
 
   delete(n) {
     this.edges = null;
+    this.changed(n);
     return super.delete(n);
   }
 
   clear() {
     this.edges = null;
+    this.changed(null);
     super.clear();
   }
 
   sizeOf(n) {
-    return this.get(n)?.size ?? this.normal;
+    return this.get(n)?.size ?? this.autoOf(n) ?? this.normal;
   }
 
   /** n番の始まりの位置。count 番なら、全体の終わり */

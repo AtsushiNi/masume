@@ -89,6 +89,7 @@ const COMMANDS = {
     // 結合を外している間に書く。中身のあるセルを隠したり、隠れたセルに書いたりしないため
     const old = COMMANDS.setCells(book, { sheet: id, cells, rows, cols });
     for (const range of add) merges.add(range);
+    book.sheet(id).forgetHeight(null);
     if (!remove.length && !add.length) return old;
     return { ...(old ?? { cells: [] }), name: 'changeMerges', sheet: id, remove: add, add: remove, range: boundsOf([...remove, ...add]) };
   },
@@ -243,7 +244,7 @@ function splice(book, { sheet: id, at, count, restore }, axis, sign, inverse) {
 function resize(lines, sizes) {
   return sizes.map(([n, size]) => {
     if (size !== null && !(Number.isInteger(size) && size >= MIN_SIZE && size <= MAX_SIZE)) throw new RangeError(`幅や高さにできません：${size}`);
-    return [n, withInfo(lines.get(n), { size: size === lines.normal ? null : size })];
+    return [n, withInfo(lines.get(n), { size: size === lines.normal && lines.autoOf(n) === null ? null : size })];
   });
 }
 

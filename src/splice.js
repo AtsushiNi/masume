@@ -89,6 +89,7 @@ function spliceLines(sheet, axis, at, count, restore = null) {
   const merges = [...sheet.merges.list];
   sheet.moveLines(axis, at, count);
   if (merges.length || restore?.merges.length) sheet.merges.reset(restore?.merges ?? merges.map((range) => spliceMerge(range, axis, at, count)).filter(Boolean));
+  sheet.forgetHeight(null);
   for (const [row, col, cell] of after) sheet.setCell(row, col, cell);
   for (const [n, info] of infos) lines.set(n, info);
   return { cells: before, infos: infosBefore, others: book.putCells(others), merges, floats: book.putFloats(floats) };

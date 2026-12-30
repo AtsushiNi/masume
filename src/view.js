@@ -12,7 +12,7 @@ function readTheme() {
     wash: read('wash'), veil: read('veil'), season: document.documentElement.dataset.season,
     sceneFull: parseFloat(read('scene-full')), sceneSlim: parseFloat(read('scene-slim')),
     inks: colors('inks'), fills: colors('fills'), hues: read('hues').split(/\s*,\s*/), night: { paper: read('night-paper'), ink: read('night-ink'), inkSoft: read('night-ink-soft'), grid: read('night-grid'), line: read('night-paper'), pen: read('night-pen'), accent: read('night-accent'), hues: read('night-hues').split(/\s*,\s*/) }, mincho: read('mincho'),
-    font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
+    font: `${read('size')} ${read('font')}`, family: read('font'), headFont: `${read('tiny')} ${read('font')}`,
     pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
   };
 }
@@ -33,6 +33,12 @@ const INTRO_TIME = 800; // 作ったグラフを、描き終わるまで
 const GROW_TIME = 350; // 数を変えて、棒が動き終わるまで
 const HANDLE = 11; // 浮かぶものの大きさを変える角を、つかめる近さ
 const CORNER = 6; // 選択枠の角の四角の大きさ。つかめる近さも同じ
+
+/** セルの文字の書体。CSSの font と同じ書き方 @param {Style} style */
+function fontOf({ bold, italic, fontSize }) {
+  if (!bold && !italic && fontSize === null) return FONT;
+  return `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${fontPixel(fontSize)}px ${THEME.family}`;
+}
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
 
@@ -169,7 +175,7 @@ class View {
     for (const [row] of sheet.cellsIn({ top: 0, left: col, bottom: MAX_ROWS - 1, right: col })) {
       const merge = sheet.merges.at(row, col);
       if (sheet.get(row, col) === null || (merge && merge.left !== merge.right)) continue;
-      g.font = sheet.styleAt(row, col).bold ? `bold ${FONT}` : FONT;
+      g.font = fontOf(sheet.styleAt(row, col));
       widest = Math.max(widest, g.measureText(oneLine(sheet.textAt(row, col))).width);
     }
     g.restore();
@@ -299,7 +305,7 @@ class View {
   spread(row, col, value, style) {
     const { g } = this;
     const { colInfo } = this.sheet;
-    g.font = style.bold ? `bold ${FONT}` : FONT;
+    g.font = fontOf(style);
     const { width } = g.measureText(oneLine(value));
     const align = alignOf(value, style);
     const from = this.textAt(align, colInfo.startOf(col), colInfo.sizeOf(col)) - { left: 0, center: width / 2, right: width }[align];
@@ -645,7 +651,7 @@ class View {
     const { g } = this;
     const { x, y, w, h } = this.area(row, col);
     g.save();
-    g.font = style.bold ? `bold ${FONT}` : FONT;
+    g.font = fontOf(style);
     const isNumber = typeof value === 'number';
     const fits = (text) => g.measureText(text).width <= w - PADDING;
     // 途中で切れた数字は、別の数字に見えてしまう
@@ -670,6 +676,11 @@ class View {
       g.globalAlpha = 0.3 + 0.7 * clear;
     }
     g.fillText(text, at, y + h / 2 + 0.5);
+    if (style.underline) {
+      const { width } = g.measureText(text);
+      const pixel = fontPixel(style.fontSize);
+      g.fillRect(at - { left: 0, center: width / 2, right: width }[align], Math.round(y + h / 2 + pixel * 0.5), width, Math.max(1, Math.round(pixel / 14)));
+    }
     g.restore();
   }
 

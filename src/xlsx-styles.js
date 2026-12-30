@@ -103,6 +103,13 @@ function isSet(node) {
   return !!node && isOn(node.getAttribute('val') ?? '1');
 }
 
+/** ますめでの文字の大きさ。ファイルのふつうの文字が 11 でなくても、ふつうの文字との比が変わらないようにする。0.5 きざみ */
+function scaledSize(size, usual) {
+  if (size === usual || !(size > 0 && usual > 0)) return null;
+  const scaled = usual === NORMAL_POINT ? size : Math.round((size * NORMAL_POINT * 2) / usual) / 2;
+  return Math.max(1, Math.min(MAX_POINT, scaled));
+}
+
 /** 何もないセルでも見えるもの */
 const SEEN_WHEN_EMPTY = ['書式「斜めの罫線」', '書式「模様の塗り」'];
 
@@ -155,13 +162,12 @@ class XlsxStyles {
       const place = readAlignment(childNamed(xf, 'alignment'));
       const names = [...font.lost, ...fill.lost, ...place.lost];
       if (font.name !== usual.name) names.push('文字の種類');
-      if (font.size !== usual.size) names.push('文字の大きさ');
       const border = this.readBorder(pick(borders, 'borderId'));
       names.push(...border.lost);
       const lost = names.map((name) => `書式「${name}」`);
       if (!isSame) lost.push(`表示形式「${code}」`);
       this.formats.push(code);
-      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, format, ...border.lines }, lost });
+      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, format, italic: font.italic, underline: font.underline, fontSize: scaledSize(font.size, usual.size), ...border.lines }, lost });
     }
   }
 
@@ -202,9 +208,10 @@ class XlsxStyles {
     const name = of('name')?.getAttribute('val') ?? '';
     const size = Number(of('sz')?.getAttribute('val') ?? 11);
     const underline = of('u') && of('u').getAttribute('val') !== 'none';
-    const lost = [[isSet(of('i')), '斜体'], [underline, '下線'], [isSet(of('strike')), '取り消し線'], [/^s/.test(of('vertAlign')?.getAttribute('val') ?? ''), '上付きと下付き']].filter(([on]) => on).map(([, word]) => word);
+    const isDouble = underline && !['single', null].includes(of('u').getAttribute('val')); // 二重と、会計用
+    const lost = [[isDouble, '下線の種類'], [isSet(of('strike')), '取り消し線'], [/^s/.test(of('vertAlign')?.getAttribute('val') ?? ''), '上付きと下付き']].filter(([on]) => on).map(([, word]) => word);
     const isWide = /[^\x00-\x7f]|Yu Gothic|Meiryo/i.test(name);
-    return { bold: isSet(of('b')), color: this.readInk(of('color')), name, size, digit: Math.max(1, Math.round(((isWide ? 8 : 7) * size) / 11)), lost };
+    return { bold: isSet(of('b')), italic: isSet(of('i')), underline: Boolean(underline), color: this.readInk(of('color')), name, size, digit: Math.max(1, Math.round(((isWide ? 8 : 7) * size) / 11)), lost };
   }
 
   /** @param {Element|undefined} node @returns {{ color: string|null, lost: string[] }} */

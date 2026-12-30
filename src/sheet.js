@@ -71,6 +71,11 @@ class Sheet {
     this.rowInfo = new Lines(MAX_ROWS, ROW_H);
     /** @type {Lines} */
     this.colInfo = new Lines(MAX_COLS, COL_W);
+    /** 文字に合わせた行の高さ。決めるまでもない行は null。変わった行だけを捨てて、次に要るときに調べ直す @type {Map<number, number|null>} */
+    this.heights = new Map();
+    this.rowInfo.autoOf = (row) => this.heightOf(row);
+    this.rowInfo.changed = (row) => this.forgetHeight(row);
+    this.colInfo.changed = () => this.forgetHeight(null);
     /** 結合したセル */
     this.merges = new Merges();
     /** 浮かぶもの（グラフと図形）。後ろにあるものから順。変えるときは、並びごと差し替える @type {readonly Float[]} */
@@ -108,6 +113,7 @@ class Sheet {
     const old = this.getCell(row, col);
     // 書式だけの変化では、計算し直さない
     if ((old?.value ?? null) !== (cell?.value ?? null) || (old?.formula ?? null) !== (cell?.formula ?? null)) this.answers.mark(this.keyOf(row, col), cell);
+    if (this.styles.hasTall && (old?.style ?? null) !== (cell?.style ?? null)) this.forgetHeight(row);
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));
@@ -116,6 +122,36 @@ class Sheet {
       line.delete(col);
       if (!line.size) this.rows.delete(row);
     }
+  }
+
+  /** 文字の大きさに合わせた、行の高さ。ふつうの高さで足りれば null。何行にもまたがる結合は数えない（本家と同じ） @returns {number|null} */
+  heightOf(row) {
+    const { list, hasTall } = this.styles;
+    if (!hasTall) return null;
+    const known = this.heights.get(row);
+    if (known !== undefined) return known;
+    const line = this.rows.get(row);
+    const own = this.rowInfo.get(row)?.style ?? null;
+    let tallest = own === null ? 0 : list[own].fontSize ?? 0;
+    const add = (col, style) => {
+      const size = list[style].fontSize ?? 0;
+      if (size <= tallest) return;
+      const merge = this.merges.at(row, col);
+      if (!merge || merge.top === merge.bottom) tallest = size;
+    };
+    if (own === null) for (const [col, { style }] of this.colInfo) if (style !== null && (line?.get(col)?.style ?? null) === null) add(col, style);
+    if (line) for (const [col, { style }] of line) if (style !== null) add(col, style);
+    const height = heightFor(tallest || null);
+    const auto = height > ROW_H ? height : null;
+    this.heights.set(row, auto);
+    return auto;
+  }
+
+  /** 行の高さを、次に要るときに調べ直す。null なら全部の行。文字の大きさ、結合、行や列の書式が変わったら呼ぶ @param {number|null} row */
+  forgetHeight(row) {
+    if (row === null) this.heights.clear();
+    else this.heights.delete(row);
+    this.rowInfo.recount();
   }
 
   /** @param {'row'|'col'} axis */
@@ -144,6 +180,7 @@ class Sheet {
         if (!cells.size) this.rows.delete(row);
       }
     }
+    this.forgetHeight(null);
     this.book.relink();
   }
 

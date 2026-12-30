@@ -85,12 +85,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
   cursor: default;
 }
 
-#tools button { position: relative; flex: none; margin: 0; border: 1px solid transparent; border-radius: 4px; padding: 2px 8px; font: inherit; color: inherit; background: none; white-space: nowrap; }
+#tools button { position: relative; flex: none; margin: 0; border: 1px solid transparent; border-radius: 4px; padding: 2px 7px; font: inherit; color: inherit; background: none; white-space: nowrap; }
 #tools button:hover { background: var(--accent-soft); }
 #tools button[aria-pressed='true'] { background: var(--accent-soft); }
 #tools button[aria-haspopup]::after { content: ' ▾'; font: var(--small) var(--font); color: var(--ink-soft); }
-#tools button.kanji { padding: 0 7px; font: bold var(--kanji)/32px var(--mincho); }
-#tools .kanji .swatch { position: absolute; bottom: 3px; left: 7px; width: var(--kanji); height: 4px; margin: 0; }
+#tools button.kanji { padding: 0 6px; font: bold var(--kanji)/32px var(--mincho); }
+#tools .kanji .swatch { position: absolute; bottom: 3px; left: 6px; width: var(--kanji); height: 4px; margin: 0; }
 #tools #motion { margin-left: auto; }
 #seasons { display: flex; flex: none; gap: 2px; margin-left: 8px; }
 #tools [data-tool='format'] { min-width: 84px; text-align: left; }

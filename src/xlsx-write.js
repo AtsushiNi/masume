@@ -18,7 +18,7 @@ const CONTENT = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 /** ファイルのふつうの文字。Windows と Mac の、どちらの本家にも入っている。列幅は、この数字の幅で数える */
-const FILE_FONT = '<sz val="11"/><name val="游ゴシック"/><family val="3"/><charset val="128"/>';
+const FILE_FONT = `<sz val="${NORMAL_POINT}"/><name val="游ゴシック"/><family val="3"/><charset val="128"/>`;
 const FILE_DIGIT = 8;
 
 /** 2010年よりあとの本家に足された関数。ファイルの中では、印を付けないと #NAME? になる。STDEV.S のような「.」の入った名前は、下の4つのほかは全部そう */
@@ -124,12 +124,13 @@ class StyleSheetWriter {
 
   /** @param {Style} style */
   xf(style) {
-    const { bold, color, fill, align, format } = style;
+    const { bold, italic, underline, fontSize, color, fill, align, format } = style;
     const add = (map, xml) => {
       if (!map.has(xml)) map.set(xml, map.size);
       return map.get(xml);
     };
-    const font = add(this.fonts, `${bold ? '<b/>' : ''}${color ? FILE_FONT.replace('/>', `/><color ${argb(color)}/>`) : FILE_FONT}`);
+    const plain = fontSize === null ? FILE_FONT : FILE_FONT.replace(/"[^"]*"/, `"${fontSize}"`);
+    const font = add(this.fonts, `${bold ? '<b/>' : ''}${italic ? '<i/>' : ''}${underline ? '<u/>' : ''}${color ? plain.replace('/>', `/><color ${argb(color)}/>`) : plain}`);
     const paint = fill ? add(this.fills, `<patternFill patternType="solid"><fgColor ${argb(fill)}/><bgColor indexed="64"/></patternFill>`) : 0;
     const border = add(this.borders, this.border(style));
     const number = format === null ? 0 : FIXED_FORMATS[format] ?? 164 + add(this.formats, format); // 164番からが、自分で決める番号
@@ -211,7 +212,9 @@ class XlsxWriter {
   rowXml(sheet, row) {
     const { size = null, style = null } = sheet.rowInfo.get(row) ?? {};
     if (size !== null && size / POINT > MAX_HEIGHT) this.lose(WRITE_LOSS.TALL, sheet, row, null);
-    const height = size === null ? '' : ` ht="${Math.min(size / POINT, MAX_HEIGHT)}" customHeight="1"`;
+    const auto = sheet.heightOf(row);
+    // 文字に合わせた高さは、「手で決めた」印なしで書く
+    const height = size === null ? (auto === null ? '' : ` ht="${Math.min(auto / POINT, MAX_HEIGHT)}"`) : ` ht="${Math.min(size / POINT, MAX_HEIGHT)}" customHeight="1"`;
     const look = style === null ? '' : ` s="${this.styles.idOf(style)}" customFormat="1"`;
     const cells = [...(sheet.rows.get(row) ?? [])].sort(([a], [b]) => a - b).map(([col, cell]) => this.cellXml(sheet, row, col, cell));
     return `<row r="${row + 1}"${look}${height}>${cells.join('')}</row>`;

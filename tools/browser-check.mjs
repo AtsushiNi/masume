@@ -10,7 +10,7 @@ import { makeZip } from '../test/zip.mjs';
 // 本物のChromeを画面なしで動かし、キー操作と描画を確かめる（開発専用。完成品には入らない）
 // 使い方：node tools/browser-check.mjs　Chromeの場所が違うときは CHROME=/path/to/chrome を付ける
 // 本物のクリップボードには書かない。日本語変換は模擬なので、最後は人が確かめる
-const part=process.argv[2]; // 1、2、3 なら、その部分だけ。3つを同時に動かすと、早く終わる。3 は浮かぶもの（グラフと図形）。なければ全部
+const part=process.argv[2]; // 1〜4 なら、その部分だけ。4つを同時に動かすと、早く終わる。3 は浮かぶもの（グラフと図形）、4 はファイルと性能。なければ全部
 const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
@@ -18,7 +18,7 @@ if(!page.includes(hook))throw new Error('main.js の形が変わりました');
 writeFileSync(D+'/probe.html',page.replace(hook,'window.__b=book;window.__h=bookHistory;window.__s=selection;window.makeCellX=makeCell;window.LINE_KINDSX=LINE_KINDS;window.toTextX=toText;window.openXlsxX=openXlsx;window.readXlsxX=readXlsx;window.writeXlsxX=writeXlsx;window.paintWashiX=paintWashi;window.paintSceneX=paintScene;window.__i=new Input($('));
 // 言語の設定がないLinuxでは、日本語の名前のファイルが「download」になるので、文字の種類を渡す
 const p=spawn(process.env.CHROME??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-pipe','--no-first-run','--user-data-dir='+mkdtempSync(D+'/prof-'),'--window-size=1000,920','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env,LC_ALL:process.env.LC_ALL||'C.UTF-8'}});
-setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},180000);
+setTimeout(()=>{console.log('TIMEOUT');p.kill();process.exit(1)},part?180000:300000);
 let id=0,buf='',sid;const wait=new Map();
 p.stdio[4].on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\0'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(m.method==='Runtime.exceptionThrown')console.log('EXC',JSON.stringify(m.params.exceptionDetails).slice(0,400));if(m.method==='Page.javascriptDialogOpening'){console.log('DIALOG',m.params.message);send('Page.handleJavaScriptDialog',{accept:true})}const w=wait.get(m.id);if(w){wait.delete(m.id);m.error?w[1](new Error(JSON.stringify(m.error))):w[0](m.result)}}});
 const send=(method,params={})=>new Promise((a,b)=>{wait.set(++id,[a,b]);p.stdio[3].write(JSON.stringify({id,method,params,...(sid?{sessionId:sid}:{})})+'\0')});
@@ -31,7 +31,7 @@ await send('Page.navigate',{url:'file://'+D+'/probe.html'});await new Promise(r=
 const raw=async e=>{const r=await send('Runtime.evaluate',{expression:e,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(JSON.stringify(r.exceptionDetails));return r.result.value};
 // 位置を調べる前に、風景の高さが落ち着くのを待つ
 const ev=async e=>{await raw(`(async()=>{for(let i=0;i<100&&window.__i&&!__i.scenery.isHeld()&&(__i.scenery.isMoving||!__i.isShown());i++)await new Promise(r=>setTimeout(r,10))})()`);return raw(e)};
-const VK={F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89,o:79,s:83};
+const VK={i:73,u:85,F11:122,PageDown:34,PageUp:33,End:35,Enter:13,Tab:9,Escape:27,ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,F2:113,Delete:46,z:90,c:67,x:88,y:89,o:79,s:83};
 const key=async(k,mod=0,commands)=>{const o={key:k,code:k,windowsVirtualKeyCode:VK[k],modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o,...(commands?{commands}:{})});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
 const type=async s=>{for(const ch of s)await send('Input.dispatchKeyEvent',{type:'keyDown',text:ch,key:ch})};
 const mouse=(type,x,y,o={})=>send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1,...o});
@@ -241,7 +241,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',13,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',16,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
@@ -260,7 +260,7 @@ for(const[name,label,accent]of[['spring','春','#a83c60'],['summer','夏','#1765
 ok('季節は、表の中身を変えない',JSON.parse(await st()).n,n);
 await click(9,1);await type('=1+');await press('autumn');ok('打っている途中で替えても、編集が続く',[JSON.parse(await st()).mode,await ev(`__i.editor.value`),(await season())[1]],['type','=1+','秋']);await key('Escape');
 ok('選んだ季節を覚える',await ev(`localStorage.getItem('masume-season')`),'autumn');
-ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','字文字の色','塗塗りつぶしの色','線罫線','並並べ替え','図グラフと図形']);
+ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','大文字の大きさ、斜体、下線','字文字の色','塗塗りつぶしの色','線罫線','並並べ替え','図グラフと図形']);
 ok('道具が画面に収まる',await ev(`(()=>{const t=document.getElementById('tools');return t.scrollWidth<=t.clientWidth&&t.scrollHeight<=t.clientHeight})()`),true);
 // 継ぎ目：右端と左端、下端と上端の差が、中ほどの隣どうしの差と変わらない
 const seam=await ev(`(()=>{const N=640,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle='#f8f1f0';g.fillRect(0,0,N,N);const t=performance.now();paintWashiX(g,N);const d=g.getImageData(0,0,N,N).data,ms=performance.now()-t,p=(x,y)=>d[(y*N+x)*4+2],diff=(a,b,v)=>{let s=0;for(let i=0;i<N;i++)s+=Math.abs(v?p(a,i)-p(b,i):p(i,a)-p(i,b));return s/N};const inner=v=>{let s=0;for(let i=20;i<620;i+=20)s+=diff(i,i+1,v);return s/30};return{x:diff(N-1,0,true)/inner(true),y:diff(N-1,0,false)/inner(false),ms}})()`);
@@ -628,6 +628,17 @@ await raw(`(()=>{const v=__i.view;v.scroller.scrollTo(Math.max(0,v.sheet.colInfo
 // 見えている行の全部が、はみ出すとき。はみ出しを止めたときと、交互に測る
 console.log('文字がはみ出す表の描画（ミリ秒、200回の中央値）',await raw(`(()=>{const cells=[];for(let r=0;r<10000;r++)for(let c=0;c<100;c+=4)cells.push([r,c,makeCellX('${long}'+r)]);__h.run({name:'setCells',sheet:__i.sheet.id,cells});__i.refresh();const v=__i.view,real=v.spread,out={あり:[],なし:[]};for(let i=0;i<400;i++){const on=i%2;v.spread=on?real:()=>null;v.scroller.scrollTo((i>>1)*20,(i>>1)*1200);const t=performance.now();v.draw();out[on?'あり':'なし'].push(performance.now()-t)}v.spread=real;v.scroller.scrollTo(0,0);return JSON.stringify(out,(k,a)=>Array.isArray(a)?a.sort((x,y)=>x-y)[100].toFixed(2):a)})()`));
 await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 文字の大きさ、斜体、下線：道具とキー、行の高さ、編集欄
+{await ev(`(__i.addSheet(),null)`);await landed();await raw(`(__h.undos.splice(0,50),__i.view.scroller.scrollTo(0,0),null)`);const undos=()=>raw(`__h.undos.length`),press=async()=>{const q=await ev(`(()=>{const q=document.querySelector('[data-tool=text]').getBoundingClientRect();return[q.left+10,q.top+10]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)},pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(l=>l.textContent==='${label}').getBoundingClientRect();return[q.left+10,q.top+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)},tall=r=>raw(`__i.sheet.rowInfo.sizeOf(${r})`),style=()=>raw(`(({italic,underline,fontSize})=>[italic,underline,fontSize])(__i.sheet.styleAt(__s.active.row,__s.active.col))`);
+// 1行に描いてある、文字の点の高さ
+const inkTall=(r,c)=>ev(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(${r},${c});v.draw();const d=v.g.getImageData((q.x+4)*s,(q.y+4-v.top)*s,(q.w-8)*s,(q.h-10)*s);let a=1e9,b=-1;for(let y=0;y<d.height;y++)for(let x=0;x<d.width;x++)if(d.data[(y*d.width+x)*4]<200){a=Math.min(a,y);b=Math.max(b,y)}return(b-a+1)/s})()`);
+await click(1,1);await type('見出し');await key('Enter');await click(1,1);await click(8,8);const small=await inkTall(1,1);await click(1,1);const n=await undos();await press();ok('大きさのメニュー',await raw(`[...document.getElementById('menu').children].filter(l=>l.getAttribute('aria-checked')==='true').map(l=>l.textContent).join()`),'大きさ 11');await shot('text-menu');await pick('大きさ 24');
+ok('行が高くなる',[await style(),await tall(1),await tall(2),await undos()-n],[[false,false,24],49,26,1]);await click(8,8);const large=await inkTall(1,1);ok('文字が大きく描かれる',large/small>1.8&&large/small<2.6||[small,large],true);
+await click(1,1);await key('i',2);await key('u',4);ok('Ctrl+I と Cmd+U',await style(),[true,true,24]);await key('u',2);ok('もう一度で消える',await style(),[true,false,24]);await key('u',2);
+await key('F2');ok('編集欄も同じ大きさと書体',await raw(`(()=>{const c=getComputedStyle(__i.editor);return[Math.round(parseFloat(c.fontSize)*10)/10,c.fontStyle,c.textDecorationLine,__i.editor.offsetHeight]})()`),[30.5,'italic','underline',48]);await shot('text-edit');const held=await raw(`(()=>{const e=new KeyboardEvent('keydown',{key:'u',ctrlKey:true,bubbles:true,cancelable:true});__i.editor.dispatchEvent(e);return e.defaultPrevented})()`);ok('打っている間も、ブラウザのCtrl+Uを止める',held,true);await key('Escape');
+await ev(`(__i.setSizes('row',[[1,30]]),__i.refresh(),null)`);await press();await pick('大きさ 36');ok('手で決めた高さは、変えない',await tall(1),30);{const q=await ev(`(()=>{const q=__i.view.rect(2,0);return[20,q.y]})()`);for(const c of[1,2]){await mouse('mousePressed',...q,{clickCount:c});await mouse('mouseReleased',...q,{clickCount:c})}}ok('境目のダブルクリックで、文字に合う',await tall(1),71);
+await click(1,1);await type('長い見出しの文字');await key('Enter');await shot('text');for(let i=0;i<9;i++)await key('z',4);ok('取り消すと、高さも戻る',[await tall(1)],[26]);
+await ev(`(__i.deleteSheet(),null)`);await landed()}
 // 罫線：描いた点の色で、線の場所と太さを調べる
 {const M=(name,more)=>ev(`(__h.run({name:'${name}',sheet:__i.sheet.id,...${JSON.stringify(more)}}),__i.refresh(),__i.paint(),null)`),R=(top,left,bottom,right)=>({top,left,bottom,right}),line=(range,style)=>M('setStyle',{range,style});
 await ev(`(__i.addSheet(),null)`);await landed();await raw(`(__i.view.scroller.scrollTo(0,0),__s.moveTo(20,7),__i.refresh(),null)`);await new Promise(r=>setTimeout(r,400));
@@ -700,6 +711,8 @@ await select(16,0,18,1);await key('d',2);ok('Ctrl+Dで、1行目を写す',[awai
 await click(16,2);await key('r',2);await select(16,2,16,4);await key('r',4);ok('Ctrl+R、Cmd+Rで、左から写す。ページは読み直さない',await texts(16,1,4,true),'8,8,8,8');
 await click(8,6);await type('打ち');await key('r',2);ok('打っている途中のCtrl+R',await ev(`[__i.mode,__i.editor.value]`),['type','打ち']);await key('Escape');
 await ev(`(__i.deleteSheet(),null)`);await landed()}
+}
+if(!part||part==='4'){
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

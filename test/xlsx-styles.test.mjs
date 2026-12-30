@@ -60,11 +60,11 @@ test('文字、寄せと、ますめにない書式の名前', () => {
     xfs: '<xf/><xf fontId="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2"/><xf fontId="3"/><xf fillId="1"/><xf fillId="2" borderId="1"/>'
       + '<xf><alignment horizontal="centerContinuous" vertical="top" wrapText="1" shrinkToFit="true" textRotation="90" indent="2"/></xf><xf><alignment horizontal="general" vertical="bottom" wrapText="false" textRotation="0" indent="0"/></xf><xf borderId="2"/>',
   });
-  const plain = { bold: false, color: null, fill: null, align: null, format: null };
+  const plain = { bold: false, color: null, fill: null, align: null, format: null, italic: false, underline: false, fontSize: null };
   const [thin, slanted] = [{ ...plain, lineRight: 'thin' }, { ...plain, lineLeft: 'double #c00000', lineRight: 'hair' }];
-  assert.deepEqual(looks.map(({ style }) => style), [plain, { ...plain, bold: true, color: '#c00000', align: 'center' }, plain, { ...plain, color: '#808080' }, plain, thin, plain, plain, slanted]);
+  assert.deepEqual(looks.map(({ style }) => style), [plain, { ...plain, bold: true, color: '#c00000', align: 'center' }, { ...plain, italic: true, underline: true }, { ...plain, color: '#808080', fontSize: 14 }, plain, thin, plain, plain, slanted]);
   assert.deepEqual(looks.map(({ lost }) => lost.map((s) => s.slice(3, -1)).join(' ')), [
-    '', '', '斜体 下線 取り消し線 上付きと下付き', '文字の種類 文字の大きさ', '模様の塗り', '模様の塗り', '左右の特別な寄せ 上下の寄せ 折り返し 縮めて表示 文字の向き 字下げ', '', '斜めの罫線',
+    '', '', '取り消し線 上付きと下付き', '文字の種類', '模様の塗り', '模様の塗り', '左右の特別な寄せ 上下の寄せ 折り返し 縮めて表示 文字の向き 字下げ', '', '斜めの罫線',
   ]);
   assert.equal(digit, 8);
 });
@@ -93,7 +93,15 @@ test('LibreOffice で作ったxlsxの、書式と大きさ', async () => {
   assert.ok(sheet.rows.size <= 4, '行や列の塗りで、セルを作らない');
   assert.deepEqual([sheet.rowInfo.sizeOf(0), sheet.rowInfo.sizeOf(1), sheet.colInfo.sizeOf(0), sheet.colInfo.sizeOf(1)], [40, 26, 140, 104]);
   const lost = Object.fromEntries(losses.map(({ what, cells }) => [what.replace(/（.*/, ''), cells.map(([r, c]) => (c === null ? '' : colName(c)) + (r === null ? '' : r + 1)).join(' ')]));
-  assert.deepEqual([lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], lost['隠れている行と列']], ['A2', 'B3', 'C']);
+  assert.deepEqual([sheet.styleAt(1, 0).italic, lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], lost['隠れている行と列']], [true, undefined, 'B3', 'C']);
+});
+
+test('文字の大きさは、ふつうの文字との比で決まる', () => {
+  const sizes = (usual, ...others) => new XlsxStyles(parse(`<styleSheet><fonts>${[usual, ...others].map((n) => `<font><sz val="${n}"/></font>`).join('')}</fonts><cellXfs>${[usual, ...others].map((_, i) => `<xf fontId="${i}"/>`).join('')}</cellXfs></styleSheet>`), null).looks.map(({ style }) => style.fontSize);
+  assert.deepEqual(sizes(11, 10.5, 11, 14, 500), [null, 10.5, null, 14, 409]);
+  assert.deepEqual(sizes(10, 10, 14, 8), [null, null, 15.5, 9]);
+  const { looks } = stylesOf({ fonts: '<font><u val="double"/><sz val="11"/><name val="游ゴシック"/></font>', xfs: '<xf fontId="1"/>' });
+  assert.deepEqual([looks[0].style.underline, looks[0].lost], [true, ['書式「下線の種類」']]);
 });
 
 /** 書式の番号が 0（なし）、1（黄）、2（緑） */

@@ -30,6 +30,12 @@ function fillKey(e) {
   return { d: 'row', r: 'col' }[e.key.toLowerCase()] ?? null;
 }
 
+/** 斜体（Ctrl + I）と下線（Ctrl + U）のキー。違えば null */
+function textKey(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null;
+  return { i: 'italic', u: 'underline' }[e.key.toLowerCase()] ?? null;
+}
+
 /** 次のシートへ移るキー（1）か、前へ戻るキー（-1）か。Ctrl + PageDown は、ブラウザのタブの切り替えに取られることが多いので、Alt も使う */
 function sheetKey(e) {
   if (e.metaKey || e.shiftKey || e.altKey === e.ctrlKey) return 0;
@@ -308,7 +314,7 @@ class Input {
       const range = selection.range();
       this.view.reveal(selection.head, { rows: dr !== 0 || !isWholeCols(range), cols: dc !== 0 || !isWholeRows(range) });
     } else if (this.mode) {
-      if (fillKey(e)) e.preventDefault(); // 打っている途中で、ページを読み直さない
+      if (fillKey(e) || textKey(e)) e.preventDefault(); // 打っている途中で、ページを読み直したり、ソースを開いたりしない
       return;
     } else if (e.key === 'F2') {
       this.editCurrent();
@@ -322,6 +328,8 @@ class Input {
       this.fillByKey(fillKey(e));
     } else if (command && key === 'b' && !e.shiftKey && !e.altKey) {
       this.useTool('bold');
+    } else if (textKey(e)) {
+      this.useTool(textKey(e));
     } else if (command && !e.altKey && !e.shiftKey && key === '1') {
       e.preventDefault(); // ブラウザのタブの切り替えを止める
       return this.openStyleMenu();
@@ -558,7 +566,7 @@ class Input {
     if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (!grip || this.mode) return;
-    // 行は、いまは文字の大きさが1つなので、ふつうの高さに戻すだけ
+    // 行は、決めた高さをなくせば、文字の大きさに合う
     if (grip.axis === 'row') this.setSizes('row', this.linesToSize(grip).map((n) => [n, null]));
     else this.setSizes('col', this.linesToSize(grip).map((n) => [n, this.view.fitWidth(n)]).filter(([, width]) => width));
     this.refresh();
@@ -1033,7 +1041,8 @@ class Input {
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
     if (tool === 'merge') this.toggleMerge();
-    else if (tool === 'bold') this.setStyle({ bold: !style.bold });
+    else if (['bold', 'italic', 'underline'].includes(tool)) this.setStyle({ [tool]: !style[tool] });
+    else if (tool === 'text') this.openText(style, x, y);
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
@@ -1043,6 +1052,19 @@ class Input {
       this.openTool = tool;
       this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
     }
+  }
+
+  /** 文字の大きさと、斜体、下線 @param {Style} style 入力するセルの、いまの書式 */
+  openText(style, x, y) {
+    const now = style.fontSize ?? NORMAL_POINT;
+    const sizes = FONT_SIZES.includes(now) ? FONT_SIZES : [...FONT_SIZES, now].sort((a, b) => a - b);
+    const items = [
+      { label: '斜体', checked: style.italic, run: () => this.useTool('italic') },
+      { label: '下線', checked: style.underline, run: () => this.useTool('underline') },
+      ...sizes.map((size) => ({ label: `大きさ ${size}`, checked: size === now, run: () => this.setStyle({ fontSize: size === NORMAL_POINT ? null : size }) })),
+    ];
+    this.openTool = 'text';
+    this.menu.open('文字の大きさ、斜体、下線', items, x, y, 2 + sizes.indexOf(now));
   }
 
   /** 罫線を引く。線の種類と色は、選んであるもの @param {string} name LINE_CHOICES の名前 */
@@ -1140,7 +1162,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 
@@ -1258,11 +1280,13 @@ class Input {
     const { x, y } = cell;
     // 細い行や列でも、打っている間は読める大きさにする
     const w = this.mode ? Math.max(cell.w, COL_W) : cell.w;
-    const h = this.mode ? Math.max(cell.h, ROW_H) : cell.h;
+    const style = this.sheet.styleAt(row, col);
+    const h = this.mode ? Math.max(cell.h, heightFor(style.fontSize)) : cell.h;
     const { clientWidth } = this.view.scroller;
     const { bodyTop, bottom } = this.view;
     const inset = [bodyTop - y, x + w - clientWidth, y + h - bottom, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
     Object.assign(this.editor.style, {
+      font: fontOf(style), textDecoration: style.underline ? 'underline' : '',
       left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
     if (this.note.shape) this.note.place(this.view.floatArea(this.note.shape), { left: HEAD_W, top: bodyTop, right: clientWidth, bottom });

@@ -93,6 +93,16 @@ const COMMANDS = {
     return { ...(old ?? { cells: [] }), name: 'changeMerges', sheet: id, remove: add, add: remove, range: boundsOf([...remove, ...add]) };
   },
 
+  /** 範囲の行を、col の列の値の順に並べ替える。range に見出しは入れない。範囲と見出しは sortPlan、できるかは sortProblem で、先に調べられる */
+  sortRows(book, { sheet: id, range, col, descending = false }) {
+    const sheet = book.sheet(id);
+    if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');
+    if (!(col >= range.left && col <= range.right)) throw new RangeError('並べ替えの基準の列が、範囲の外です');
+    const problem = sortProblem(sheet, range);
+    if (problem) throw new RangeError(problem);
+    return COMMANDS.setCells(book, { sheet: id, cells: sortedCells(sheet, range, col, descending) });
+  },
+
   // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く
   insertRows: (book, command) => splice(book, command, 'row', 1, 'deleteRows'),
   deleteRows: (book, command) => splice(book, command, 'row', -1, 'insertRows'),

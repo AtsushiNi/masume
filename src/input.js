@@ -676,6 +676,7 @@ class Input {
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
+    else if (tool === 'sort') this.openSort(x, y);
     else {
       const { name, items } = this.styleChoices(tool, style);
       this.openTool = tool;
@@ -737,6 +738,33 @@ class Input {
     this.refresh();
   }
 
+  /** 並べ替えのメニュー。並べる範囲と基準の列を、文で見せてから選ばせる @param {boolean} [hasHeader] 1行目を動かさないか。なければ、表の形から決める */
+  openSort(x, y, hasHeader) {
+    const { sheet } = this;
+    const plan = sortPlan(sheet, this.selection.range(), this.selection.active);
+    const { range, col } = plan;
+    const keeps = hasHeader ?? plan.hasHeader;
+    const problem = sortProblem(sheet, range, keeps);
+    if (problem) {
+      alert(problem);
+      return;
+    }
+    const body = { ...range, top: range.top + (keeps ? 1 : 0) };
+    const place = `${placeText([body.top, body.left])}:${placeText([body.bottom, body.right])}`;
+    const title = keeps ? sheet.textAt(range.top, col).trim() : '';
+    const key = title ? `「${title.length > 12 ? `${title.slice(0, 12)}…` : title}」` : `${colName(col)}列`;
+    const sort = (descending) => () => {
+      this.history.run({ name: 'sortRows', sheet: sheet.id, range: body, col, descending });
+      this.refresh();
+    };
+    this.openTool = 'sort';
+    this.menu.open('並べ替え', [
+      { label: `${place} を、${key}の昇順（小さい順）`, run: sort(false) },
+      { label: `${place} を、${key}の降順（大きい順）`, run: sort(true) },
+      { label: `${range.top + 1}行目は見出し（動かさない）`, checked: keeps, run: () => this.openSort(x, y, !keeps) },
+    ], x, y, 0);
+  }
+
   /** 文字の色（color）、塗り（fill）、表示形式（format）の選択肢 */
   styleChoices(tool, style) {
     if (tool === 'format') {
@@ -751,7 +779,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…' };
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

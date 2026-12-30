@@ -237,7 +237,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',11,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',12,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
@@ -256,7 +256,7 @@ for(const[name,label,accent]of[['spring','春','#a83c60'],['summer','夏','#1765
 ok('季節は、表の中身を変えない',JSON.parse(await st()).n,n);
 await click(9,1);await type('=1+');await press('autumn');ok('打っている途中で替えても、編集が続く',[JSON.parse(await st()).mode,await ev(`__i.editor.value`),(await season())[1]],['type','=1+','秋']);await key('Escape');
 ok('選んだ季節を覚える',await ev(`localStorage.getItem('masume-season')`),'autumn');
-ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','字文字の色','塗塗りつぶしの色','線罫線']);
+ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','字文字の色','塗塗りつぶしの色','線罫線','並並べ替え']);
 ok('道具が画面に収まる',await ev(`(()=>{const t=document.getElementById('tools');return t.scrollWidth<=t.clientWidth&&t.scrollHeight<=t.clientHeight})()`),true);
 // 継ぎ目：右端と左端、下端と上端の差が、中ほどの隣どうしの差と変わらない
 const seam=await ev(`(()=>{const N=640,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle='#f8f1f0';g.fillRect(0,0,N,N);const t=performance.now();paintWashiX(g,N);const d=g.getImageData(0,0,N,N).data,ms=performance.now()-t,p=(x,y)=>d[(y*N+x)*4+2],diff=(a,b,v)=>{let s=0;for(let i=0;i<N;i++)s+=Math.abs(v?p(a,i)-p(b,i):p(i,a)-p(i,b));return s/N};const inner=v=>{let s=0;for(let i=20;i<620;i+=20)s+=diff(i,i+1,v);return s/30};return{x:diff(N-1,0,true)/inner(true),y:diff(N-1,0,false)/inner(false),ms}})()`);
@@ -554,7 +554,8 @@ const menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden
 const pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(x=>x.textContent===${JSON.stringify(label)}).getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
 const of=(r,c)=>ev(`(({lineTop,lineRight,lineBottom,lineLeft})=>[lineTop,lineRight,lineBottom,lineLeft].join())(__i.sheet.styleAt(${r},${c}))`),undos=()=>ev('__h.undos.length');
 const chord=async(k,code,vk,mod)=>{const o={key:k,code,windowsVirtualKeyCode:vk,modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
-const before=await undos();await press();ok('罫線のメニュー',await menu(),['罫線','格子','種類：細い線…','色：自動…']);await shot('lines-menu');await press();ok('もう一度押すと閉じる',await menu(),null);
+// 取り消しは100回分までなので、上限に届いていると、増えた数を数えられない。先に古いものを捨てる
+await raw(`(__h.undos.splice(0,50),null)`);const before=await undos();await press();ok('罫線のメニュー',await menu(),['罫線','格子','種類：細い線…','色：自動…']);await shot('lines-menu');await press();ok('もう一度押すと閉じる',await menu(),null);
 await press();await pick('格子');ok('格子',[await of(1,1),await of(3,2),await of(0,1),await undos()-before,await menu()],['thin,thin,thin,thin','thin,thin,thin,thin',',,,',1,null]);
 await press();await pick('種類：細い線…');ok('種類を選ぶ',(await menu()).slice(0,2),['線の種類','細い線']);await shot('lines-kinds');await pick('太い線');ok('選ぶと、罫線のメニューに戻る',await menu(),['罫線','格子','種類：太い線…','色：自動…']);
 await pick('色：自動…');await pick('赤');ok('色も選べる',await menu(),['罫線','格子','種類：太い線…','色：赤…']);await pick('外枠');ok('選んだ種類と色で引かれる',[await of(1,1),await of(2,2)],[/#[0-9a-f]{6}/.exec(await of(1,1))?.[0]].flatMap(c=>[`thick ${c},thin,thin,thick ${c}`,`thin,thick ${c},thin,thin`]));
@@ -563,6 +564,19 @@ await ev(`(__s.select({top:1,left:1,bottom:3,right:2}),__i.refresh(),null)`);awa
 await click(6,1);await chord('&','Digit7',55,2+8);ok('Ctrl+Shift+& で外枠',(await of(6,1)).split(',').every(l=>l.startsWith('thick #')),true);
 await click(8,1);await chord('1','Digit1',49,4);await pick('罫線…');ok('書式のメニューからも開ける',(await menu())?.[0],'罫線');await key('ArrowDown');await key('ArrowDown');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('キーだけで下の線',(await of(8,1)).split(',').map(l=>l!=='').join(),'false,false,true,false');
 await raw(`(__i.pen='thin',null)`);await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 並べ替え：ボタン、範囲と見出しの見つけ方、キーだけの操作、取り消し
+{await ev(`(__i.addSheet(),null)`);await landed();await click(0,0);
+for(const r of[['店','額','倍'],['あ','300','=B2*2'],['い','100','=B3*2'],['う','200','=B4*2'],['計','=SUM(B2:B4)','']]){for(let c=0;c<3;c++){await type(r[c]);await key(c<2?'Tab':'Enter')}}
+const menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden?null:[...m.children].map(x=>x.textContent+(x.getAttribute('aria-checked')==='true'?'✓':''))})()`);
+const pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(x=>x.textContent.includes(${JSON.stringify(label)})).getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
+const tool=async()=>{const q=await ev(`(()=>{const q=document.querySelector('[data-tool=sort]').getBoundingClientRect();return[q.x+8,q.y+8]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)};
+const table=()=>ev(`[0,1,2,3,4].map(r=>[0,1,2].map(c=>__i.sheet.textAt(r,c)).join()).join(' ')`),before=await table();
+await click(2,1);await tool();ok('並べ替えのメニュー',await menu(),['A2:C4 を、「額」の昇順（小さい順）','A2:C4 を、「額」の降順（大きい順）','1行目は見出し（動かさない）✓']);await shot('sort-menu');
+await pick('昇順');ok('昇順',await table(),'店,額,倍 い,100,200 う,200,400 あ,300,600 計,600,');ok('選んだ所は変わらない',JSON.parse(await st()).a,[2,1]);await shot('sorted');
+await key('z',4);ok('取り消し1回で戻る',await table(),before);
+await click(2,1);await tool();await pick('見出し');ok('見出しの印を外すと、1行目も入る',(await menu())?.[0],'A1:C4 を、B列の昇順（小さい順）');await key('Escape');
+await key('1',4);for(let i=0;i<20&&(await ev(`document.querySelector('#menu .chosen')?.textContent`))!=='並べ替え…';i++)await key('ArrowDown');await key('Enter');await key('ArrowDown');await key('Enter');ok('キーだけで降順',await table(),'店,額,倍 あ,300,600 う,200,400 い,100,200 計,600,');
+await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

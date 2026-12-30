@@ -82,12 +82,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #tools button:hover { background: var(--accent-soft); }
 #tools button[aria-pressed='true'] { background: var(--accent-soft); }
 #tools button[aria-haspopup]::after { content: ' ▾'; font: var(--small) var(--font); color: var(--ink-soft); }
-#tools button.kanji { padding: 0 9px; font: bold var(--kanji)/32px var(--mincho); }
-#tools .kanji .swatch { position: absolute; bottom: 3px; left: 9px; width: var(--kanji); height: 4px; margin: 0; }
+#tools button.kanji { padding: 0 7px; font: bold var(--kanji)/32px var(--mincho); }
+#tools .kanji .swatch { position: absolute; bottom: 3px; left: 7px; width: var(--kanji); height: 4px; margin: 0; }
 #tools #motion { margin-left: auto; }
 #seasons { display: flex; flex: none; gap: 2px; margin-left: 8px; }
 #tools [data-tool='format'] { min-width: 100px; text-align: left; }
-#tools hr { flex: none; width: 1px; height: 18px; margin: 0 6px; border: 0; background: var(--line); }
+#tools hr { flex: none; width: 1px; height: 18px; margin: 0 4px; border: 0; background: var(--line); }
 
 /* 色の見本 */
 .swatch { display: inline-block; box-sizing: border-box; width: 1em; height: 1em; margin-right: 6px; border: 1px solid var(--line); vertical-align: -0.12em; pointer-events: none; }

@@ -57,10 +57,10 @@ function rewriteRefs(text, changeOf) {
   return out + text.slice(done);
 }
 
-/** 式をコピーしたときのずらし。$ の付いた側は動かさない */
-function shiftFormula(text, rows, cols) {
+/** 式をコピーしたときのずらし。$ の付いた側は動かさない @param {(ref: CellToken|RangeToken) => boolean} [isHere] ずらす番地か */
+function shiftFormula(text, rows, cols, isHere = () => true) {
   const move = ({ row, col, absRow, absCol }) => ({ row: absRow ? row : row + rows, col: absCol ? col : col + cols });
-  return rewriteRefs(text, () => ({ move }));
+  return rewriteRefs(text, (ref) => (isHere(ref) ? { move } : null));
 }
 
 /** シートの名前を変えたとき */

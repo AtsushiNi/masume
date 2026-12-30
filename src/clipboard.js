@@ -3,8 +3,8 @@
  * styled なら書式も持つ。セルの style は、行と列の書式も合わせた、見たままの番号。
  * 列をまるごとコピーしたときだけ cols を、行なら rows を持ち、そのときのセルの style は元のまま
  * merges は、四角に全部が入っていた結合
- * styled でないとき、4つ目に、文字の書き方から分かる表示形式が入ることがある
- * @typedef {{ height: number, width: number, cells: [number, number, Cell, string?][], styled: boolean, merges: Range[], rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
+ * styled でないとき、4つ目に、文字の書き方から分かる表示形式、5つ目に、もとの文字が入ることがある
+ * @typedef {{ height: number, width: number, cells: [number, number, Cell, (string|null)?, string?][], styled: boolean, merges: Range[], rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
  */
 
 const isWholeCols = ({ top, bottom }) => top === 0 && bottom === MAX_ROWS - 1;
@@ -72,7 +72,7 @@ function textToBlock(source) {
     const field = q ? q[1].replaceAll('""', '"') : plain.exec(text)[0];
     at = q ? quoted.lastIndex : plain.lastIndex;
     const [cell, format] = readPasted(field);
-    if (cell) cells.push(format ? [row, col, cell, format] : [row, col, cell]);
+    if (cell) cells.push((cell.formula ?? toText(cell.value)) === field ? [row, col, cell] : [row, col, cell, format, field]);
     width = Math.max(width, col + 1);
     if (at >= text.length) return { height: row + 1, width, cells, styled: false, merges: [] };
     if (text[at] === '\t') col++;
@@ -102,7 +102,8 @@ function emptied(sheet, row, col, styled) {
 }
 
 /** 四角の中のセルを、貼り付け先のセルにする */
-function placed(sheet, block, row, col, cell, format = null) {
+function placed(sheet, block, row, col, cell, format = null, text = null) {
+  if (!block.styled && readFormat(sheet.styleAt(row, col).format)?.kind === 'text') return withStyle(makeCell(text ?? cell.formula ?? toText(cell.value)), sheet.getCell(row, col)?.style ?? null);
   if (!block.styled) return withFormat(sheet, row, col, cell, chooseFormat(sheet.styleAt(row, col).format, format));
   return block.rows || block.cols ? cell : withStyle(cell, cell.style ?? 0, sheet.lineStyle(row, col));
 }
@@ -119,14 +120,14 @@ function pasteCells(sheet, block, range, source = null) {
   const { top, left, bottom, right } = range;
   for (let r = top; r <= bottom; r += block.height) {
     for (let c = left; c <= right; c += block.width) {
-      for (const [row, col, cell, format] of block.cells) {
+      for (const [row, col, cell, format, text] of block.cells) {
         let pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r - source.top, c - source.left)) : cell;
         // 結合が残るのは、1つのセルか文字を貼るとき。隠れるセルには、書式だけを入れる
         if (keepsMerges(block) && sheet.merges.covers(r + row, c + col)) {
           if (!block.styled) continue;
           pasted = makeCell(null, null, cell.style);
         }
-        out.set(keyOf(r + row, c + col), [r + row, c + col, placed(sheet, block, r + row, c + col, pasted, format)]);
+        out.set(keyOf(r + row, c + col), [r + row, c + col, placed(sheet, block, r + row, c + col, pasted, format, text)]);
       }
     }
   }

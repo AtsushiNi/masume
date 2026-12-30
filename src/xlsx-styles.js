@@ -28,41 +28,50 @@ function showsDay(code) {
   return /[ydgea]/i.test(letters) || (/m/i.test(letters) && !/[hs]/i.test(letters) && !/\[(h+|m+|s+)\]/i.test(code));
 }
 
-const CODE_PART = /("[^"]*")|\\(.)|([_*].)|\[\$([^\]-]*)[^\]]*\]|(\[(?:Black|Blue|Cyan|Green|Magenta|Red|White|Yellow|Color ?\d+)\])|(\[[^\]]*\])|(;)|(.)/gis;
+const CODE_PART = /("[^"]*")|\\(.)|(_.)|\*(.)|\[\$([^\]-]*)[^\]]*\]|\[(Black|Blue|Cyan|Green|Magenta|Red|White|Yellow)\]|(\[Color ?\d+\])|(\[[^\]]*\])|(;)|(General)|(.)/gis;
 
-/** 表示形式を「;」で区切り、書き方の違いをそろえる @returns {{ text: string, hasColor: boolean }[]} 正の数、負の数、0、文字の順 */
+/** 表示形式を「;」で区切り、書き方の違いをそろえる @returns {{ sections: string[], isLost: boolean }} 正の数、負の数、0、文字の順。isLost は、捨てたものがあるか */
 function formatSections(code) {
-  const sections = [{ text: '', hasColor: false }];
-  for (const [, quoted, escaped, , symbol, color, bracket, end, plain] of code.matchAll(CODE_PART)) {
-    const now = sections.at(-1);
+  const sections = [''];
+  let isLost = false;
+  for (const [, quoted, escaped, gap, filler, symbol, color, numbered, bracket, end, general, plain] of code.matchAll(CODE_PART)) {
     const literal = escaped ?? symbol;
-    if (end) sections.push({ text: '', hasColor: false });
-    else if (color) now.hasColor = true;
-    else if (literal) now.text += /^[ $()-]$/.test(literal) ? literal : `"${literal}"`;
-    else if (plain && plain > '\x7f') now.text += `"${plain}"`;
-    else now.text += quoted ?? bracket ?? plain ?? ''; // 幅だけの空き（_x と *x）は捨てる
+    let text = quoted ?? gap ?? bracket ?? plain ?? '';
+    if (literal) text = /^[ $()-]$/.test(literal) ? literal : `"${literal}"`;
+    else if (color) text = `[${color[0].toUpperCase()}${color.slice(1).toLowerCase()}]`;
+    else if (general) text = 'General';
+    else if (filler === ' ') text = '* ';
+    else if (filler || numbered) isLost = true; // 空白でない埋め草と、番号の色
+    else if (plain && plain > '\x7f') text = `"${plain}"`;
+    if (end) sections.push('');
+    else sections[sections.length - 1] += text;
   }
-  return sections;
+  return { sections, isLost };
 }
 
 /**
  * xlsxの表示形式を、ますめで読めるものに直す
- * @param {string|null} code @returns {{ format: string|null, isSame: boolean }} isSame は、見た目が変わらないか
+ * @param {string|null} source @returns {{ format: string|null, isSame: boolean }} isSame は、見た目が変わらないか
  */
-function toFormat(code) {
+function toFormat(source) {
+  const code = source?.replaceAll('G/標準', 'General') ?? null; // 日本語版での名前
   if (code === null || /^general$/i.test(code)) return { format: null, isSame: true };
-  const [main, minus, zero, text] = formatSections(code);
+  const { sections, isLost } = formatSections(code);
+  const [main] = sections;
   if (showsDay(code)) {
-    const date = main.text.replace(/"[^"]*"|[ymd]+/gi, (part) => (part.startsWith('"') ? part : part.toLowerCase()));
-    if (readFormat(date)) return { format: date, isSame: !main.hasColor };
+    const date = main.replace(/_.|\* /g, '').replace(/"[^"]*"|\[[^\]]*\]|[ymd]+/gi, (part) => (/^["[]/.test(part) ? part : part.toLowerCase()));
+    if (readFormat(date)) return { format: date, isSame: !isLost };
     // 時刻はまだ出せないので、日付だけにする。元号は、ふつうの日付にする
     const day = date.replace(/ *h.*$/i, '');
     return { format: readFormat(day)?.kind === 'date' ? day : FORMATS.date, isSame: false };
   }
-  const sameMinus = !minus || (!minus.hasColor && minus.text.includes('-') && minus.text.replace('-', '') === main.text);
-  const isSame = !main.hasColor && sameMinus && (!zero || (!zero.hasColor && zero.text === main.text)) && (!text || text.text.trim() === '@');
-  if (readFormat(main.text)) return { format: main.text, isSame };
-  return { format: null, isSame: false };
+  // なくても同じになる区切りは、外す
+  if (sections.length > 1 && sections.at(-1) === '@') sections.pop();
+  if (sections.length === 3 && sections[2] === main) sections.pop();
+  if (sections.length === 2 && sections[1] === `-${main}`) sections.pop();
+  const whole = sections.join(';');
+  if (readFormat(whole)) return { format: whole, isSame: !isLost };
+  return { format: readFormat(main) ? main : null, isSame: false };
 }
 
 const HLS = 240; // 本家は、色合い、明るさ、鮮やかさを、240きざみの整数で数える

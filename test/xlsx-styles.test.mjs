@@ -71,15 +71,18 @@ test('文字、寄せと、ますめにない書式の名前', () => {
 
 test('表示形式を、ますめの書き方に直す', () => {
   for (const [code, want] of [
-    ['General', null], ['0.00', '0.00'], ['"¥"#,##0;"¥"-#,##0', '"¥"#,##0'], ['"¥"#,##0;\\-"¥"#,##0', '"¥"#,##0'], ['[$¥-411]#,##0', '"¥"#,##0'], ['#,##0_);\\-#,##0_)', '#,##0'], ['#,##0"円"', '#,##0"円"'], ['#,##0円', '#,##0"円"'],
+    ['General', null], ['0.00', '0.00'], ['"¥"#,##0;"¥"-#,##0', '"¥"#,##0;"¥"-#,##0'], ['"¥"#,##0;\\-"¥"#,##0', '"¥"#,##0'], ['[$¥-411]#,##0', '"¥"#,##0'], ['#,##0_);\\-#,##0_)', '#,##0_)'], ['#,##0"円"', '#,##0"円"'], ['#,##0円', '#,##0"円"'],
     ['$#,##0.00', '$#,##0.00'], ['yyyy\\-mm\\-dd', 'yyyy-mm-dd'], ['[$-411]yyyy"年"m"月"d"日";@', 'yyyy"年"m"月"d"日"'], ['yyyy年m月d日', 'yyyy"年"m"月"d"日"'], ['YYYY/MM/DD', 'yyyy/mm/dd'], ['#,###', '#,###'], ['000', '000'], ['m/d(aaa)', 'm/d(aaa)'],
+    ['#,##0;[RED]-#,##0', '#,##0;[Red]-#,##0'], ['#,##0;"▲ "#,##0', '#,##0;"▲ "#,##0'], ['#,##0;▲#,##0;0', '#,##0;"▲"#,##0;0'], ['#,##0;#,##0', '#,##0;#,##0'], ['0;-0;;@', '0;-0;'], ['[Blue]0', '[Blue]0'], ['@', '@'], ['[Red]m/d', '[Red]m/d'], ['#,##0_);[Red]\\(#,##0\\)', '#,##0_);[Red](#,##0)'],
+    ['G/標準"円"', 'General"円"'], ['G/標準', null], ['#,##0,"千円"', '#,##0,"千円"'], ['0.0#', '0.0#'], ['@"様"', '@"様"'], [';;;', ';;;'], ['0%;"▲"0%', '0%;"▲"0%'], ['#,##0"円";"△"#,##0"円";"-";@', '#,##0"円";"△"#,##0"円";"-"'],
+    [BUILTIN_FORMATS[41], '_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ '], ['_-[$¥-411]* #,##0.00_-;\\-[$¥-411]* #,##0.00_-;_-[$¥-411]* "-"??_-;_-@_-', '_-"¥"* #,##0.00_-;-"¥"* #,##0.00_-;_-"¥"* "-"??_-;_-@_-'],
   ]) assert.deepEqual(toFormat(code), { format: want, isSame: true }, code);
   for (const [code, want] of [
-    ['#,##0;[Red]-#,##0', '#,##0'], ['#,##0;"▲"#,##0', '#,##0'], ['#,##0;#,##0', '#,##0'], ['0;-0;;@', '0'], ['[Blue]0', '0'], ['0.00E+00', null], ['# ?/?', null], ['@', null], ['h:mm', null], ['[h]:mm', null], ['[>100]0;0.0', null],
-    ['yyyy/m/d h:mm', 'yyyy/m/d'], ['yyyy\\-mm\\-dd\\ h:mm:ss', 'yyyy-mm-dd'], ['ge.m.d', 'yyyy/m/d'], ['d-mmm-yy', 'yyyy/m/d'], ['[Red]m/d', 'm/d'],
+    ['[Color 10]0', '0'], ['**0', '0'], ['0;[>5]0', '0'], ['0.00E+00', null], ['# ?/?', null], ['h:mm', null], ['[h]:mm', null], ['[>100]0;0.0', null],
+    ['yyyy/m/d h:mm', 'yyyy/m/d'], ['yyyy\\-mm\\-dd\\ h:mm:ss', 'yyyy-mm-dd'], ['ge.m.d', 'yyyy/m/d'], ['d-mmm-yy', 'yyyy/m/d'],
   ]) assert.deepEqual(toFormat(code), { format: want, isSame: false }, code);
   for (const code of Object.values(BUILTIN_FORMATS)) assert.ok(toFormat(code).format === null || readFormat(toFormat(code).format), code);
-  assert.deepEqual([3, 5, 9, 14, 31, 41].map((id) => formatChoice(toFormat(BUILTIN_FORMATS[id]).format)?.name), ['桁区切り', '円', 'パーセント', '日付', '日付（2027年1月4日）', '桁区切り']);
+  assert.deepEqual([3, 5, 9, 14, 31, 41].map((id) => formatChoice(toFormat(BUILTIN_FORMATS[id]).format)?.name), ['桁区切り', '円', 'パーセント', '日付', '日付（2027年1月4日）', undefined]);
 });
 
 test('LibreOffice で作ったxlsxの、書式と大きさ', async () => {
@@ -93,7 +96,7 @@ test('LibreOffice で作ったxlsxの、書式と大きさ', async () => {
   assert.ok(sheet.rows.size <= 4, '行や列の塗りで、セルを作らない');
   assert.deepEqual([sheet.rowInfo.sizeOf(0), sheet.rowInfo.sizeOf(1), sheet.colInfo.sizeOf(0), sheet.colInfo.sizeOf(1)], [40, 26, 140, 104]);
   const lost = Object.fromEntries(losses.map(({ what, cells }) => [what.replace(/（.*/, ''), cells.map(([r, c]) => (c === null ? '' : colName(c)) + (r === null ? '' : r + 1)).join(' ')]));
-  assert.deepEqual([sheet.styleAt(1, 0).italic, lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], lost['隠れている行と列']], [true, undefined, 'B3', 'C']);
+  assert.deepEqual([sheet.styleAt(1, 0).italic, lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], sheet.styleAt(2, 1).format, lost['隠れている行と列']], [true, undefined, undefined, '#,##0;[Red]-#,##0', 'C']);
 });
 
 test('文字の大きさは、ふつうの文字との比で決まる', () => {

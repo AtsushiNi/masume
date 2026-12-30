@@ -53,6 +53,7 @@ test('保存してもう一度開くと、値、式、書式、大きさ、シ�
   run({ name: 'setStyle', range: { top: 43, left: 0, bottom: 43, right: 99 }, style: { fontSize: 10.5 } });
   run({ name: 'setCells', cells: [[45, 0, enterCell(book.sheet(1), 45, 0, '一\n二')]] });
   run({ name: 'setStyle', range: { top: 46, left: 0, bottom: 46, right: 1 }, style: { wrap: true, valign: 'top', align: 'right' } });
+  ['#,##0;[Red]-#,##0', '#,##0;"▲ "#,##0', '_ "¥"* #,##0_ ;_ "¥"* -#,##0_ ;_ "¥"* "-"_ ;_ @_ ', '@', '#,##0,"千円"', '0;-0;', '[Blue]yyyy/m/d', 'General"円"'].forEach((format, i) => run({ name: 'setStyle', range: { top: 48, left: i, bottom: 48, right: i }, style: { format } }));
   run({ name: 'setStyle', range: { top: 0, left: 5, bottom: 9999, right: 5 }, style: { valign: 'middle' } });
 
   const before = whole(book);

@@ -115,8 +115,9 @@ const TEXTS = {
       const code = textOf(how, read, note);
       if (code instanceof CellError || code === '') return code;
       const number = typeof value === 'boolean' ? ERRORS.VALUE : toNumber(value);
-      if (number instanceof CellError || /^(@|general|g\/標準)$/i.test(code)) return toText(value);
       const { format, isSame } = toFormat(code);
+      if (format === null && isSame) return toText(value);
+      if (number instanceof CellError) return isSame ? formatValue(value, format) : toText(value);
       if (!isSame) return fail(note, how, ERRORS.VALUE, `「${shorten(code)}」という表示形式は、まだ読めません。"#,##0" や "yyyy/m/d" のように書きます`);
       return formatValue(number, format) ?? fail(note, what, ERRORS.VALUE, NOT_DATE()[1]);
     },

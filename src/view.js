@@ -51,11 +51,14 @@ function fontOf({ bold, italic, fontSize }) {
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
 
-/** 枠に入る、数の文字。入らないか、日付にできない数なら null */
+/** 枠に入る、数の文字と色（formatLook の形）。入らないか、日付にできない数なら null */
 function numberIn(value, format, fits) {
-  if (!format) return fitNumber(value, fits);
-  const text = formatValue(value, format);
-  return text !== null && fits(text) ? text : null;
+  if (!format) {
+    const text = fitNumber(value, fits);
+    return text === null ? null : { text, color: null, fill: -1 };
+  }
+  const look = formatLook(value, format);
+  return look && fits(look.text) ? look : null;
 }
 
 /** 表をCanvasに描く。見えているセルだけを描く */
@@ -188,7 +191,7 @@ class View {
       const value = sheet.get(row, col);
       g.font = fontOf(style);
       // 折り返すセルは、いまの幅での一番長い行に合わせる。広げない
-      const lines = style.wrap && typeof value === 'string' ? wrappedLines(value, sheet.colInfo.sizeOf(col), style) : [oneLine(sheet.textAt(row, col))];
+      const lines = style.wrap && typeof value === 'string' ? wrappedLines(sheet.textAt(row, col), sheet.colInfo.sizeOf(col), style) : [oneLine(sheet.textAt(row, col))];
       for (const line of lines) widest = Math.max(widest, g.measureText(line).width);
     }
     g.restore();
@@ -290,15 +293,17 @@ class View {
 
   /**
    * 描く値と、描く所。spread は、文字がはみ出して使う列。はみ出さなければ null
-   * @typedef {{ row: number, col: number, value: Value, style: Style, spread: { left: number, right: number }|null, t: number }} Shown
+   * @typedef {{ row: number, col: number, value: Value, style: Style, spread: { left: number, right: number }|null, t: number, color: string|null }} Shown color は、文字の表示形式で決まる色
    * @param {Range} seen @param {Range[]} merged 見えている結合 @param {number} passed 確定したときの動きが始まってからの時間 @returns {Shown[]}
    */
   shownValues(seen, merged, passed) {
     const { sheet, editing } = this;
     const shown = [];
-    const add = (row, col, value, style, t = 1) => {
-      if (value === null || (editing && editing.row === row && editing.col === col)) return;
-      shown.push({ row, col, value, style, t, spread: canSpread(sheet, row, col, value, style) ? this.spread(row, col, value, style) : null });
+    const add = (row, col, own, style, t = 1) => {
+      if (own === null || (editing && editing.row === row && editing.col === col)) return;
+      const look = typeof own === 'string' && style.format ? formatLook(own, style.format) : null;
+      const value = look?.text ?? own;
+      shown.push({ row, col, value, style, t, color: look?.color ?? null, spread: canSpread(sheet, row, col, value, style) ? this.spread(row, col, value, style) : null });
     };
     for (const [row, col] of sheet.cellsIn(seen)) {
       const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
@@ -660,7 +665,7 @@ class View {
   }
 
   /** t は、にじみの進み具合。1 でくっきりする @param {Shown} shown */
-  drawValue({ row, col, value, style, spread, t }) {
+  drawValue({ row, col, value, style, spread, t, color }) {
     const { g } = this;
     const { x, y, w, h } = this.area(row, col);
     g.save();
@@ -668,9 +673,9 @@ class View {
     const isNumber = typeof value === 'number';
     const fits = (text) => g.measureText(text).width <= w - PADDING;
     // 途中で切れた数字は、別の数字に見えてしまう
-    const text = isNumber
-      ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width)))
-      : oneLine(toText(value));
+    const { text, fill, color: own } = isNumber
+      ? numberIn(value, style.format, fits) ?? { text: '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width))), color: null, fill: -1 }
+      : { text: oneLine(toText(value)), color, fill: -1 };
     const lines = style.wrap && typeof value === 'string' ? wrappedLines(value, w, style) : [text];
     const lineH = lineHeight(style.fontSize);
     const top = y + textTop(style.valign, h, lines.length * lineH, lineH);
@@ -680,7 +685,7 @@ class View {
     g.beginPath();
     g.rect(start, y, room - 1, h - 1);
     g.clip();
-    g.fillStyle = style.color ?? THEME.ink;
+    g.fillStyle = own ?? style.color ?? THEME.ink;
     g.textAlign = align;
     const at = this.textAt(align, x, w);
     if (t < 1) {
@@ -691,14 +696,18 @@ class View {
       g.shadowBlur = (1 - clear) * 12;
       g.globalAlpha = 0.3 + 0.7 * clear;
     }
-    for (const [i, line] of lines.entries()) {
+    // 会計の形では、円の記号などを左の端に、数を右の端に書く
+    const parts = fill < 0 ? lines.map((line, i) => ({ line, i, side: align })) : [{ line: text.slice(0, fill), i: 0, side: 'left' }, { line: text.slice(fill), i: 0, side: 'right' }];
+    for (const { line, i, side } of parts) {
+      const at = this.textAt(side, x, w);
+      g.textAlign = side;
       const middle = top + (i + 0.5) * lineH;
       if (middle - lineH > y + h) break; // 高さを決めた行から、はみ出す分
       g.fillText(line, at, middle + 0.5);
       if (!style.underline) continue;
       const { width } = g.measureText(line);
       const pixel = fontPixel(style.fontSize);
-      g.fillRect(at - { left: 0, center: width / 2, right: width }[align], Math.round(middle + pixel * 0.5), width, Math.max(1, Math.round(pixel / 14)));
+      g.fillRect(at - { left: 0, center: width / 2, right: width }[side], Math.round(middle + pixel * 0.5), width, Math.max(1, Math.round(pixel / 14)));
     }
     g.restore();
   }
@@ -1248,10 +1257,18 @@ class Menu {
     this.at = -1; // 選んでいる項目。なければ -1
     element.addEventListener('mousedown', (e) => e.preventDefault());
     element.addEventListener('contextmenu', (e) => e.preventDefault());
-    element.addEventListener('mousemove', (e) => this.choose(this.items.findIndex(({ line }) => line === e.target)));
-    element.addEventListener('mouseleave', () => this.choose(-1));
+    // 止まっているマウスの下に開くと、ブラウザは、動いていないのに mousemove を送ってくる。それで選び直すと、キーで選べなくなる
+    const mouse = { x: -1, y: -1, hasMoved: false };
+    const follow = ({ clientX: x, clientY: y }) => Object.assign(mouse, { x, y, hasMoved: x !== mouse.x || y !== mouse.y });
+    for (const type of ['mousemove', 'mousedown']) addEventListener(type, follow, true);
+    const chooseAt = (e) => this.choose(this.items.findIndex(({ line }) => line === e.target));
+    element.addEventListener('mousemove', (e) => mouse.hasMoved && chooseAt(e));
+    element.addEventListener('mouseleave', (e) => (e.clientX !== mouse.x || e.clientY !== mouse.y) && this.choose(-1));
     // 右ボタンで開いて、そのまま放しただけでは選ばない
-    element.addEventListener('click', () => this.run());
+    element.addEventListener('click', (e) => {
+      chooseAt(e);
+      this.run();
+    });
   }
 
   get isOpen() {

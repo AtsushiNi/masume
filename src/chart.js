@@ -134,7 +134,7 @@ function chartData(sheet, { heading, names, series }) {
       const code = home.styleAt(row, col).format;
       const known = readFormat(code)?.kind === 'number';
       if (known) format ??= code;
-      return [value, known ? formatValue(value, code) : plainNumber(value)];
+      return [value, known ? formatValue(value, code).trim() : plainNumber(value)];
     });
     return { name: nameOf(name), isLost: !cells, values: (cells ?? []).map(([value]) => value), texts: (cells ?? []).map(([, text]) => text) };
   });
@@ -184,12 +184,14 @@ function ticksOf({ low, high, step }) {
 
 /** 目盛りの文字。桁は、目盛りの間隔に合わせる @param {string|null} code 元のセルの表示形式 */
 function tickText(n, step, code) {
-  const { before = '', after = '', percent = false } = readFormat(code) ?? {};
-  const unit = percent ? step * 100 : step;
+  const format = readFormat(code);
+  const { before = '', after = '', percent = false, thousands = 0 } = (n < 0 && format?.minus) || format || {};
+  const shift = (percent ? 2 : 0) - thousands * 3;
+  const unit = step * 10 ** shift;
   let digits = 0;
   while (n !== 0 && digits < 10 && Math.abs(Math.round(unit * 10 ** digits) - unit * 10 ** digits) > 1e-6 * unit * 10 ** digits) digits++;
-  const text = fixedText(Math.abs(n), digits, percent ? 2 : 0).replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ','));
-  return `${n < 0 ? '-' : ''}${before}${text}${percent ? '%' : ''}${after}`;
+  const text = fixedText(Math.abs(n), digits, shift).replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ','));
+  return `${n < 0 && !format?.minus ? '-' : ''}${before}${text}${after}`.trim();
 }
 
 /**

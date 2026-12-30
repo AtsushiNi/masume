@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 
-const { Book, History, formatValue, readFormat, readTyped, readDate, serialOf, dateOf, enterCell, editText, ERRORS, copyBlock, blockToText, textToBlock, pasteCells, shiftDigits, formatChoice } = load(
-  'Book', 'History', 'formatValue', 'readFormat', 'readTyped', 'readDate', 'serialOf', 'dateOf', 'enterCell', 'editText', 'ERRORS', 'copyBlock', 'blockToText', 'textToBlock', 'pasteCells', 'shiftDigits', 'formatChoice',
+const { Book, History, formatValue, formatLook, readFormat, readTyped, readDate, serialOf, dateOf, enterCell, editText, ERRORS, copyBlock, blockToText, textToBlock, pasteCells, shiftDigits, formatChoice, FORMAT_CHOICES } = load(
+  'Book', 'History', 'formatValue', 'formatLook', 'readFormat', 'readTyped', 'readDate', 'serialOf', 'dateOf', 'enterCell', 'editText', 'ERRORS', 'copyBlock', 'blockToText', 'textToBlock', 'pasteCells', 'shiftDigits', 'formatChoice', 'FORMAT_CHOICES',
 );
 
 const box = (top, left, bottom = top, right = left) => ({ top, left, bottom, right });
@@ -158,6 +158,10 @@ test('小数の桁を増やす、減らす', () => {
   assert.equal(shiftDigits(null, 5, 1), '0.0');
   assert.equal(shiftDigits(null, null, 1), '0.0');
   assert.equal(shiftDigits(null, 5, -1), null, '変えるものがない');
+  assert.equal(shiftDigits('#,##0;[Red]-#,##0;"-"', 5, 1), '#,##0.0;[Red]-#,##0.0;"-"', '負の数の書き方も一緒に変わる');
+  assert.equal(shiftDigits('[Red]#,##0.0,"千円"', 5, -1), '[Red]#,##0,"千円"');
+  assert.equal(shiftDigits('#,##0,', 5, 1), '#,##0.0,', '千円単位のまま');
+  assert.equal(shiftDigits('@', 5, 1), '@');
   assert.equal(shiftDigits('yyyy/m/d', 40000, 1), 'yyyy/m/d', '日付は変えない');
 });
 
@@ -170,4 +174,56 @@ test('表示形式の名前は、小数の桁が違っても同じ', () => {
   assert.equal(name('0.0'), '数値');
   assert.equal(name('yyyy/m/d'), '日付');
   assert.equal(name('yy-mm-dd'), null, '一覧にない');
+  assert.deepEqual(['#,##0.0;[Red]-#,##0.0', '#,##0;"▲"#,##0', '"¥"#,##0;"¥"-#,##0', '@', '#,##0;[Blue]-#,##0'].map(name), ['赤いマイナス', '▲のマイナス', '円', '文字', null]);
+});
+
+// 正解は LibreOffice 24.2 の TEXT 関数で確かめた。1つだけ違うのは「5.」（本家は、小数がなくても点を残す）
+test('正の数、負の数、0、文字で、書き方を分ける', () => {
+  const ACCOUNT = '_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ ';
+  for (const [value, code, want] of [
+    [-1234, '#,##0;"▲ "#,##0', '▲ 1,234'], [0, '#,##0;"▲ "#,##0', '0'], [-5, '#,##0;#,##0', '5'], [-5, '0;;', ''], [0, '0;;', ''], [5, '0;;', '5'], [7, ';;;', ''],
+    [-0.4, '#,##0;[Red]-#,##0', '-0'], [-0.4, '0;-0;"-"', '-0'], [0.4, '0;-0;"-"', '0'], [0, '0;-0;"-"', '-'], [-5, '"a";"b"', 'b'],
+    [1234, '#,##0_);(#,##0)', '1,234 '], [-1234, '#,##0_);(#,##0)', '(1,234)'], [-7, '"¥"#,##0;[Red]"¥"-#,##0', '¥-7'], [-0.256, '0%;"▲"0%', '▲26%'], [5, '+0;-0;0', '+5'],
+    [1234, ACCOUNT, ' 1,234 '], [-1234, '_ "¥"* #,##0_ ;_ "¥"* -#,##0_ ;_ "¥"* "-"_ ;_ @_ ', ' ¥-1,234 '], [0, '_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * "-"??_ ;_ @_ ', ' -   '],
+    [1234567, '#,##0,', '1,235'], [1500, '#,##0,"千円"', '2千円'], [499, '#,##0,', '0'], [-499, '#,##0,', '0'], [1234567890, '#,##0,,', '1,235'], [1234567, '0.0,,', '1.2'], [1234, '#,#', '1,234'], [5, '0,0', '05'],
+    [5, '0.##', '5.'], [5.1, '0.##', '5.1'], [5.126, '0.0#', '5.13'], [0.5, '#.##', '.5'], [1234.5, 'General"円"', '1234.5円'], [-3, 'General"名"', '-3名'], [0.256, '0" %"', '0 %'], [0.256, '0 %', '26 %'], [12, '####', '12'], [3, '##0', '3'],
+    ['あ', ACCOUNT, ' あ '], ['あ', '@"様"', 'あ様'], [5, '@"様"', '5'], ['あ', '0;-0;0;"<"@">"', '<あ>'], ['あ', '0;-0;0;', ''], ['あ', '0;-0;0', 'あ'], [-5, '0;"a;b"0', 'a;b5'],
+  ]) {
+    assert.equal(formatValue(value, code), want, `${value} ${code}`);
+  }
+  for (const code of ['0;0;0;0;0', '0;abc', '0;@;0', '0%%', '0#', '[Red]', '""']) assert.equal(readFormat(code), null, code);
+  for (const { code } of FORMAT_CHOICES) assert.ok(code === null || readFormat(code), code);
+});
+
+test('表示形式の色と、左右に分ける所', () => {
+  assert.deepEqual([5, -5].map((v) => formatLook(v, '#,##0;[Red]-#,##0').color), [null, '#ff0000']);
+  assert.deepEqual(formatLook('あ', '0;0;0;[Blue]@'), { text: 'あ', color: '#0000ff', fill: -1 });
+  const cut = (value, code) => {
+    const { text, fill } = formatLook(value, code);
+    return [text.slice(0, fill), text.slice(fill)];
+  };
+  assert.deepEqual(cut(-1234, '_ "¥"* #,##0_ ;_ "¥"* -#,##0_ '), [' ¥', '-1,234 ']);
+  assert.deepEqual(cut(-1234, '"¥"* #,##0'), ['-¥', '1,234']);
+  assert.deepEqual(cut(1234, '#,##0* "円"'), ['1,234', '円']);
+  assert.equal(formatLook(5, '0').fill, -1);
+});
+
+test('「文字」のセルに打つと、001 も 1/4 も =1 も、そのままの文字になる', () => {
+  const t = start();
+  t.format(0, 0, '@');
+  for (const text of ['001', '1/4', '=1+2', '10%', ' a']) {
+    t.type(0, 0, text);
+    assert.deepEqual([t.sheet.get(0, 0), t.text(0, 0), editText(t.sheet, 0, 0)], [text, text, text]);
+  }
+  t.type(0, 0, '');
+  assert.equal(t.sheet.get(0, 0), null);
+  t.type(1, 0, '=1+2');
+  t.format(1, 0, '@');
+  t.type(1, 0, '=1+3');
+  assert.equal(t.sheet.get(1, 0), 4, '前からある式は、直しても式');
+  t.format(2, 0, '@');
+  const block = textToBlock('007\t007\n5\t5');
+  t.format(3, 0, '@');
+  t.history.run({ name: 'setCells', sheet: 1, cells: pasteCells(t.sheet, block, box(2, 0, 3, 1)) });
+  assert.deepEqual([t.sheet.get(2, 0), t.sheet.get(2, 1), t.sheet.get(3, 0), t.sheet.get(3, 1)], ['007', 7, '5', 5], 'ほかのソフトから貼っても、0が消えない');
 });

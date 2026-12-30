@@ -154,10 +154,9 @@ class Sheet {
   /** 折り返すセルの、行の数。文字でなければ1 @param {Range|null} merge セルの結合 */
   lineCount(row, col, style, merge) {
     if (this.getCell(row, col).formula) this.answerRows.add(row);
-    const value = this.get(row, col);
-    if (typeof value !== 'string') return 1;
+    if (typeof this.get(row, col) !== 'string') return 1;
     const { left, right } = merge ?? { left: col, right: col };
-    return wrappedLines(value, this.colInfo.startOf(right + 1) - this.colInfo.startOf(left), style).length;
+    return wrappedLines(this.textAt(row, col), this.colInfo.startOf(right + 1) - this.colInfo.startOf(left), style).length;
   }
 
   /** 式の答えで決めた高さを、調べ直す。どれかのセルが変わったら呼ぶ */

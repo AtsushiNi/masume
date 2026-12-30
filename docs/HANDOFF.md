@@ -43,14 +43,14 @@
 - 30-10 済。結合が1つのセルとして描かれ、選べ、動ける。画面での大きさは `view.area(行, 列)`（`view.rect` は、結合を見ない1セル分）。選択は `Selection`（`selection.js`）が、`selection.sheet` の結合を見て広げる。
 - 30-11 済。結合が、行と列の追加と削除、コピー、切り取りで一緒に動く。行と列は `spliceMerge`（`merges.js`）で、範囲の番地と同じ `splicedEnds` を使う。貼り付けは `pasteChange` が作るものを、命令 `changeMerges` に渡す。できない理由は `pasteProblem`、`cutProblem`、`moveProblem`（`clipboard.js`）で先に調べる。試験は `test/merge-move.test.mjs`
 - 30-12 済。道具の「結合」で、結合と解除ができる（`Input.toggleMerge`）。xlsxの結合は `XlsxCells.readMerges` が読み、`sheetXml` が書く。保存したファイルの結合は、LibreOffice 24.2 でも正しく読めた
-- 30-13 済。30日目「xlsxが開いた」のタスクは全部済で、本人の確認待ち（手順は `TASKS.md`）。通しの試験は `test/scene.test.mjs` と画面の試験。使うのは `test/files/scene.xlsx` で、`scene.fods` を `soffice --headless --convert-to xlsx` で変換したもの。ますめが保存したファイルも、LibreOffice 24.2 で答え、日付、結合が合った
+- 30-13 済。30日目「xlsxが開いた」のタスクは全部済で、本人の確認に合格（2026-12-30）。`main` に取り込み済み。通しの試験は `test/scene.test.mjs` と画面の試験。使うのは `test/files/scene.xlsx` で、`scene.fods` を `soffice --headless --convert-to xlsx` で変換したもの。ますめが保存したファイルも、LibreOffice 24.2 で答え、日付、結合が合った
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
-- 残した版は `releases/`（1、7、12、18、24日目）
+- 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-30日目の本人の確認と、37日目の判断（`TASKS.md` の「判断待ち」）を待つ。判断が出たら、`TASKS.md` に37日目のタスクを書き、`day-30` から `day-37` を切って進める
+37日目の判断（`TASKS.md` の「判断待ち」）を待つ。判断が出たら、`TASKS.md` に37日目のタスクを書き、`day-30` から `day-37` を切って進める
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 

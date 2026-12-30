@@ -99,3 +99,67 @@ function coveredStyles(sheet, range) {
     return styles.idOf({ ...main, ...Object.fromEntries(LINE_ITEMS.map((name, i) => [name, outer[i] ? own[name] ?? main[name] : null])) });
   };
 }
+
+/**
+ * 範囲に引く線。top から left は外のふち、across は中の横の線、down は中の縦の線。書いていない所は変えない。null なら消す
+ * @typedef {{ top?: string|null, right?: string|null, bottom?: string|null, left?: string|null, across?: string|null, down?: string|null }} RangeLines
+ */
+const OUTER_SIDES = ['top', 'right', 'bottom', 'left'];
+const LINE_SIDES = [...OUTER_SIDES, 'across', 'down'];
+
+/** 線の引き方。道具のメニューに、この順に並べる */
+const LINE_CHOICES = [
+  { name: '格子', sides: LINE_SIDES },
+  { name: '外枠', sides: OUTER_SIDES },
+  { name: '内側', sides: ['across', 'down'] },
+  { name: '上の線', sides: ['top'] },
+  { name: '下の線', sides: ['bottom'] },
+  { name: '左の線', sides: ['left'] },
+  { name: '右の線', sides: ['right'] },
+  { name: 'なし', sides: LINE_SIDES, clears: true },
+];
+/** メニューで選べる線。xlsxから来たほかの種類も、描いて保存できる */
+const PEN_KINDS = ['thin', 'medium', 'thick', 'double', 'dotted', 'dashed', 'dashDot', 'hair'];
+
+/** 同じ線を、いくつかの辺に引く @param {string[]} sides @param {string|null} line @returns {RangeLines} */
+const linesOn = (sides, line) => Object.fromEntries(sides.map((side) => [side, line]));
+
+/**
+ * 範囲に線を引くための、書式の変え方。順に setStyle する。
+ * 中の線は、両側のセルに同じものを持たせる。外のふちでは、隣のセルが持つ線を消す。残すと、強いほうが描かれてしまう
+ * @param {Range} range @param {RangeLines} lines @returns {{ range: Range, style: Partial<Style> }[]}
+ */
+function lineSteps(range, lines) {
+  for (const [side, line] of Object.entries(lines)) if (!LINE_SIDES.includes(side) || !isLine(line)) throw new Error(`線にできません：${side} ${line}`);
+  const { top, left, bottom, right } = range;
+  const steps = [];
+  const add = (part, name, line) => {
+    const next = { ...range, ...part };
+    if (line !== undefined && next.top <= next.bottom && next.left <= next.right && inTable(next.top, next.left) && inTable(next.bottom, next.right)) steps.push({ range: next, style: { [name]: line } });
+  };
+  // 列や行をまるごと選んだら、中の線は列や行に付ける。端のセルだけを除くと、1万個のセルを作ることになる
+  const [wholeCols, wholeRows] = [isWholeCols(range), isWholeRows(range)];
+  if (bottom > top) {
+    add(wholeCols ? {} : { bottom: bottom - 1 }, 'lineBottom', lines.across);
+    add(wholeCols ? {} : { top: top + 1 }, 'lineTop', lines.across);
+    if (wholeCols && lines.across !== undefined) add({ bottom: top }, 'lineTop', lines.top ?? null);
+  }
+  if (right > left) {
+    add(wholeRows ? {} : { right: right - 1 }, 'lineRight', lines.down);
+    add(wholeRows ? {} : { left: left + 1 }, 'lineLeft', lines.down);
+    if (wholeRows && lines.down !== undefined) add({ right: left }, 'lineLeft', lines.left ?? null);
+  }
+  // 表の下と右の端のふちは、まるごと選んだときは見に行かない所なので、引かない
+  const outer = [
+    ['top', { bottom: top }, 'lineTop', { top: top - 1, bottom: top - 1 }, 'lineBottom'],
+    ['bottom', { top: bottom }, 'lineBottom', { top: bottom + 1, bottom: bottom + 1 }, 'lineTop'],
+    ['left', { right: left }, 'lineLeft', { left: left - 1, right: left - 1 }, 'lineRight'],
+    ['right', { left: right }, 'lineRight', { left: right + 1, right: right + 1 }, 'lineLeft'],
+  ];
+  for (const [side, edge, name, next, facing] of outer) {
+    if (lines[side] === undefined || (side === 'bottom' && wholeCols) || (side === 'right' && wholeRows)) continue;
+    add(edge, name, lines[side]);
+    add(next, facing, null);
+  }
+  return steps;
+}

@@ -48,14 +48,15 @@
 - 37-2 済。VLOOKUP、XLOOKUP、INDEX、MATCH（`lookup.js`）と、ROUNDUP、ROUNDDOWN、INT、MOD、ABS、CEILING、FLOOR が使える。数だけを受け取る関数は `onNumbers` で1行で足せる。探す列の写しと索引は `Line` が作り、`Answers.memos` に置いて、どこかのセルが変わったら全部捨てる
 - 37-3 済。LEFT、RIGHT、MID、LEN、TRIM、CONCAT、CONCATENATE、TEXT、TODAY、DATE、YEAR、MONTH、DAY、WEEKDAY、EOMONTH が使える（`texts.js`）。TEXT は `toFormat`（`xlsx-styles.js`）と `formatValue` をそのまま使う。TODAY の答えは `Answers.today` にあり、日が変わると、次に `mark` が呼ばれたときに TODAY を使う式（`daily`）を計算し直す。答えが日付になる関数を足したら `DATE_MAKERS` に入れる
 - 37-4 済。長い文字が、空いている隣の上まではみ出す。どの列まで使うかは `spreadOf`、画面の外から入ってくる文字は `spreadingInto`（どちらも `spread.js`、画面に触らない）。描くものは、先に `View.shownValues` が全部集め、線を消してから `drawValue` が描く。寄せは `alignOf` で決める
-- 37-5 済。罫線は、書式の `lineTop`、`lineRight`、`lineBottom`、`lineLeft` に `'thin #c00000'` の形で持つ（`borders.js`。種類は `LINE_KINDS`、読むのは `readLine`）。描く線は `linesIn` が決め、`View.drawLine` が引く。隣のセルの線とぶつかると強いほうが出るので、線を消すときは、隣のセルの同じ所の線も消さないと残る（37-6 で要る）。保存した13種類の線は、LibreOffice でも読めた
+- 37-5 済。罫線は、書式の `lineTop`、`lineRight`、`lineBottom`、`lineLeft` に `'thin #c00000'` の形で持つ（`borders.js`。種類は `LINE_KINDS`、読むのは `readLine`）。描く線は `linesIn` が決め、`View.drawLine` が引く。隣のセルの線とぶつかると強いほうが出るので、線を消すときは、隣のセルの同じ所の線も消さないと残る（命令 `setLines` がする）。保存した13種類の線は、LibreOffice でも読めた
+- 37-6 済。道具の「線」で罫線を引ける。命令は `setLines`（`lines: { bottom: 'double', across: null }` のように、変える辺だけ）で、書式の変え方は `lineSteps`、引き方の一覧は `LINE_CHOICES`（どちらも `borders.js`）。画面は `Input.openLines` と `Input.setLines`、次に引く線は `Input.pen`。メニューの項目には `picture` で小さな絵を付けられる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-6 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-7 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -119,6 +120,7 @@
 ## 気づいたこと
 
 - 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか。シートの切り替え（Mac の Option + ↓、Windows の Alt + PageDown）と、名前を日本語変換で打つこと
+- 人が確かめること（37日目）：罫線のキー（Ctrl/Cmd + Shift + `&` と `_`）が、日本語配列のWindowsとMacで効くか。罫線のあるExcelのファイルを開いて、線の種類と色が合うか
 - 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか。ますめで保存したファイルを本物のExcelで開いて、直す案内が出ず、答え、色、列幅が合うか（XLOOKUP や LET の式も）
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない
 - 画面の試験で、メニューが勝手に閉じて落ちたことが1回だけある（130回近く繰り返しても再現せず）。窓がフォーカスを失ったためとみて、試験中はフォーカスを保つようにした。また起きたら、「メニューを閉じたもの」という行に原因が出る

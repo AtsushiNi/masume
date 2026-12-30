@@ -19,6 +19,11 @@ function formatKey(e) {
   return { Digit1: FORMATS.comma, Digit3: FORMATS.date, Digit4: FORMATS.yen, Digit5: FORMATS.percent }[e.code];
 }
 
+/** 罫線のキー。Ctrl + Shift + & で外枠、Ctrl + Shift + _ でなし。記号の場所は配列で違うので、届いた文字で見る @returns {string|null} 引き方の名前 */
+function linesKey(e) {
+  return { '&': '外枠', _: 'なし' }[e.key] ?? null;
+}
+
 /** 次のシートへ移るキー（1）か、前へ戻るキー（-1）か。Ctrl + PageDown は、ブラウザのタブの切り替えに取られることが多いので、Alt も使う */
 function sheetKey(e) {
   if (e.metaKey || e.shiftKey || e.altKey === e.ctrlKey) return 0;
@@ -43,6 +48,7 @@ class Input {
     this.ripple = null; // 確定したときの動き。始めたときの history.version も持つ
     this.sizing = null; // 幅や高さを変えているときの、行や列
     this.frame = 0;
+    this.pen = 'thin'; // 次に引く罫線の、種類と色
     this.openTool = null; // 最後にメニューを開いた道具
     this.pressedOpen = null;
     this.told = {}; // いま説明を出しているセル
@@ -236,7 +242,7 @@ class Input {
     const single = this.selection.isSingle;
     if (told.sheet === sheet && told.row === row && told.col === col && told.cell === cell && told.single === single && told.version === history.version) return;
     this.told = { sheet, row, col, cell, single, version: history.version };
-    this.tools.show(this.sheet.styleAt(row, col), this.hasMerge);
+    this.tools.show(this.sheet.styleAt(row, col), this.hasMerge, this.pen);
     this.address.textContent = colName(col) + (row + 1);
     this.bar.value = editText(this.sheet, row, col);
     const report = cell?.formula ? inspectFormula(cell.formula, this.sheet.read, this.sheet.loopOf(row, col)) : null;
@@ -301,6 +307,8 @@ class Input {
       return this.openStyleMenu();
     } else if (command && !e.altKey && formatKey(e) !== undefined) {
       this.setStyle({ format: formatKey(e) });
+    } else if (command && !e.altKey && linesKey(e)) {
+      this.setLines(linesKey(e));
     } else if (command && !e.altKey && spliceKey(e)) {
       e.preventDefault(); // ブラウザの拡大と縮小を止める
       return this.spliceByKey(spliceKey(e));
@@ -667,11 +675,39 @@ class Input {
     else if (tool === 'bold') this.setStyle({ bold: !style.bold });
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
+    else if (tool === 'lines') this.openLines(x, y);
     else {
       const { name, items } = this.styleChoices(tool, style);
       this.openTool = tool;
       this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
     }
+  }
+
+  /** 罫線を引く。線の種類と色は、選んであるもの @param {string} name LINE_CHOICES の名前 */
+  setLines(name) {
+    const { sides, clears } = LINE_CHOICES.find((choice) => choice.name === name);
+    this.history.run({ name: 'setLines', sheet: this.sheet.id, range: this.selection.range(), lines: linesOn(sides, clears ? null : this.pen) });
+    this.refresh();
+  }
+
+  /** 罫線のメニュー。種類か色を選ぶと、ここに戻り、続けて引く所を選べる */
+  openLines(x, y) {
+    this.openTool = 'lines';
+    const { kind, color } = readLine(this.pen);
+    const inks = [{ label: '自動', color: null }, ...THEME.inks];
+    const change = (pen) => {
+      this.pen = pen;
+      this.refresh();
+      this.openLines(x, y);
+    };
+    const kinds = PEN_KINDS.map((each) => ({ label: LINE_KINDS[each].name, picture: lineSample(lineText(each, color)), checked: each === kind, run: () => change(lineText(each, color)) }));
+    const colors = inks.map((ink) => ({ ...ink, checked: ink.color === color, run: () => change(lineText(kind, ink.color)) }));
+    const open = (name, items) => this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
+    this.menu.open('罫線', [
+      ...LINE_CHOICES.map(({ name, sides, clears }) => ({ label: name, picture: sidesPicture(clears ? [] : sides), run: () => this.setLines(name) })),
+      { label: `種類：${LINE_KINDS[kind].name}…`, picture: lineSample(this.pen), run: () => open('線の種類', kinds) },
+      { label: `色：${inks.find((ink) => ink.color === color).label}…`, color: color ?? THEME.ink, run: () => open('線の色', colors) },
+    ], x, y, 0);
   }
 
   /** 選んだ範囲に、少しでもかかる結合があるか */
@@ -715,7 +751,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…' };
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

@@ -92,6 +92,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 /* 色の見本 */
 .swatch { display: inline-block; box-sizing: border-box; width: 1em; height: 1em; margin-right: 6px; border: 1px solid var(--line); vertical-align: -0.12em; pointer-events: none; }
 
+/* 罫線の見本 */
+.lines { margin-right: 8px; vertical-align: -0.2em; pointer-events: none; }
+
 /* 数式バー。左に番地、右に式か値 */
 #bar {
   position: fixed;

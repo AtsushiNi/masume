@@ -549,6 +549,36 @@ function swatch(color) {
   return box;
 }
 
+/** 小さな絵。lines は [x1, y1, x2, y2, 線] の並び。線がなければ、薄い線 */
+function linePicture(width, height, lines) {
+  const picture = document.createElementNS(SVG, 'svg');
+  for (const [name, value] of Object.entries({ class: 'lines', width, height, viewBox: `0 0 ${width} ${height}` })) picture.setAttribute(name, value);
+  const draw = (x1, y1, x2, y2, stroke, thick, dash = []) => {
+    const line = document.createElementNS(SVG, 'line');
+    for (const [name, value] of Object.entries({ x1, y1, x2, y2, stroke, 'stroke-width': thick, 'stroke-dasharray': dash.join(' ') })) line.setAttribute(name, value);
+    picture.append(line);
+  };
+  for (const [x1, y1, x2, y2, line] of lines) {
+    const { kind, color } = readLine(line ?? 'thin');
+    const { width: thick, dash } = LINE_KINDS[kind];
+    const ink = line ? color ?? THEME.ink : THEME.line;
+    if (kind !== 'double') draw(x1, y1, x2, y2, ink, thick, dash);
+    else for (const by of [-1, 1]) draw(x1 + (x1 === x2 ? by : 0), y1 + (y1 === y2 ? by : 0), x2 + (x1 === x2 ? by : 0), y2 + (y1 === y2 ? by : 0), ink, 1);
+  }
+  return picture;
+}
+
+/** 線の見本 @param {string} line */
+const lineSample = (line) => linePicture(36, 15, [[0, 7.5, 36, 7.5, line]]);
+
+/** どの辺に引くかの絵 @param {string[]} sides */
+function sidesPicture(sides) {
+  const places = { across: [2, 7.5, 13, 7.5], down: [7.5, 2, 7.5, 13], top: [1, 1.5, 14, 1.5], right: [13.5, 1, 13.5, 14], bottom: [1, 13.5, 14, 13.5], left: [1.5, 1, 1.5, 14] };
+  const isOn = ([side]) => sides.includes(side);
+  const all = Object.entries(places);
+  return linePicture(15, 15, [...all.filter((place) => !isOn(place)), ...all.filter(isOn)].map(([side, place]) => [...place, sides.includes(side) ? 'thin' : null]));
+}
+
 /** 書式の道具の並び。押されたことを伝え、選んだセルの書式を見せるだけ。書式を変えるのは Input */
 class Toolbar {
   constructor(element) {
@@ -566,13 +596,14 @@ class Toolbar {
     }
   }
 
-  /** @param {Style} style @param {boolean} merge 選んだ範囲に、結合があるか */
-  show({ bold, color, fill, align, format }, merge) {
+  /** @param {Style} style @param {boolean} merge 選んだ範囲に、結合があるか @param {string} pen 次に引く罫線 */
+  show({ bold, color, fill, align, format }, merge, pen) {
     const { buttons } = this;
     const pressed = { bold, left: align === 'left', center: align === 'center', right: align === 'right', merge };
     for (const [tool, on] of Object.entries(pressed)) buttons[tool].setAttribute('aria-pressed', String(on));
     buttons.color.firstChild.style.background = color ?? THEME.ink;
     buttons.fill.firstChild.style.background = fill ?? '';
+    buttons.lines.firstChild.style.background = readLine(pen).color ?? THEME.ink;
     buttons.format.textContent = formatChoice(format)?.name ?? 'そのほか';
   }
 }
@@ -952,8 +983,8 @@ class Menu {
   }
 
   /**
-   * checked は、いま選ばれている項目か。color は、色の見本。どちらも、要る項目だけに付ける
-   * @param {string} name @param {{ label: string, run: () => void, checked?: boolean, color?: string|null }[]} items
+   * checked は、いま選ばれている項目か。color は色の見本、picture は小さな絵。どれも、要る項目だけに付ける
+   * @param {string} name @param {{ label: string, run: () => void, checked?: boolean, color?: string|null, picture?: Element }[]} items
    */
   open(name, items, x, y, at = -1) {
     this.element.setAttribute('aria-label', name);
@@ -962,6 +993,7 @@ class Menu {
       line.setAttribute('role', 'checked' in item ? 'menuitemradio' : 'menuitem');
       if ('checked' in item) line.setAttribute('aria-checked', String(item.checked));
       if ('color' in item) line.append(swatch(item.color));
+      if (item.picture) line.append(item.picture);
       line.append(item.label);
       return { ...item, line };
     });

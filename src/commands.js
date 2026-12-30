@@ -45,6 +45,15 @@ const COMMANDS = {
     return COMMANDS.setCells(book, { sheet: id, ...restyle(book.sheet(id), range, book.styles.changer(style)) });
   },
 
+  /** 範囲に罫線を引く。lines は、変える辺だけ。例：{ bottom: 'double', across: null }。隣のセルが持つ、同じ所の線も替わる @param {{ sheet: number, range: Range, lines: RangeLines }} command */
+  setLines(book, { sheet: id, range, lines }) {
+    if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');
+    const steps = lineSteps(range, lines);
+    const back = steps.map((step) => COMMANDS.setStyle(book, { sheet: id, ...step })).filter(Boolean).reverse();
+    if (!back.length) return null;
+    return { name: 'setCells', sheet: id, ...Object.fromEntries(['cells', 'rows', 'cols'].map((part) => [part, back.flatMap((command) => command[part])])) };
+  },
+
   /** sizes は [行, 高さ] の並び。null なら、ふつうの高さに戻す */
   setRowInfo(book, { sheet: id, sizes }) {
     return COMMANDS.setCells(book, { sheet: id, cells: [], rows: resize(book.sheet(id).rowInfo, sizes) });

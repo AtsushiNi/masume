@@ -59,13 +59,14 @@
 - 37-13 済。デザインは `float.design`（`fude`、`sumi`、`chiyo`、`plain`、`night`。名前は `DESIGNS`、読むのは `designOf`。なければ筆）。色は `designTheme(THEME, design)` で替え（夜だけが違う。色は `style.css` の `--night-…`）、棒は `paintBar`、柄は `paintPattern`、選ぶときの絵は `paintSample`（どれも `designs.js`、画面に触らない）。選ぶメニューは `Input.openDesigns(float, x, y)` で、図形にもそのまま使える。題は `float.title`（なければ自動）。題と範囲を打つ箱は `Input.editChart` と `Notice.form`、打った番地を読むのは `typedRefs`（`chart.js`）
 - 37-14 済。図形は `shapes.js`（画面に触らない）。種類は `SHAPES`（`rect`、`oval`、`line`、`arrow`、`balloon`）で、`FLOAT_KINDS` にも同じ名前で入る。設定は `text`、`stroke`、`fill`（`'none'` なら塗らない）、`design`、線の向きの `flipX` と `flipY`。線は `w` か `h` が 0 になることがある。端を引いた形は `stretchedLine`、つかむ角は `handleOf`、押せる所は種類ごとの `isHit`。足すのも設定も、道具の「図」（`data-tool="chart"`、`Input.openFigures`）。文字を打つ欄は `Note`（`view.js`、`#note`）で、`Input.commit` が一緒に終える。幅で折り返す `wrapText` は、セルの折り返し（37-16）にも使える
 - 37-15 済。書式に `italic`、`underline`、`fontSize`（ポイント。null なら 11）を足した。画面での大きさは `fontPixel`、1行入る高さは `heightFor`（`styles.js`）、書体は `fontOf(style)`（`view.js`）。セルの文字を測るか描くときは、必ず `fontOf` を使う。行の高さは `sheet.heightOf(行)` が中身から決め、`Lines.sizeOf` は「手で決めた高さ、中身で決まる高さ、ふつうの高さ」の順に見る。覚えた高さは `sheet.forgetHeight(行)` で捨てる（セルの書式、行と列の情報、結合が変わったときは、もう呼んでいる）。折り返し（37-16）で文字の中身や列幅も高さに関わるようになったら、`heightOf` に足し、`setCell` で値が変わったときも捨てる。文字の幅を測るのは画面の仕事なので、測る関数を渡す形にする。保存したファイルの大きさ、斜体、下線は、LibreOffice でも読めた（行の高さは、開いたソフトが文字に合わせて決め直す）
+- 37-16 済。書式に `wrap`（折り返す）と `valign`（`'top'`、`'middle'`、null は下）を足した。折り返しは `wrap.js`（画面に触らない）の `wrappedLines(文字, セルの幅, 書式)` で、描くのも行の高さもこれを使い、前の答えを覚えている。文字の幅は `textMeter.widthOf` で測り、画面では `view.js` が本物の書体に替える（テストでは全角1、半角0.5）。文字の始まる高さは `textTop`。行の高さは `sheet.heightOf`。式の答えで決めた行は `sheet.answerRows` に入り、どこかのセルが変わると `Answers.mark` が捨てる。改行のある文字に折り返しを付けるのは `withFormat`。セルの編集欄と数式バーは `<textarea>` になった（改行は `Input.breakLine`、欄を広げるのは `Input.place`）。画面の試験の `pressAt` は、どの部分でも使える所へ移した。保存した折り返しと寄せは、LibreOffice でも読めた
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-16 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-17 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -138,6 +139,7 @@
 - 道具の並びは、幅1000ピクセルの窓でいっぱい（空きは約20ピクセル）。もうボタンは足せない。37-16 からは、いまのメニューに入れるか、「左、中央、右」を1つのメニューにまとめるか、2段にする。並びの見た目は本人と決めたものなので、大きく変えるなら聞く
 - 人が確かめること（37日目）：Ctrl/Cmd + I と U が、本物のブラウザで、ページのソースなどに取られないか。いろいろな書類で、大きい文字の行の高さが本家に近いか
 - 人が確かめること（37日目）：図形の文字を、日本語変換で打てるか。Mac の Option + Enter と、Windows の Alt + Enter で改行できるか
+- 人が確かめること（37日目）：セルと数式バーで、Mac の Option + Enter と Windows の Alt + Enter で改行できるか。日本語変換が、編集欄を `<textarea>` に替えたあとも崩れないか。高くした行の文字が下に付くのが、好みに合うか（30日目までは真ん中）
 - 人が確かめること（37日目）：並べ替えで、式の番地と罫線が、本家と同じになるか
 - 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか。ますめで保存したファイルを本物のExcelで開いて、直す案内が出ず、答え、色、列幅が合うか（XLOOKUP や LET の式も）
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない

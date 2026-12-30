@@ -81,6 +81,26 @@ class Book {
   named(name) {
     return this.sheets.find((s) => sameName(s.name, name)) ?? null;
   }
+
+  /**
+   * 全部のシートの、条件付き書式を書き換えた結果。まだ書き込まない
+   * @param {(rule: Rule, home: Sheet) => Rule|null} change null なら、なくす @returns {[number, readonly Rule[]][]} 変わるシートの番号と、新しい並び
+   */
+  changedRules(change) {
+    return this.sheets.map((home) => [home, home.rules.map((rule) => change(rule, home))])
+      .filter(([home, rules]) => rules.some((rule, i) => rule !== home.rules[i]))
+      .map(([home, rules]) => [home.id, rules.filter(Boolean)]);
+  }
+
+  /** changedRules の形の並びを書き込む。命令だけが呼ぶ @returns 書き込む前の並び。同じ形 */
+  putRules(changes) {
+    return changes.map(([id, rules]) => {
+      const sheet = this.sheet(id);
+      const old = sheet.rules;
+      sheet.rules = rules;
+      return [id, old];
+    });
+  }
 }
 
 const MAX_NAME = 31; // 本家と同じ

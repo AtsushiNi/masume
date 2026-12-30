@@ -31,7 +31,7 @@ test('画像やグラフなど、読まないものを見つける', async () =>
     '_rels/.rels': rels(['officeDocument', 'w.xml']),
     'w.xml': `<workbook xmlns:r="${REL}"><sheets><sheet name="隠" state="veryHidden" r:id="r1"/><sheet name="表" r:id="r0"/></sheets><definedNames><definedName name="_xlnm.Print_Area">a</definedName><definedName name="税率">a</definedName></definedNames></workbook>`,
     '_rels/w.xml.rels': rels(['worksheet', 's.xml'], ['worksheet', 't.xml'], ['vbaProject', 'v.bin']),
-    's.xml': '<worksheet><sheetViews><sheetView><pane ySplit="1" state="frozen"/></sheetView></sheetViews><sheetData/><autoFilter ref="A1"/><mergeCells/><conditionalFormatting/><conditionalFormatting/><dataValidations/><hyperlinks/></worksheet>',
+    's.xml': '<worksheet><sheetViews><sheetView><pane ySplit="1" state="frozen"/></sheetView></sheetViews><sheetData/><autoFilter ref="A1"/><mergeCells/><conditionalFormatting/><dataValidations/><hyperlinks/></worksheet>',
     't.xml': '<worksheet><sheetViews><sheetView><pane state="split"/></sheetView></sheetViews><sheetData/></worksheet>',
     '_rels/s.xml.rels': rels(['drawing', 'd.xml'], ['pivotTable', 'p.xml'], ['comments', 'c.xml'], ['hyperlink', 'http://example.com', 'TargetMode="External"'], ['drawing', 'none.xml']),
     'd.xml': '<x:wsDr><x:sp/></x:wsDr>',
@@ -39,7 +39,7 @@ test('画像やグラフなど、読まないものを見つける', async () =>
   }));
   assert.equal(first, 1, '最初に見せるのは、隠れていないシート');
   assert.deepEqual(lost.slice(0, 3), ['隠れているシート「隠」（見えるようにしました）', 'マクロ（VBA）', '範囲に付けた名前']);
-  assert.deepEqual(lost.slice(3), ['フィルター', '条件付き書式', '入力の決まり（入力規則）', 'リンク', 'ウィンドウ枠の固定', '画像', 'グラフ', '図形', 'ピボットテーブル', 'コメント'].map((s) => `${s}（シート「表」）`));
+  assert.deepEqual(lost.slice(3), ['フィルター', '入力の決まり（入力規則）', 'リンク', 'ウィンドウ枠の固定', '画像', 'グラフ', '図形', 'ピボットテーブル', 'コメント'].map((s) => `${s}（シート「表」）`));
 });
 
 test('Bookを取り替えると、取り消しの列は空になり、版の番号は進む', () => {

@@ -26,7 +26,7 @@ const DAYS_1904 = 1462; // 1904年から数える日付と、1900年から数え
 
 /** シートの中の、読まないもの。要素の名前ごと */
 const SKIPPED = {
-  conditionalFormatting: '条件付き書式', dataValidations: '入力の決まり（入力規則）', autoFilter: 'フィルター', hyperlinks: 'リンク', sheetProtection: 'シートの保護',
+  dataValidations: '入力の決まり（入力規則）', autoFilter: 'フィルター', hyperlinks: 'リンク', sheetProtection: 'シートの保護',
 };
 /** シートや図から行ける部品の、読まないもの。部品の種類ごと */
 const SKIPPED_PARTS = {
@@ -206,6 +206,7 @@ class XlsxCells {
     this.readCols(sheet, doc.documentElement);
     const lastCol = this.readCells(sheet, childNamed(doc.documentElement, 'sheetData'));
     this.readMerges(sheet, childNamed(doc.documentElement, 'mergeCells'));
+    this.readRules(sheet, doc.documentElement);
     for (const thing of await this.skippedIn(doc.documentElement, path)) this.lost.push(`${thing}（シート「${sheet.name}」）`);
     const cut = { sheet: sheet.name, rows: Math.max(0, sieve.lastCut - MAX_ROWS), cols: Math.max(0, lastCol + 1 - MAX_COLS) };
     if (cut.rows || cut.cols) this.cuts.push(cut);
@@ -227,6 +228,30 @@ class XlsxCells {
       }
       sheet.merges.add(range);
     }
+  }
+
+  /** 条件付き書式。ほかのシートを読む条件は、終わりの extLst の中に、少し違う形で入っている @param {Sheet} sheet @param {Element} root */
+  readRules(sheet, root) {
+    const found = [];
+    for (const group of [...childrenNamed(root, 'conditionalFormatting'), ...childrenNamed(root, 'extLst').flatMap((more) => elements(more, 'conditionalFormatting'))]) {
+      const ranges = (group.getAttribute('sqref') ?? childNamed(group, 'sqref')?.textContent ?? '').trim().split(/\s+/).map((ref) => rangeNamed(ref.includes(':') ? ref : `${ref}:${ref}`)).filter((range) => range && inTable(range.top, range.left));
+      if (!ranges.length) continue;
+      for (const node of childrenNamed(group, 'cfRule')) {
+        const look = this.styles.dxfs[Number(node.getAttribute('dxfId') ?? -1)] ?? this.styles.readDxf(childNamed(node, 'dxf'));
+        const { row, col } = anchorOf(ranges);
+        const values = [...childrenNamed(node, 'formula'), ...childrenNamed(node, 'f')].map((part) => `=${cleanFormula(unescapeText(part.textContent))}`);
+        const { rule, problem } = readRule(node, values);
+        const unknown = rule?.values?.map((text) => this.unknownIn(sheet, text, false)) ?? [];
+        if (!rule || unknown.includes(null)) {
+          this.lose(`書式「条件付きの${problem ?? '読めない式'}」`, sheet, row, col);
+          continue;
+        }
+        for (const what of unknown.flatMap((set) => [...set])) this.lose(what, sheet, row, col);
+        for (const what of look.lost) this.lose(`書式「条件付きの${what}」`, sheet, row, col);
+        found.push([Number(node.getAttribute('priority') ?? 0), { ...rule, ranges, style: look.style, ...(isOn(node.getAttribute('stopIfTrue')) ? { stops: true } : {}) }]);
+      }
+    }
+    sheet.rules = Object.freeze(found.sort(([a], [b]) => a - b).map(([, rule]) => checkedRule(rule)));
   }
 
   /** シートにあるもののうち、読まないもの @param {Element} root @returns {Promise<Set<string>>} */

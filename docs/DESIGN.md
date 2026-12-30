@@ -145,7 +145,8 @@ PLAN.md には、シートを切り替える画面がどの場面にも書かれ
 | 30 | `mergeCells` `unmergeCells` | sheet、範囲 |
 | 37 | `setLines` | sheet、範囲、辺ごとの線 |
 | 37 | `addFloat` `deleteFloat` `setFloat` `orderFloat` | sheet、番号（`id`）、設定か、変える項目（`change`）、重なりの順（`at`） |
-| 37 | `sortRows` `setFilter` `setRule` | sheet、範囲、設定 |
+| 37 | `sortRows` `setFilter` | sheet、範囲、設定 |
+| 37 | `setRules` | sheet、条件付き書式の並びの全部（強い順） |
 
 - いまの `setCell` は `setCells` に置き換える。1セルの入力も、1万セルの貼り付けも、同じ命令になる
 - 命令は、先に全部を確かめてから書き始める。途中で失敗して半分だけ変わることを防ぐ

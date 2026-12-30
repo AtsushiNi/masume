@@ -82,6 +82,8 @@ class Sheet {
     this.merges = new Merges();
     /** 浮かぶもの（グラフと図形）。後ろにあるものから順。変えるときは、並びごと差し替える @type {readonly Float[]} */
     this.floats = [];
+    /** 条件付き書式。強いものから順。変えるときは、並びごと差し替える @type {readonly Rule[]} */
+    this.rules = [];
   }
 
   get styles() {

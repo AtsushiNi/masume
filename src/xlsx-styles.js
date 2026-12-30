@@ -137,6 +137,8 @@ class XlsxStyles {
     this.formats = [];
     /** 書式の番号ごと @type {Look[]} */
     this.looks = [];
+    /** 条件付き書式で使う書式 @type {Look[]} */
+    this.dxfs = [];
     /** ふつうの文字の、数字1つの幅。列幅はこれで数える */
     this.digit = 7;
     if (theme) this.readTheme(theme);
@@ -159,6 +161,7 @@ class XlsxStyles {
     if (custom) this.indexed = INDEXED.map((color, i) => this.hex(childrenNamed(custom, 'rgbColor')[i + 8]?.getAttribute('rgb')) ?? color);
     const codes = new Map(childrenNamed(childNamed(root, 'numFmts'), 'numFmt').map((node) => [node.getAttribute('numFmtId'), node.getAttribute('formatCode')]));
     const [fonts, fills, borders] = ['fonts', 'fills', 'borders'].map((name) => Array.from(childNamed(root, name)?.children ?? []));
+    this.dxfs = childrenNamed(childNamed(root, 'dxfs'), 'dxf').map((node) => this.readDxf(node));
     const usual = this.readFont(fonts[0]);
     this.digit = usual.digit;
     for (const xf of childrenNamed(childNamed(root, 'cellXfs'), 'xf')) {
@@ -178,6 +181,28 @@ class XlsxStyles {
       this.formats.push(code);
       this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, wrap: place.wrap, valign: place.valign, format, italic: font.italic, underline: font.underline, fontSize: scaledSize(font.size, usual.size), ...border.lines }, lost });
     }
+  }
+
+  /** 条件付き書式の書式。書いてある項目だけを変える @param {Element|null} node @returns {Look} */
+  readDxf(node) {
+    const [font, fill, border, number] = ['font', 'fill', 'border', 'numFmt'].map((name) => childNamed(node, name));
+    const style = {};
+    const lost = [];
+    if (font) {
+      const read = this.readFont(font);
+      for (const [name, tag] of [['bold', 'b'], ['italic', 'i'], ['underline', 'u']]) if (childNamed(font, tag)) style[name] = read[name];
+      if (childNamed(font, 'color')) style.color = this.readColor(childNamed(font, 'color'));
+      lost.push(...read.lost);
+    }
+    const pattern = childNamed(fill, 'patternFill');
+    // ここだけは、塗りの色が bgColor に入っている
+    const paint = childNamed(pattern, 'bgColor') ?? childNamed(pattern, 'fgColor');
+    const type = pattern?.getAttribute('patternType') ?? 'solid';
+    if (paint && type === 'solid') style.fill = this.readColor(paint);
+    else if (fill && type !== 'none') lost.push('模様の塗り');
+    if (['left', 'right', 'top', 'bottom'].some((name) => (childNamed(childNamed(border, name) ? border : null, name)?.getAttribute('style') ?? 'none') !== 'none')) lost.push('罫線');
+    if (number) lost.push('表示形式');
+    return { style, lost };
   }
 
   /** ARGB か RGB @returns {string|null} */
@@ -230,6 +255,33 @@ class XlsxStyles {
     if (type === 'solid') return { color: this.readColor(childNamed(pattern, 'fgColor')), lost: [] };
     return { color: null, lost: type !== 'none' || childNamed(node, 'gradientFill') ? ['模様の塗り'] : [] };
   }
+}
+
+const FILE_OPS = { lessThan: '<', lessThanOrEqual: '<=', equal: '=', notEqual: '<>', greaterThanOrEqual: '>=', greaterThan: '>', between: 'between', notBetween: 'outside' };
+/** 条件の種類の名前と、ますめの条件 */
+const FILE_RULES = {
+  containsText: { kind: 'text', op: 'contains' }, notContainsText: { kind: 'text', op: 'lacks' }, beginsWith: { kind: 'text', op: 'begins' }, endsWith: { kind: 'text', op: 'ends' },
+  containsBlanks: { kind: 'blank', op: 'is' }, notContainsBlanks: { kind: 'blank', op: 'not' }, containsErrors: { kind: 'error', op: 'is' }, notContainsErrors: { kind: 'error', op: 'not' },
+  duplicateValues: { kind: 'repeat', op: 'same' }, uniqueValues: { kind: 'repeat', op: 'unique' },
+};
+/** 読まない条件 */
+const SKIPPED_RULES = { colorScale: '色の濃淡', dataBar: 'データバー', iconSet: 'アイコン', aboveAverage: '平均との比較', timePeriod: '日付の期間' };
+
+/** xlsxの条件を、ますめの条件に直す。範囲と書式は入れない @param {Element} node @param {string[]} values 条件の式 @returns {{ rule: object|null, problem?: string }} problem は、読めない種類の名前 */
+function readRule(node, values) {
+  const type = node.getAttribute('type') ?? '';
+  const op = FILE_OPS[node.getAttribute('operator')];
+  const rank = Number(node.getAttribute('rank') ?? 10);
+  if (type === 'cellIs' && op && values.length >= (op === 'between' || op === 'outside' ? 2 : 1)) return { rule: { kind: 'cell', op, values: values.slice(0, op === 'between' || op === 'outside' ? 2 : 1) } };
+  if (type === 'expression' && values.length) return { rule: { kind: 'formula', values: values.slice(0, 1) } };
+  if (type === 'top10' && Number.isInteger(rank) && rank >= 1 && rank <= 1000) return { rule: { kind: 'rank', op: isOn(node.getAttribute('bottom')) ? 'bottom' : 'top', count: rank, ...(isOn(node.getAttribute('percent')) ? { percent: true } : {}) } };
+  const known = Object.hasOwn(FILE_RULES, type) ? FILE_RULES[type] : null;
+  const text = node.getAttribute('text');
+  if (known?.kind === 'text') {
+    if (text) return { rule: { ...known, text } };
+    return values.length ? { rule: { kind: 'formula', values: values.slice(0, 1) } } : { rule: null, problem: '文字の条件' }; // セルの文字を探す条件は、式だけで書かれる
+  }
+  return known ? { rule: { ...known } } : { rule: null, problem: SKIPPED_RULES[type] ?? '読めない条件' };
 }
 
 /** @param {Element|null} node @returns {{ align: Style['align'], wrap: boolean, valign: Style['valign'], lost: string[] }} */

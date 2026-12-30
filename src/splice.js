@@ -27,8 +27,8 @@ function splicedEnds(low, high, at, count, limit) {
 }
 
 /**
- * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）。merges は、結合の全部。floats は、浮かぶもの（Book.changedFloats の形）
- * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][], merges: Range[], floats: [number, readonly Float[]][] }} Restore
+ * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）。merges は、結合の全部。floats は、浮かぶもの（Book.changedFloats の形）、rules は、条件付き書式（Book.changedRules の形）
+ * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][], merges: Range[], floats: [number, readonly Float[]][], rules: [number, readonly Rule[]][] }} Restore
  *
  * @param {Sheet} sheet @param {'row'|'col'} axis
  * @param {Restore|null} restore 取り消しとやり直しでは、式を直さず、これを書き戻す
@@ -59,6 +59,10 @@ function spliceLines(sheet, axis, at, count, restore = null) {
   const floats = restore?.floats ?? book.changedFloats((float, home) => {
     const next = home === sheet ? spliceFloat(float, axis, at, count) : float;
     return rewriteFloat(next, (text) => spliceFormula(text, axis, at, count, (ref) => pointsTo(ref, sheet, home)));
+  });
+  const rules = restore?.rules ?? book.changedRules((rule, home) => {
+    const points = (ref) => pointsTo(ref, sheet, home);
+    return home === sheet ? spliceRule(rule, axis, at, count, points) : rewriteRule(rule, (text) => spliceFormula(text, axis, at, count, points));
   });
   if (restore) {
     for (const item of after) {
@@ -92,5 +96,5 @@ function spliceLines(sheet, axis, at, count, restore = null) {
   sheet.forgetHeight(null);
   for (const [row, col, cell] of after) sheet.setCell(row, col, cell);
   for (const [n, info] of infos) lines.set(n, info);
-  return { cells: before, infos: infosBefore, others: book.putCells(others), merges, floats: book.putFloats(floats) };
+  return { cells: before, infos: infosBefore, others: book.putCells(others), merges, floats: book.putFloats(floats), rules: book.putRules(rules) };
 }

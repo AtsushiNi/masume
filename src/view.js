@@ -187,7 +187,7 @@ class View {
     for (const [row] of sheet.cellsIn({ top: 0, left: col, bottom: MAX_ROWS - 1, right: col })) {
       const merge = sheet.merges.at(row, col);
       if (sheet.get(row, col) === null || (merge && merge.left !== merge.right)) continue;
-      const style = sheet.styleAt(row, col);
+      const style = lookAt(sheet, row, col);
       const value = sheet.get(row, col);
       g.font = fontOf(style);
       // 折り返すセルは、いまの幅での一番長い行に合わせる。広げない
@@ -256,7 +256,7 @@ class View {
     for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, bodyTop, 1, corner.y + corner.h - bodyTop);
     for (let r = first.row; r <= last.row; r++) {
       for (let c = first.col; c <= last.col; c++) {
-        const { fill } = sheet.styleAt(r, c);
+        const { fill } = lookAt(sheet, r, c);
         if (!fill || (merged.length && sheet.merges.at(r, c))) continue;
         const { x, y, w, h } = this.rect(r, c);
         g.fillStyle = fill;
@@ -264,7 +264,7 @@ class View {
       }
     }
     for (const merge of merged) {
-      const { fill } = sheet.styleAt(merge.top, merge.left);
+      const { fill } = lookAt(sheet, merge.top, merge.left);
       const { x, y, w, h } = this.box(merge);
       g.fillStyle = fill ?? THEME.paper;
       if (fill) g.fillRect(x - 1, y - 1, w + 1, h + 1);
@@ -309,13 +309,13 @@ class View {
       const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
       const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
       // 墨が届くまでは、前の値を見せておく
-      if (t >= 0) add(row, col, sheet.get(row, col), sheet.styleAt(row, col), Math.min(1, t));
+      if (t >= 0) add(row, col, sheet.get(row, col), lookAt(sheet, row, col), Math.min(1, t));
       else if (sheet.get(row, col) !== null) add(row, col, moving.was.value, moving.was.style);
     }
     // 左上のセルが画面の外にある結合
-    for (const { top, left } of merged) if (top < seen.top || left < seen.left) add(top, left, sheet.get(top, left), sheet.styleAt(top, left));
+    for (const { top, left } of merged) if (top < seen.top || left < seen.left) add(top, left, sheet.get(top, left), lookAt(sheet, top, left));
     // 画面の外から、文字がはみ出してくるセル
-    for (const [row, col] of spreadingInto(sheet, seen)) add(row, col, sheet.get(row, col), sheet.styleAt(row, col));
+    for (const [row, col] of spreadingInto(sheet, seen)) add(row, col, sheet.get(row, col), lookAt(sheet, row, col));
     return shown;
   }
 
@@ -341,7 +341,7 @@ class View {
     const { g, sheet } = this;
     g.fillStyle = THEME.paper;
     for (let col = left + 1; col <= right; col++) {
-      if (sheet.styleAt(row, col - 1).fill || sheet.styleAt(row, col).fill) continue;
+      if (lookAt(sheet, row, col - 1).fill || lookAt(sheet, row, col).fill) continue;
       const { x, y, h } = this.rect(row, col);
       g.fillRect(x - 1, y, 1, h - 1);
     }

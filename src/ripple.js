@@ -12,7 +12,7 @@ const MAX_STEP = 3; // これより先は、3段目と同時に動かす
 /** 範囲の中の、いまの値と書式。変える前に取っておく @param {Range} range @returns {Map<number, Look>} */
 function looksIn(sheet, range) {
   const looks = new Map();
-  for (const [row, col] of sheet.cellsIn(range)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: sheet.styleAt(row, col) });
+  for (const [row, col] of sheet.cellsIn(range)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: lookAt(sheet, row, col) });
   return looks;
 }
 
@@ -29,7 +29,7 @@ function rippleOf(sheet, range, before, typed) {
   };
   for (const [row, col] of sheet.cellsIn(range)) {
     const key = keyOf(row, col);
-    if (!compare(key, before.get(key) ?? { value: null, style: sheet.styleAt(row, col) }, sheet.get(row, col))) return null;
+    if (!compare(key, before.get(key) ?? { value: null, style: lookAt(sheet, row, col) }, sheet.get(row, col))) return null;
   }
   for (const [key, was] of before) {
     const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];

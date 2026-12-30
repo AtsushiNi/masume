@@ -142,7 +142,3 @@ test('幅と高さ', async () => {
   assert.deepEqual((await sizes('<sheetFormatPr defaultColWidth="8.68"/>'))[0], [104, 104, 104, 104]);
   await assert.rejects(sheetOf('<cols><col min="0" max="1"/></cols>'), (e) => e instanceof FileError);
 });
-
-test('条件付き書式は、読めなかったものに入れる', async () => {
-  assert.deepEqual((await sheetOf('<sheetData/><conditionalFormatting sqref="A1"/>')).lost, ['条件付き書式（シート「表」）']);
-});

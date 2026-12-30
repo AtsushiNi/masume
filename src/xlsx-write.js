@@ -103,6 +103,7 @@ class StyleSheetWriter {
     this.fills = new Map(['none', 'gray125'].map((type, i) => [`<patternFill patternType="${type}"/>`, i])); // この2つは、必ず要る
     this.borders = new Map([[this.border({}), 0]]);
     this.formats = new Map();
+    this.dxfs = []; // 条件付き書式で使う書式
     this.idOf(0);
   }
 
@@ -110,6 +111,15 @@ class StyleSheetWriter {
   idOf(style) {
     if (!this.known.has(style)) this.known.set(style, this.xfs.push(this.xf(this.styles.list[style])) - 1);
     return this.known.get(style);
+  }
+
+  /** 条件付き書式の書式 @param {Partial<Style>} style @returns {number} */
+  dxfOf({ bold, italic, underline, color, fill }) {
+    const flag = (tag, on, off = `<${tag} val="0"/>`) => (on === undefined ? '' : on ? `<${tag}/>` : off);
+    const font = `${flag('b', bold)}${flag('i', italic)}${flag('u', underline, '<u val="none"/>')}${color ? `<color ${argb(color)}/>` : ''}`;
+    const xml = `<dxf>${font ? `<font>${font}</font>` : ''}${fill ? `<fill><patternFill patternType="solid"><fgColor ${argb(fill)}/><bgColor ${argb(fill)}/></patternFill></fill>` : ''}</dxf>`;
+    const known = this.dxfs.indexOf(xml);
+    return known < 0 ? this.dxfs.push(xml) - 1 : known;
   }
 
   /** @param {Partial<Style>} style */
@@ -151,6 +161,7 @@ class StyleSheetWriter {
       list('cellStyleXfs', [`${plain}/>`]),
       list('cellXfs', this.xfs),
       list('cellStyles', ['<cellStyle name="Normal" xfId="0" builtinId="0"/>']),
+      this.dxfs.length ? list('dxfs', this.dxfs) : '',
     ].join('')}</styleSheet>`;
   }
 }
@@ -207,7 +218,28 @@ class XlsxWriter {
     const merges = Array.from(sheet.merges.list, ({ top, left, bottom, right }) => `<mergeCell ref="${colName(left)}${top + 1}:${colName(right)}${bottom + 1}"/>`);
     return `<worksheet xmlns="${MAIN_NS}"><sheetViews><sheetView${isShown ? ' tabSelected="1"' : ''} workbookViewId="0"/></sheetViews>`
       + `<sheetFormatPr defaultColWidth="${COL_W / FILE_DIGIT}" defaultRowHeight="${ROW_H / POINT}" customHeight="1"/>`
-      + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}</worksheet>`;
+      + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${this.rulesXml(sheet)}</worksheet>`;
+  }
+
+  /** 条件付き書式。文字や空白の条件には、同じ意味の式も添える決まり @param {Sheet} sheet */
+  rulesXml(sheet) {
+    return sheet.rules.map((rule, i) => {
+      const { kind, op, ranges, style, stops, text, count, percent } = rule;
+      const place = ({ top, left, bottom, right }) => `${colName(left)}${top + 1}${top === bottom && left === right ? '' : `:${colName(right)}${bottom + 1}`}`;
+      const { row, col } = anchorOf(ranges);
+      const at = colName(col) + (row + 1);
+      const quoted = text === undefined ? '' : `"${text.replaceAll('"', '""')}"`;
+      const own = {
+        contains: `NOT(ISERROR(SEARCH(${quoted},${at})))`, lacks: `ISERROR(SEARCH(${quoted},${at}))`, begins: `LEFT(${at},LEN(${quoted}))=${quoted}`, ends: `RIGHT(${at},LEN(${quoted}))=${quoted}`,
+        'blank is': `LEN(TRIM(${at}))=0`, 'blank not': `LEN(TRIM(${at}))>0`, 'error is': `ISERROR(${at})`, 'error not': `NOT(ISERROR(${at}))`,
+      }[kind === 'text' ? op : `${kind} ${op}`];
+      const formulas = rule.values?.map((value) => fileFormula(value, this.book).text) ?? (own ? [own] : []);
+      const nameIn = (names, isSame) => Object.keys(names).find((name) => isSame(names[name]));
+      const type = { cell: 'cellIs', formula: 'expression', rank: 'top10' }[kind] ?? nameIn(FILE_RULES, (each) => each.kind === kind && each.op === op);
+      const operator = kind === 'cell' ? nameIn(FILE_OPS, (each) => each === op) : { contains: 'containsText', lacks: 'notContains', begins: 'beginsWith', ends: 'endsWith' }[op];
+      const more = `${operator ? ` operator="${operator}"` : ''}${text === undefined ? '' : ` text="${escapeXml(text)}"`}${kind === 'rank' ? `${percent ? ' percent="1"' : ''}${op === 'bottom' ? ' bottom="1"' : ''} rank="${count}"` : ''}`;
+      return `<conditionalFormatting sqref="${ranges.map(place).join(' ')}"><cfRule type="${type}" dxfId="${this.styles.dxfOf(style)}" priority="${i + 1}"${stops ? ' stopIfTrue="1"' : ''}${more}>${formulas.map((formula) => `<formula>${fileText(formula)}</formula>`).join('')}</cfRule></conditionalFormatting>`;
+    }).join('');
   }
 
   rowXml(sheet, row) {

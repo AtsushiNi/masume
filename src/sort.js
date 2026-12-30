@@ -126,12 +126,13 @@ function compareForSort(a, b, sign) {
 
 /**
  * 並べ替えで変わるセル。setCells に渡す形。
- * 書式は値と一緒に動き、罫線は動かない（本家と同じ）。式の番地は、コピーしたときと同じようにずれる。ほかのシートの番地は、ずらさない
+ * 隠した行は、並びに入れず、動かさない（本家と同じ）。書式は値と一緒に動き、罫線は動かない（本家と同じ）。式の番地は、コピーしたときと同じようにずれる。ほかのシートの番地は、ずらさない
  * @param {Range} range 見出しを含まない @param {number} col 基準の列 @param {boolean} descending
  */
 function sortedCells(sheet, range, col, descending) {
   const { styles } = sheet;
-  const keys = Array.from({ length: range.bottom - range.top + 1 }, (_, i) => ({ row: range.top + i, value: sheet.get(range.top + i, col) }));
+  const places = Array.from({ length: range.bottom - range.top + 1 }, (_, i) => range.top + i).filter((row) => !sheet.rowInfo.isHidden(row));
+  const keys = places.map((row) => ({ row, value: sheet.get(row, col) }));
   keys.sort((a, b) => compareForSort(a.value, b.value, descending ? -1 : 1));
   const known = new Map();
   /** 線だけを、いまの場所のものにした書式 */
@@ -144,7 +145,7 @@ function sortedCells(sheet, range, col, descending) {
   const isHere = (ref) => pointsTo(ref, sheet, sheet);
   const cells = [];
   keys.forEach(({ row: from }, i) => {
-    const to = range.top + i;
+    const to = places[i];
     if (from === to) return;
     for (let c = range.left; c <= range.right; c++) {
       const cell = sheet.getCell(from, c);

@@ -6,8 +6,8 @@ const MAX_COLS = 100;
  * style は書式の番号。null なら、行か列の書式に従う
  * @typedef {{ value: number|string|boolean|null, formula: string|null, style: number|null }} Cell
  *
- * 行や列をまるごと決めたもの。size は行の高さか列の幅。決めていない項目は null
- * @typedef {{ style: number|null, size: number|null }} LineInfo
+ * 行や列をまるごと決めたもの。size は行の高さか列の幅。決めていない項目は null。hidden は、隠しているときだけ持つ
+ * @typedef {{ style: number|null, size: number|null, hidden?: true }} LineInfo
  *
  * 範囲。両端を含む
  * @typedef {{ top: number, left: number, bottom: number, right: number }} Range
@@ -26,14 +26,15 @@ function withStyle(cell, style, under = null) {
   return makeCell(cell?.value ?? null, cell?.formula ?? null, style === under ? null : style);
 }
 
-/** @param {LineInfo|undefined} info @param {Partial<LineInfo>} change @returns {LineInfo|null} 決めたことがなくなれば null */
+/** @param {LineInfo|undefined} info @param {Partial<LineInfo> & { hidden?: boolean }} change @returns {LineInfo|null} 決めたことがなくなれば null */
 function withInfo(info, change) {
   const next = { style: null, size: null, ...info, ...change };
+  if (!next.hidden) delete next.hidden;
   return Object.values(next).every((v) => v === null) ? null : Object.freeze(next);
 }
 
 function sameInfo(a, b) {
-  return a === b || (!!a && !!b && a.style === b.style && a.size === b.size);
+  return a === b || (!!a && !!b && a.style === b.style && a.size === b.size && !a.hidden === !b.hidden);
 }
 
 /** 式だけを差し替えたセル。同じなら、元のセルのまま @param {Cell} cell @returns {Cell} */
@@ -160,7 +161,9 @@ class Sheet {
     if (this.getCell(row, col).formula) this.answerRows.add(row);
     if (typeof this.get(row, col) !== 'string') return 1;
     const { left, right } = merge ?? { left: col, right: col };
-    return wrappedLines(this.textAt(row, col), this.colInfo.startOf(right + 1) - this.colInfo.startOf(left), style).length;
+    const width = this.colInfo.startOf(right + 1) - this.colInfo.startOf(left);
+    if (!width) return 1; // 隠した列
+    return wrappedLines(this.textAt(row, col), width, style).length;
   }
 
   /** 式の答えで決めた高さを、調べ直す。どれかのセルが変わったら呼ぶ */

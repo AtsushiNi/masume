@@ -203,11 +203,11 @@ const pick=async i=>{const q=await ev(`(()=>{const q=document.getElementById('me
 // 記号のキーは、配列ごとに届き方が違う
 const sign=async(k,code,vk,mod)=>{const o={key:k,code,windowsVirtualKeyCode:vk,modifiers:mod};await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...o});await send('Input.dispatchKeyEvent',{type:'keyUp',...o})};
 const count=async()=>JSON.parse(await st()).n-n0;
-await ev(`__i.view.scroller.scrollTo(0,0)`);await click(0,0);await head('row',3,right);ok('見出しの右クリックで選び、メニューが出る',[await menu(),JSON.parse(await st()).r,await ev('document.activeElement.id')],[['上に1行追加','1行を削除','見出しの固定…'],[3,0,3,99],'editor']);await shot('menu');
+await ev(`__i.view.scroller.scrollTo(0,0)`);await click(0,0);await head('row',3,right);ok('見出しの右クリックで選び、メニューが出る',[await menu(),JSON.parse(await st()).r,await ev('document.activeElement.id')],[['上に1行追加','1行を削除','1行を隠す','見出しの固定…'],[3,0,3,99],'editor']);await shot('menu');
 await pick(0);ok('行を足すと、合計の範囲が広がる',[await formula(8,3),await get(8,3),await get(3,0),await get(4,0),await menu(),JSON.parse(await st()).r,await count()],['=SUM(D2:D8)',346400,null,'北山工務店',null,[3,0,3,99],1]);
 await click(3,1);await type('100');await key('Tab');await type('3');await key('Tab');await type('=B4*C4');await key('Enter');ok('足した行も合計に入る',await get(8,3),346700);await shot('inserted');
 while(await count()>0)await key('z',4);ok('取り消し',[await formula(7,3),await get(3,0)],['=SUM(D2:D7)','北山工務店']);
-await head('row',2);await head('row',4,{modifiers:8});await head('row',3,right);ok('選んだ中を右クリックすると、選んだ数だけ',await menu(),['上に3行追加','3行を削除','見出しの固定…']);await key('ArrowDown');await key('ArrowDown');await key('Enter');
+await head('row',2);await head('row',4,{modifiers:8});await head('row',3,right);ok('選んだ中を右クリックすると、選んだ数だけ',await menu(),['上に3行追加','3行を削除','3行を隠す','見出しの固定…']);await key('ArrowDown');await key('ArrowDown');await key('Enter');
 ok('メニューをキーで選んで3行を消す',[await formula(4,3),await get(4,3),await get(2,0),await count()],['=SUM(D2:D4)',125600,'川辺印刷',1]);await key('z',4);ok('消した行が戻る',[await get(2,0),await get(7,3)],['港デザイン',346400]);
 await head('col',1);await sign('+','Equal',187,2+8);ok('Ctrl+Shift++ で列を足す',[await formula(1,4),await get(1,1),await get(1,2)],['=C2*D2',null,480]);
 await sign('-','Minus',189,2);ok('Ctrl+- で列を消す',[await formula(1,3),await get(1,1)],['=B2*C2',480]);
@@ -242,7 +242,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',20,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',10,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',21,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',10,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;const was=__h.undos.length;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}while(__h.undos.length>was)__h.undo();__i.refresh();return n})()`),30);
@@ -796,6 +796,25 @@ await ev(`(__s.moveTo(150,3),__i.refresh(),window.__say=[],window.__alert=window
 await scroll(0,0);await right(20,await T()+10);await pick('固定しない');ok('固定をやめる',await frozen(),[0,0]);
 console.log('固定したときの描画（ミリ秒、200回の中央値）',await raw(`(()=>{const v=__i.view,o={};for(const[k,f]of[['なし',[0,0]],['1行と1列',[1,1]]]){__i.sheet.frozen={rows:f[0],cols:f[1]};v.layout();const a=[];for(let i=0;i<200;i++){v.scroller.scrollTo(i,i*20);const t=performance.now();v.draw();v.g.getImageData(0,0,1,1);a.push(performance.now()-t)}o[k]=a.sort((x,y)=>x-y)[100].toFixed(2)}__i.sheet.frozen={rows:0,cols:0};v.scroller.scrollTo(0,0);return JSON.stringify(o)})()`));
 await wait(300);await ev(`(__i.deleteSheet(),__h.undos.splice(0),null)`);await landed()}
+// 行と列を隠す：見出しの右クリック、描かれるもの、矢印、押す所、となりから出す、左上の角、キーだけ
+{await ev(`(__i.addSheet(),null)`);await landed();const wait=ms=>new Promise(r=>setTimeout(r,ms));
+await ev(`(()=>{const c=[];for(let r=0;r<12;r++)for(let k=0;k<6;k++)c.push([r,k,makeCellX(r*10+k)]);__h.run({name:'setCells',sheet:__i.sheet.id,cells:c});__h.run({name:'setStyle',sheet:__i.sheet.id,range:{top:2,left:0,bottom:3,right:5},style:{fill:'#fbe8b0',lineBottom:'thick'}});__i.refresh()})()`);
+const menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden?null:[...m.children].map(x=>x.textContent)})()`);
+const pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(x=>x.textContent.startsWith(${JSON.stringify(label)})).getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q);await wait(30)};
+const right=async(x,y)=>{await mouse('mousePressed',x,y,{button:'right',buttons:2});await mouse('mouseReleased',x,y,{button:'right'})};
+const row=n=>ev(`(()=>{const q=__i.view.rect(${n},0);return q.y+q.h/2})()`),col=n=>ev(`(()=>{const q=__i.view.rect(0,${n});return q.x+q.w/2})()`),T=()=>ev(`__i.view.top+10`),hidden=()=>raw(`['rowInfo','colInfo'].map(k=>[...__i.sheet[k]].filter(([,i])=>i.hidden).map(([n])=>n).sort((a,b)=>a-b).join())`);
+const heads=async(x,t)=>{await mouse('mousePressed',x,await row(t[0]));await mouse('mouseMoved',x,await row(t[1]));await mouse('mouseReleased',x,await row(t[1]))};
+const shown=()=>raw(`(()=>{const v=__i.view,g=v.g,real=g.fillText,out=[];g.fillText=(t,...a)=>{out.push(t);real.call(g,t,...a)};__i.paint();g.fillText=real;return out})()`);
+await heads(20,[2,3]);await right(20,await row(3));ok('隠す項目',await menu(),['上に2行追加','2行を削除','2行を隠す','見出しの固定…']);await shot('hide-menu');await pick('2行を隠す');
+ok('隠した所の次を選ぶ',[await hidden(),JSON.parse(await st()).r],[['2,3',''],[4,0,4,99]]);{const t=await shown();ok('隠した行の、値も番号も描かない',[t.includes('21'),t.includes('35'),t.filter(x=>x==='3').length,t.includes('41'),t.filter(x=>x==='5').length],[false,false,1,true,2])}
+await click(1,1);await key('ArrowDown');ok('矢印は飛ばす',JSON.parse(await st()).a,[4,1]);await key('ArrowUp');ok('戻るときも',JSON.parse(await st()).a,[1,1]);await key('ArrowDown',8);ok('範囲を広げるときも',JSON.parse(await st()).r,[1,1,4,1]);await click(1,1);await key('Enter');ok('Enterも',JSON.parse(await st()).a,[4,1]);await click(0,0);await shot('hidden');
+const y=await ev(`__i.view.rect(4,0).y`);ok('境目のすぐ下を押すと、見えている行',await raw(`__i.view.cellAt(60,${y}).row`),4);ok('境目をつかむと、手前の見えている行',await raw(`__i.view.gripAt(20,${y}).n`),1);
+await right(20,await row(4));ok('となりの見出しから、出せる',await menu(),['上に1行追加','1行を削除','1行を隠す','隠れた2行を出す','見出しの固定…']);await pick('隠れた2行');ok('出す',await hidden(),['','']);await key('z',4);ok('取り消しで、また隠れる',await hidden(),['2,3','']);
+await right(await col(0),await T());await pick('1列を隠す');ok('左の端の列も隠せる',[await hidden(),JSON.parse(await st()).r],[['2,3','0'],[0,1,9999,1]]);await shot('hidden-both');
+await right(20,await T());ok('左上の角から、全部出せる',await menu(),['隠れた2行を出す','隠れた1列を出す','見出しの固定…']);await pick('隠れた1列');ok('列だけ出る',await hidden(),['2,3','']);
+await ev(`(__s.select({top:0,left:0,bottom:9999,right:99}),__i.refresh(),window.__say=[],window.__alert=window.alert,window.alert=t=>__say.push(t),null)`);await right(20,await row(5));await pick('9998行を隠す');ok('全部は隠せない',[await hidden(),(await raw(`__say.join()`)).slice(0,9)],[['2,3',''],'全部を隠すことはで']);await raw(`(window.alert=__alert,null)`);
+await click(5,2);await key('1',4);for(let i=0;i<25&&(await ev(`document.querySelector('#menu .chosen')?.textContent`))!=='行と列を隠す…';i++)await key('ArrowDown');await key('Enter');ok('キーだけのメニュー',await menu(),['1行を隠す','1列を隠す']);await key('ArrowDown');await key('Enter');ok('キーだけで列を隠す',await hidden(),['2,3','2']);
+await ev(`(__i.deleteSheet(),__h.undos.splice(0),null)`);await landed()}
 // オートフィル：角をつかむ、範囲が見える、4方向、取りやめ、ダブルクリック、Ctrl+D と R
 {await ev(`(__i.addSheet(),null)`);await landed();const enter=async(r,c,t)=>{await click(r,c);await type(t);await key('Enter')},texts=(r,c,n,across)=>ev(`Array.from({length:${n}},(_,i)=>__i.sheet.textAt(${r}+${across?0:'i'},${c}+${across?'i':0})).join()`);
 const select=(t,l,b,r)=>ev(`(__s.select({top:${t},left:${l},bottom:${b},right:${r}}),__i.refresh(),null)`),corner=()=>ev(`(()=>{const q=__i.view.cornerOf(__s.range());return[q.x,q.y]})()`),mid=(r,c)=>ev(`(()=>{const q=__i.view.rect(${r},${c});return[q.x+q.w/2,q.y+q.h/2]})()`),filling=()=>raw(`__i.view.filling&&Object.values(__i.view.filling).join()`);

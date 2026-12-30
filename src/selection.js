@@ -8,7 +8,8 @@ class Selection {
   /** @param {Sheet|null} [sheet] 結合を調べるシート */
   constructor(sheet = null) {
     this.sheet = sheet;
-    this.moveTo(0, 0);
+    const first = (lines) => (lines?.isHidden(0) ? lines.nextShown(0, 1) ?? 0 : 0);
+    this.moveTo(first(sheet?.rowInfo), first(sheet?.colInfo));
   }
 
   /** そのセルが入っている結合。結合していなければ、そのセルだけの範囲 @returns {Range} */
@@ -103,13 +104,19 @@ class Selection {
       return extend ? this.extendTo(row, col) : this.passTo(row, col, dr !== 0);
     }
     if (!extend) {
-      const [row, col] = this.edgeOf(this.cell, dr, dc);
-      return this.passTo(row + dr, col + dc, dr !== 0);
+      const { row, col } = stepFrom(sheet, ...this.edgeOf(this.cell, dr, dc), dr, dc);
+      return this.passTo(row, col, dr !== 0);
     }
     // 結合の中では、見た目の範囲が変わるまで進む
     const before = this.range();
-    do this.extendTo(this.head.row + dr, this.head.col + dc);
-    while (sameRange(this.range(), before) && inTable(this.head.row + dr, this.head.col + dc));
+    let to = this.head;
+    for (;;) {
+      const next = stepFrom(sheet, to.row, to.col, dr, dc);
+      if (next.row === to.row && next.col === to.col) return;
+      to = next;
+      this.extendTo(to.row, to.col);
+      if (!sameRange(this.range(), before)) return;
+    }
   }
 
   /** 結合の、進む向きの端。結合でなければ、そのセル @returns {[number, number]} */
@@ -128,11 +135,11 @@ class Selection {
       const size = h * w;
       const step = dr + dc;
       let i = dc ? (row - top) * w + col - left : (col - left) * h + row - top;
-      // 結合に隠れたセルは飛ばす
+      // 結合に隠れたセルと、隠した行と列は飛ばす
       for (let rest = size; rest > 0; rest--) {
         i = (i + step + size) % size;
         const next = dc ? { row: top + Math.floor(i / w), col: left + (i % w) } : { row: top + (i % h), col: left + Math.floor(i / h) };
-        if (this.sheet?.merges.covers(next.row, next.col)) continue;
+        if (this.sheet?.merges.covers(next.row, next.col) || this.sheet?.rowInfo.isHidden(next.row) || this.sheet?.colInfo.isHidden(next.col)) continue;
         this.cell = next;
         this.hasMoved = true;
         return;
@@ -141,24 +148,31 @@ class Selection {
     }
     const start = this.tabCol ?? col;
     const [r, c] = this.edgeOf(this.cell, dr, dc);
-    this.passTo(r + dr, dc ? c + dc : start, dr !== 0);
+    const to = stepFrom(this.sheet, r, c, dr, dc);
+    this.passTo(to.row, dc ? to.col : start, dr !== 0);
     if (dc) this.tabCol = start;
   }
 }
 
-/** 値の続きの端、または次の値まで飛ぶ。なければ表の端。結合は、どこも左上の値があるとみなす */
+/** 1つ進んだセル。隠した行と列は飛ばす。進めなければ、元のセル @param {Sheet|null} sheet @returns {{ row: number, col: number }} */
+function stepFrom(sheet, row, col, dr, dc) {
+  const step = (lines, n, by, count) => (!by ? n : lines ? lines.nextShown(n, by) ?? n : clamp(n + by, 0, count - 1));
+  return { row: step(sheet?.rowInfo, row, dr, MAX_ROWS), col: step(sheet?.colInfo, col, dc, MAX_COLS) };
+}
+
+/** 値の続きの端、または次の値まで飛ぶ。隠した行と列は、ないものとする。なければ表の端。結合は、どこも左上の値があるとみなす */
 function jumpFrom(sheet, row, col, dr, dc) {
   const filled = (r, c) => {
     const merge = sheet.merges.at(r, c);
     return (merge ? sheet.get(merge.top, merge.left) : sheet.get(r, c)) !== null;
   };
-  let r = row + dr;
-  let c = col + dc;
-  if (!inTable(r, c)) return { row, col };
-  const inRun = filled(row, col) && filled(r, c);
-  while (inTable(r + dr, c + dc) && (inRun ? filled(r + dr, c + dc) : !filled(r, c))) {
-    r += dr;
-    c += dc;
+  let at = stepFrom(sheet, row, col, dr, dc);
+  const isSame = (a, b) => a.row === b.row && a.col === b.col;
+  if (isSame(at, { row, col })) return at;
+  const inRun = filled(row, col) && filled(at.row, at.col);
+  for (;;) {
+    const next = stepFrom(sheet, at.row, at.col, dr, dc);
+    if (isSame(next, at) || !(inRun ? filled(next.row, next.col) : !filled(at.row, at.col))) return at;
+    at = next;
   }
-  return { row: r, col: c };
 }

@@ -81,7 +81,7 @@ function spliceLines(sheet, axis, at, count, restore = null) {
     }
     // 足した所は、すぐ前の行や列の書式と大きさを引き継ぐ
     if (count > 0 && at > 0) {
-      const info = lines.get(at - 1);
+      const info = lines.get(at - 1) && withInfo(lines.get(at - 1), { hidden: false }); // 隠した行の後ろでも、足した行は見せる
       const styled = [...sheet.cellsIn(bandOf(axis, at - 1, 1))].filter(([, , cell]) => cell.style !== null);
       for (let n = at; n < at + size; n++) {
         if (info) infos.push([n, info]);

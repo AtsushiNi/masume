@@ -197,6 +197,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
   position: fixed;
   box-sizing: border-box;
   min-width: 160px;
+  max-height: 100vh;
+  overflow-y: auto; /* 小さい窓でも、全部を選べるように */
   padding: 4px 0;
   border: 1px solid var(--line);
   border-radius: 4px;

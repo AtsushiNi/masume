@@ -15,7 +15,6 @@ const LOSS = {
   OUTSIDE: '表の外を読む式（#REF! になります）',
   ERROR: 'ますめにないエラー（#VALUE! にしました）',
   FUNCTION: 'まだない関数',
-  HIDDEN: '隠れている行と列（見えるようにしました）',
   RICH: '書式「文字の一部だけの飾り」',
   FONT: '書式「文字の種類」',
   COVERED: '結合に隠れていた値（消しました）',
@@ -205,6 +204,7 @@ class XlsxCells {
     const doc = this.xlsx.toXml(sieve.end());
     this.readCols(sheet, doc.documentElement);
     const lastCol = this.readCells(sheet, childNamed(doc.documentElement, 'sheetData'));
+    this.hideRest(sheet, doc.documentElement);
     this.readMerges(sheet, childNamed(doc.documentElement, 'mergeCells'));
     this.readRules(sheet, doc.documentElement);
     this.readFrozen(sheet, doc.documentElement);
@@ -294,7 +294,8 @@ class XlsxCells {
     for (const node of childrenNamed(childNamed(root, 'cols'), 'col')) {
       const [from, to] = ['min', 'max'].map((name) => Number(node.getAttribute(name)));
       if (!(from >= 1 && to >= from)) throw new FileError(BROKEN);
-      const size = isOn(node.getAttribute('customWidth')) ? toSize(Number(node.getAttribute('width')) * digit) : null;
+      const width = Number(node.getAttribute('width')); // 隠した列では、0 のことがある
+      const size = isOn(node.getAttribute('customWidth')) && width > 0 ? toSize(width * digit) : null;
       for (let col = from - 1; col < Math.min(to, MAX_COLS); col++) this.setLine(sheet, 'col', col, { size: size ?? usual, style: Number(node.getAttribute('style') ?? 0), isHidden: isOn(node.getAttribute('hidden')) });
     }
   }
@@ -302,19 +303,28 @@ class XlsxCells {
   /** 高さと書式 @param {Sheet} sheet @param {Element} line */
   readRow(sheet, row, line) {
     // 文字に合わせて決まった高さは、ますめの文字の大きさには合わないので、使わない
-    const size = isOn(line.getAttribute('customHeight')) ? toSize(Number(line.getAttribute('ht')) * POINT) : null;
+    const height = Number(line.getAttribute('ht'));
+    const size = isOn(line.getAttribute('customHeight')) && height > 0 ? toSize(height * POINT) : null;
     const style = isOn(line.getAttribute('customFormat')) ? Number(line.getAttribute('s') ?? 0) : null;
     this.setLine(sheet, 'row', row, { size, style, isHidden: isOn(line.getAttribute('hidden')) });
+  }
+
+  /** 使わない行を全部隠した表では、書いていない行が隠れている @param {Sheet} sheet @param {Element} root */
+  hideRest(sheet, root) {
+    if (!isOn(childNamed(root, 'sheetFormatPr')?.getAttribute('zeroHeight') ?? null)) return;
+    const listed = new Set();
+    let row = -1;
+    for (const line of childrenNamed(childNamed(root, 'sheetData'), 'row')) listed.add((row = line.getAttribute('r') === null ? row + 1 : Number(line.getAttribute('r')) - 1));
+    for (let n = 0; n < MAX_ROWS; n++) if (!listed.has(n)) this.setLine(sheet, 'row', n, { size: null, isHidden: true });
   }
 
   /** 行か列をまるごと決める @param {'row'|'col'} axis @param {{ size: number|null, style?: number|null, isHidden?: boolean }} change style は、xlsxの書式の番号 */
   setLine(sheet, axis, n, { size, style = null, isHidden = false }) {
     const id = style === null ? null : this.styleIds[style] ?? 0;
     // 列の 0（書式なし）は、決めていないのと同じ。行の 0 は、列の書式を隠す
-    const info = withInfo(undefined, { size, style: axis === 'col' ? id || null : id });
+    const info = withInfo(undefined, { size, style: axis === 'col' ? id || null : id, hidden: isHidden });
     if (info) sheet.linesOf(axis).set(n, info);
     const place = axis === 'row' ? [n, null] : [null, n];
-    if (isHidden) this.lose(LOSS.HIDDEN, sheet, ...place);
     this.loseLook(sheet, ...place, style, false);
   }
 

@@ -9,10 +9,12 @@ const MAX_STEP = 3; // これより先は、3段目と同時に動かす
  * @typedef {{ step: number, from: number|null, was: Look }} Moving
  */
 
-/** 範囲の中の、いまの値と書式。変える前に取っておく @param {Range|Range[]} ranges 重ならないこと @returns {Map<number, Look>} */
+const isHiddenCell = (sheet, row, col) => sheet.rowInfo.isHidden(row) || sheet.colInfo.isHidden(col);
+
+/** 範囲の中の、いまの値と書式。隠した行と列は入れない。変える前に取っておく @param {Range|Range[]} ranges 重ならないこと @returns {Map<number, Look>} */
 function looksIn(sheet, ranges) {
   const looks = new Map();
-  for (const range of [ranges].flat()) for (const [row, col] of sheet.cellsIn(range)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: lookAt(sheet, row, col) });
+  for (const range of [ranges].flat()) for (const [row, col] of sheet.cellsIn(range)) if (!isHiddenCell(sheet, row, col)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: lookAt(sheet, row, col) });
   return looks;
 }
 
@@ -30,6 +32,7 @@ function rippleOf(sheet, ranges, before, typed) {
   for (const range of [ranges].flat()) {
     for (const [row, col] of sheet.cellsIn(range)) {
       const key = keyOf(row, col);
+      if (isHiddenCell(sheet, row, col)) continue;
       if (!compare(key, before.get(key) ?? { value: null, style: lookAt(sheet, row, col) }, sheet.get(row, col))) return null;
     }
   }

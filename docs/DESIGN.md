@@ -147,6 +147,7 @@ PLAN.md には、シートを切り替える画面がどの場面にも書かれ
 | 37 | `addFloat` `deleteFloat` `setFloat` `orderFloat` | sheet、番号（`id`）、設定か、変える項目（`change`）、重なりの順（`at`） |
 | 37 | `sortRows` `setFilter` | sheet、範囲、設定 |
 | 37 | `setRules` | sheet、条件付き書式の並びの全部（強い順） |
+| 37 | `setHidden` | sheet、行か列か（`axis`）、番号の並び（`lines`）、隠すか（`hidden`） |
 | 37 | `setFrozen` | sheet、固定する行と列の数（`frozen`） |
 
 - いまの `setCell` は `setCells` に置き換える。1セルの入力も、1万セルの貼り付けも、同じ命令になる

@@ -96,7 +96,7 @@ test('LibreOffice で作ったxlsxの、書式と大きさ', async () => {
   assert.ok(sheet.rows.size <= 4, '行や列の塗りで、セルを作らない');
   assert.deepEqual([sheet.rowInfo.sizeOf(0), sheet.rowInfo.sizeOf(1), sheet.colInfo.sizeOf(0), sheet.colInfo.sizeOf(1)], [40, 26, 140, 104]);
   const lost = Object.fromEntries(losses.map(({ what, cells }) => [what.replace(/（.*/, ''), cells.map(([r, c]) => (c === null ? '' : colName(c)) + (r === null ? '' : r + 1)).join(' ')]));
-  assert.deepEqual([sheet.styleAt(1, 0).italic, lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], sheet.styleAt(2, 1).format, lost['隠れている行と列']], [true, undefined, undefined, '#,##0;[Red]-#,##0', 'C']);
+  assert.deepEqual([sheet.styleAt(1, 0).italic, lost['書式「斜体」'], lost['表示形式「#,##0;[RED]\\-#,##0」'], sheet.styleAt(2, 1).format, sheet.colInfo.isHidden(2)], [true, undefined, undefined, '#,##0;[Red]-#,##0', true]);
 });
 
 test('文字の大きさは、ふつうの文字との比で決まる', () => {
@@ -137,8 +137,8 @@ test('幅と高さ', async () => {
   };
   const cols = '<cols><col min="1" max="1" width="9.140625" customWidth="1"/><col min="2" max="2" width="0" customWidth="1" hidden="1"/><col min="3" max="3" width="255" customWidth="1"/></cols>';
   const rows = '<sheetData><row r="1" ht="30" customHeight="1"/><row r="2" ht="40"/><row r="3" ht="1" customHeight="1"/></sheetData>';
-  assert.deepEqual(await sizes(cols + rows), [[64, 104, 1785, 104], [40, 26, 10]]);
-  assert.deepEqual((await sizes(`<sheetFormatPr defaultColWidth="20"/>${cols}`))[0], [64, 140, 1785, 140], 'ふつうの幅を変えたシート');
+  assert.deepEqual(await sizes(cols + rows), [[64, 0, 1785, 104], [40, 26, 10]]);
+  assert.deepEqual((await sizes(`<sheetFormatPr defaultColWidth="20"/>${cols}`))[0], [64, 0, 1785, 140], 'ふつうの幅を変えたシート');
   assert.deepEqual((await sizes('<sheetFormatPr defaultColWidth="8.68"/>'))[0], [104, 104, 104, 104]);
   await assert.rejects(sheetOf('<cols><col min="0" max="1"/></cols>'), (e) => e instanceof FileError);
 });

@@ -255,7 +255,7 @@ class View {
     const by = this.scrolledAt(x, y);
     const [at, size, count, scroll] = axis === 'col' ? [x - HEAD_W, frozen.w, frozen.cols, by.left] : [y - this.bodyTop, frozen.h, frozen.rows, by.top];
     // 固定した所の終わりの線は、どちらの側からもつかめる
-    const n = count && Math.abs(at - size) <= GRIP ? count - 1 : this.sheet.linesOf(axis).edgeNear(at + scroll, GRIP);
+    const n = this.sheet.linesOf(axis).edgeNear(count && Math.abs(at - size) <= GRIP ? size : at + scroll, GRIP);
     return n === null ? null : { axis, n };
   }
 
@@ -383,6 +383,7 @@ class View {
         const { fill } = lookAt(sheet, r, c);
         if (!fill || (merged.length && sheet.merges.at(r, c))) continue;
         const { x, y, w, h } = this.rect(r, c);
+        if (!w || !h) continue;
         g.fillStyle = fill;
         g.fillRect(x - 1, y - 1, w + 1, h + 1); // まわりの線も隠す
       }
@@ -390,6 +391,7 @@ class View {
     for (const merge of merged) {
       const { fill } = lookAt(sheet, merge.top, merge.left);
       const { x, y, w, h } = this.box(merge);
+      if (!w || !h) continue;
       g.fillStyle = fill ?? THEME.paper;
       if (fill) g.fillRect(x - 1, y - 1, w + 1, h + 1);
       else g.fillRect(x, y, w - 1, h - 1); // 中の線だけを隠す
@@ -419,6 +421,8 @@ class View {
     const shown = [];
     const add = (row, col, own, style, t = 1) => {
       if (own === null || (editing && editing.row === row && editing.col === col)) return;
+      const { w, h } = this.area(row, col);
+      if (!w || !h) return; // 隠した行と列
       const look = typeof own === 'string' && style.format ? formatLook(own, style.format) : null;
       const value = look?.text ?? own;
       shown.push({ row, col, value, style, t, color: look?.color ?? null, spread: canSpread(sheet, row, col, value, style) ? this.spread(row, col, value, style) : null });
@@ -475,6 +479,7 @@ class View {
     const before = width > 1 ? 1 : 0;
     // 表の左と上の端では、見出しに隠れないように、セルの側へ寄せる
     const across = at === 0 ? edge(0, isRow) + 1 : edge(at, isRow) - before;
+    if (edge(from, !isRow) === edge(to + 1, !isRow)) return; // 隠した行や列だけの線
     const start = edge(from, !isRow) - before; // 角がつながるように、交わる線の太さだけ延ばす
     const length = edge(to + 1, !isRow) + width - before - start;
     g.fillStyle = g.strokeStyle = color ?? THEME.ink;
@@ -871,8 +876,9 @@ class View {
       g.clip();
       for (let c = seen.left; c <= seen.right; c++) {
         const { x, w } = this.rect(0, c);
-        this.drawHead(colName(c), x, top, w, HEAD_H, c >= range.left && c <= range.right);
+        if (w) this.drawHead(colName(c), x, top, w, HEAD_H, c >= range.left && c <= range.right);
       }
+      for (let c = seen.left; c <= seen.right + 1; c++) if (this.sheet.colInfo.isHidden(c - 1)) this.drawGap(this.rect(0, c).x, top, 1, HEAD_H);
       g.restore();
     }
     for (const { top: from, bottom, seen } of panes.filter((pane) => pane.left === HEAD_W)) {
@@ -882,14 +888,25 @@ class View {
       g.clip();
       for (let r = seen.top; r <= seen.bottom; r++) {
         const { y, h } = this.rect(r, 0);
-        this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
+        if (h) this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
       }
+      for (let r = seen.top; r <= seen.bottom + 1; r++) if (this.sheet.rowInfo.isHidden(r - 1)) this.drawGap(0, this.rect(r, 0).y, HEAD_W, 1);
       g.restore();
     }
 
     g.fillStyle = THEME.line;
     g.fillRect(HEAD_W - 1, top, 1, height);
     g.fillRect(0, bodyTop - 1, width, 1);
+  }
+
+  /** 隠した行や列のある所の印。見出しの間の、二重の線 */
+  drawGap(x, y, w, h) {
+    const { g } = this;
+    const [across, down] = w > h ? [0, 1] : [1, 0];
+    g.fillStyle = THEME.head;
+    g.fillRect(x - across * 2, y - down * 2, w + across * 3, h + down * 3);
+    g.fillStyle = THEME.accent;
+    for (const by of [-2, 1]) g.fillRect(x + across * by, y + down * by, w, h);
   }
 
   drawHead(text, x, y, w, h, selected) {
@@ -1450,6 +1467,7 @@ class Menu {
   choose(at) {
     this.at = at;
     this.items.forEach(({ line }, i) => line.classList.toggle('chosen', i === at));
+    this.items[at]?.line.scrollIntoView({ block: 'nearest' });
   }
 
   run() {

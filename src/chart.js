@@ -112,11 +112,15 @@ const SMALL = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
 /** @param {Sheet} sheet @param {ChartRefs} refs @returns {ChartData} */
 function chartData(sheet, { heading, names, series }) {
   /** @template T @param {(home: Sheet, row: number, col: number) => T} pick @returns {T[]|null} */
-  const each = (text, pick) => {
+  const each = (text, pick, skips = false) => {
     const area = text === null ? null : refArea(sheet, text);
     if (!area) return null;
     const { top, left, bottom, right } = area.range;
-    return Array.from({ length: (bottom - top + 1) * (right - left + 1) }, (_, i) => pick(area.sheet, top + Math.floor(i / (right - left + 1)), left + (i % (right - left + 1))));
+    const cells = Array.from({ length: (bottom - top + 1) * (right - left + 1) }, (_, i) => [top + Math.floor(i / (right - left + 1)), left + (i % (right - left + 1))]);
+    // 並びの途中の、隠した行や列は描かない（本家と同じ）。並びをまるごと隠しても、描く
+    const { rowInfo, colInfo } = area.sheet;
+    const isShown = ([row, col]) => !(skips && (top !== bottom ? rowInfo.isHidden(row) : left !== right && colInfo.isHidden(col)));
+    return cells.filter(isShown).map(([row, col]) => pick(area.sheet, row, col));
   };
   const textOf = (home, row, col) => oneLineText(home.textAt(row, col));
   const nameOf = (text) => each(text, textOf)?.join(' ').trim() ?? '';
@@ -129,12 +133,12 @@ function chartData(sheet, { heading, names, series }) {
       const known = readFormat(code)?.kind === 'number';
       if (known) format ??= code;
       return [value, known ? formatValue(value, code).trim() : plainNumber(value)];
-    });
+    }, true);
     return { name: nameOf(name), isLost: !cells, values: (cells ?? []).map(([value]) => value), texts: (cells ?? []).map(([, text]) => text) };
   });
   const kept = read.filter(({ isLost }) => !isLost);
   const count = Math.max(0, ...kept.map(({ values }) => values.length));
-  const labels = each(names, textOf) ?? [];
+  const labels = each(names, textOf, true) ?? [];
   const problem = !kept.length ? 'グラフの元のセルが、なくなりました' : kept.every(({ values }) => values.every((v) => v === null)) ? 'グラフにする数がありません' : null;
   return {
     title: chartTitle(nameOf(heading), kept.map(({ name }) => name)),

@@ -212,7 +212,7 @@ class XlsxWriter {
 
   /** @param {Sheet} sheet @param {boolean} isShown */
   sheetXml(sheet, isShown) {
-    const cols = [...sheet.colInfo].sort(([a], [b]) => a - b).map(([col, { size, style }]) => `<col min="${col + 1}" max="${col + 1}" width="${(size ?? COL_W) / FILE_DIGIT}"${style === null ? '' : ` style="${this.styles.idOf(style)}"`}${size === null ? '' : ' customWidth="1"'}/>`);
+    const cols = [...sheet.colInfo].sort(([a], [b]) => a - b).map(([col, { size, style, hidden }]) => `<col min="${col + 1}" max="${col + 1}" width="${(size ?? COL_W) / FILE_DIGIT}"${style === null ? '' : ` style="${this.styles.idOf(style)}"`}${size === null ? '' : ' customWidth="1"'}${hidden ? ' hidden="1"' : ''}/>`);
     const rows = [...new Set([...sheet.rows.keys(), ...sheet.rowInfo.keys()])].sort((a, b) => a - b).map((row) => this.rowXml(sheet, row));
     for (const { kind, place } of sheet.floats) this.lose(FLOAT_KINDS[kind].name, sheet, place.row, place.col); // 本家の図の形では書かない
     const merges = Array.from(sheet.merges.list, ({ top, left, bottom, right }) => `<mergeCell ref="${colName(left)}${top + 1}:${colName(right)}${bottom + 1}"/>`);
@@ -243,14 +243,14 @@ class XlsxWriter {
   }
 
   rowXml(sheet, row) {
-    const { size = null, style = null } = sheet.rowInfo.get(row) ?? {};
+    const { size = null, style = null, hidden = false } = sheet.rowInfo.get(row) ?? {};
     if (size !== null && size / POINT > MAX_HEIGHT) this.lose(WRITE_LOSS.TALL, sheet, row, null);
     const auto = sheet.heightOf(row);
     // 文字に合わせた高さは、「手で決めた」印なしで書く
     const height = size === null ? (auto === null ? '' : ` ht="${Math.min(auto / POINT, MAX_HEIGHT)}"`) : ` ht="${Math.min(size / POINT, MAX_HEIGHT)}" customHeight="1"`;
     const look = style === null ? '' : ` s="${this.styles.idOf(style)}" customFormat="1"`;
     const cells = [...(sheet.rows.get(row) ?? [])].sort(([a], [b]) => a - b).map(([col, cell]) => this.cellXml(sheet, row, col, cell));
-    return `<row r="${row + 1}"${look}${height}>${cells.join('')}</row>`;
+    return `<row r="${row + 1}"${look}${height}${hidden ? ' hidden="1"' : ''}>${cells.join('')}</row>`;
   }
 
   /** @param {Cell} cell */

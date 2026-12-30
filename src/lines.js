@@ -2,7 +2,7 @@
 
 const COL_W = 104;
 const ROW_H = 26;
-/** 幅と高さの限り。0（隠した行や列）は、まだない */
+/** 幅と高さの限り。隠した行や列だけは 0 になる */
 const MIN_SIZE = 10;
 const MAX_SIZE = 2000;
 
@@ -43,8 +43,30 @@ class Lines extends Map {
     super.clear();
   }
 
+  isHidden(n) {
+    return this.get(n)?.hidden === true;
+  }
+
+  /** n から step の向きに進んだ、最初の隠れていない番号。なければ null @param {1|-1} step */
+  nextShown(n, step) {
+    let to = n + step;
+    while (to >= 0 && to < this.count && this.isHidden(to)) to += step;
+    return to >= 0 && to < this.count ? to : null;
+  }
+
+  /** 並びの中の、隠れた番号。すぐ前とすぐ後ろに続くものも入れる。端の行や列を隠しても、となりから出せるように @returns {number[]} */
+  hiddenNear(first, last) {
+    let [from, to] = [first, last];
+    while (from > 0 && this.isHidden(from - 1)) from--;
+    while (to < this.count - 1 && this.isHidden(to + 1)) to++;
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((n) => this.isHidden(n));
+  }
+
+  /** 隠した行や列の大きさは 0 */
   sizeOf(n) {
-    return this.get(n)?.size ?? this.autoOf(n) ?? this.normal;
+    const info = this.get(n);
+    if (info?.hidden) return 0;
+    return info?.size ?? this.autoOf(n) ?? this.normal;
   }
 
   /** n番の始まりの位置。count 番なら、全体の終わり */
@@ -64,14 +86,17 @@ class Lines extends Map {
   at(position) {
     if (position < 0) return -1;
     if (position >= this.total) return this.count;
-    const next = firstFrom(this.edges, position);
-    return this.edges[next] === position ? next : next - 1;
+    let next = firstFrom(this.edges, position);
+    if (this.edges[next] !== position) return next - 1;
+    while (this.edges[next + 1] === position) next++; // 隠した行や列は、押せない
+    return next;
   }
 
   /** その位置から near 以内に、終わりの線がある番号。重なれば、手前の行や列。なければ null */
   edgeNear(position, near) {
     const n = this.at(position);
-    if (n > 0 && position - this.startOf(n) < near) return n - 1;
+    const before = n > 0 && position - this.startOf(n) < near ? this.nextShown(n, -1) : null;
+    if (before !== null) return before;
     return n >= 0 && n < this.count && this.startOf(n + 1) - position <= near ? n : null;
   }
 }

@@ -64,6 +64,15 @@ const COMMANDS = {
     return COMMANDS.setCells(book, { sheet: id, cells: [], cols: resize(book.sheet(id).colInfo, sizes) });
   },
 
+  /** 行か列を隠すか、出す。大きさと書式と中身は、そのまま残る。隠せるかは hideProblem で、先に調べられる @param {{ sheet: number, axis: 'row'|'col', lines: number[], hidden: boolean }} command */
+  setHidden(book, { sheet: id, axis, lines: numbers, hidden }) {
+    const lines = book.sheet(id).linesOf(axis);
+    const problem = hidden ? hideProblem(lines, numbers) : null;
+    if (problem) throw new RangeError(problem);
+    const infos = numbers.map((n) => [n, withInfo(lines.get(n), { hidden })]);
+    return COMMANDS.setCells(book, { sheet: id, cells: [], ...(axis === 'row' ? { rows: infos } : { cols: infos }) });
+  },
+
   /** 範囲を1つのセルにする。左上のほかの中身は消える。できるかは mergeProblem、消えるものは lostByMerge で、先に調べられる */
   mergeCells(book, { sheet: id, range }) {
     const sheet = book.sheet(id);
@@ -264,6 +273,13 @@ function splice(book, { sheet: id, at, count, restore }, axis, sign, inverse) {
   if (!(count > 0)) throw new RangeError(`数が正しくありません：${count}`);
   const back = spliceLines(book.sheet(id), axis, at, sign * count, restore);
   return { name: inverse, sheet: id, at, count, restore: back, range: bandOf(axis, at, count) };
+}
+
+/** 隠せない理由。隠せるなら null @param {Lines} lines @param {number[]} numbers @returns {string|null} */
+function hideProblem(lines, numbers) {
+  const hiding = new Set(numbers);
+  for (let n = 0; n < lines.count; n++) if (!hiding.has(n) && !lines.isHidden(n)) return null;
+  return '全部を隠すことはできません。1つは残してください。';
 }
 
 /** 大きさを変えた行や列。setCells に渡す形 @param {Lines} lines */

@@ -987,7 +987,7 @@ class Input {
   linesToSize({ axis, n }) {
     const range = this.selection.range();
     const [whole, first, last] = axis === 'col' ? [isWholeCols(range), range.left, range.right] : [isWholeRows(range), range.top, range.bottom];
-    return whole && n >= first && n <= last ? Array.from({ length: last - first + 1 }, (_, i) => first + i) : [n];
+    return whole && n >= first && n <= last ? Array.from({ length: last - first + 1 }, (_, i) => first + i).filter((line) => !this.sheet.linesOf(axis).isHidden(line)) : [n];
   }
 
   setSizes(axis, sizes) {
@@ -1010,7 +1010,10 @@ class Input {
     if (!this.commit()) return;
     if (head === 'all') {
       this.refresh();
-      return this.openFreeze(e.clientX, e.clientY);
+      const hidden = ['row', 'col'].flatMap((axis) => this.showItems(axis, 0, this.sheet.linesOf(axis).count - 1));
+      if (!hidden.length) return this.openFreeze(e.clientX, e.clientY);
+      this.openTool = null;
+      return this.menu.open('表の全体', [...hidden, this.freezeItem(e.clientX, e.clientY)], e.clientX, e.clientY);
     }
     const n = this.view.cellAt(e.clientX, e.clientY)[head];
     if (n < 0 || n >= this.sheet.linesOf(head).count) return;
@@ -1018,7 +1021,52 @@ class Input {
     const inside = head === 'row' ? isWholeRows(range) && n >= range.top && n <= range.bottom : isWholeCols(range) && n >= range.left && n <= range.right;
     if (!inside) this.selection.selectLines(head, n);
     this.refresh();
-    this.menu.open('行と列', [this.spliceItem(head, 1), this.spliceItem(head, -1), this.freezeItem(e.clientX, e.clientY)], e.clientX, e.clientY);
+    this.menu.open('行と列', [this.spliceItem(head, 1), this.spliceItem(head, -1), ...this.hideItems(head), this.freezeItem(e.clientX, e.clientY)], e.clientX, e.clientY);
+  }
+
+  // ---- 行と列を隠す ----
+
+  /** 選んだ行や列を隠す項目と、その中とすぐとなりの、隠れたものを出す項目 @param {'row'|'col'} axis */
+  hideItems(axis) {
+    const { at, count } = this.selectedLines(axis);
+    const lines = this.sheet.linesOf(axis);
+    const shown = Array.from({ length: count }, (_, i) => at + i).filter((n) => !lines.isHidden(n));
+    const hide = () => {
+      const problem = hideProblem(lines, shown);
+      if (problem) {
+        alert(problem);
+        return;
+      }
+      this.setHidden(axis, shown, true);
+      // 隠した所の次を選ぶ。そこの見出しから、また出せる
+      this.selection.selectLines(axis, lines.nextShown(at + count - 1, 1) ?? lines.nextShown(at, -1));
+      this.refresh();
+    };
+    return [...(shown.length ? [{ label: `${shown.length}${axis === 'row' ? '行' : '列'}を隠す`, run: hide }] : []), ...this.showItems(axis, at, at + count - 1)];
+  }
+
+  /** 隠れたものがなければ、項目もない @param {'row'|'col'} axis */
+  showItems(axis, first, last) {
+    const hidden = this.sheet.linesOf(axis).hiddenNear(first, last);
+    if (!hidden.length) return [];
+    const show = () => {
+      this.setHidden(axis, hidden, false);
+      this.refresh();
+    };
+    return [{ label: `隠れた${hidden.length}${axis === 'row' ? '行' : '列'}を出す`, run: show }];
+  }
+
+  /** @param {'row'|'col'} axis @param {number[]} lines */
+  setHidden(axis, lines, hidden) {
+    this.history.run({ name: 'setHidden', sheet: this.sheet.id, axis, lines, hidden });
+  }
+
+  /** キーだけで使うメニュー。まるごと選んでいる向きがあれば、その行か列だけ */
+  openHide(x, y) {
+    const range = this.selection.range();
+    const axes = isWholeRows(range) && !isWholeCols(range) ? ['row'] : isWholeCols(range) && !isWholeRows(range) ? ['col'] : ['row', 'col'];
+    this.openTool = null;
+    this.menu.open('行と列を隠す', axes.flatMap((axis) => this.hideItems(axis)), x, y, 0);
   }
 
   // ---- 見出しの固定 ----
@@ -1108,6 +1156,7 @@ class Input {
     else if (tool === 'sort') this.openSort(x, y);
     else if (tool === 'rules') this.openRules(x, y);
     else if (tool === 'freeze') this.openFreeze(x, y);
+    else if (tool === 'hide') this.openHide(x, y);
     else {
       const { name, items } = this.styleChoices(tool, style, { x, y });
       this.openTool = tool;
@@ -1278,7 +1327,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', freeze: '見出しの固定…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', freeze: '見出しの固定…', hide: '行と列を隠す…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

@@ -11,7 +11,7 @@ function readTheme() {
     accent: read('accent'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
     wash: read('wash'), veil: read('veil'), season: document.documentElement.dataset.season,
     sceneFull: parseFloat(read('scene-full')), sceneSlim: parseFloat(read('scene-slim')),
-    inks: colors('inks'), fills: colors('fills'),
+    inks: colors('inks'), fills: colors('fills'), hues: read('hues').split(/\s*,\s*/), mincho: read('mincho'),
     font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
     pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
   };
@@ -29,6 +29,8 @@ const TRAIL_DELAY = 30; // 元のセルが動いてから、線を引き始め�
 const TRAIL_TIME = 120; // 線を引き終わるまで
 const TRAIL_STAY = 420; // 線を引き始めてから、消えるまで
 const GRIP = 4; // 見出しの境目を、つかめる近さ
+const INTRO_TIME = 800; // 作ったグラフを、描き終わるまで
+const GROW_TIME = 350; // 数を変えて、棒が動き終わるまで
 const HANDLE = 11; // 浮かぶものの大きさを変える角を、つかめる近さ
 const CORNER = 6; // 選択枠の角の四角の大きさ。つかめる近さも同じ
 
@@ -54,6 +56,9 @@ class View {
     this.filling = null; // 角を引っ張っている間の、中身が入る範囲
     this.picked = null; // 選んでいる、浮かぶものの番号
     this.floating = null; // 動かしている間の、浮かぶものの番号と、いまの場所と大きさ。{ id, place, w, h }
+    /** 見えているグラフの、動きの途中と、棒の場所。浮かぶものの番号ごと @type {Map<number, { target: ChartLook, from: ChartLook|null, start: number|null, introAt: number|null, marks: Mark[] }>} */
+    this.charts = new Map();
+    this.isCharting = false; // まだ動いているグラフがあるか
     this.space = space;
     this.framed = null; // 筆で囲んだ範囲
     this.framedAt = -Infinity; // 囲みを変えた時刻
@@ -66,6 +71,7 @@ class View {
   enter(sheet, strokeAt) {
     this.sheet = sheet;
     this.picked = this.floating = null;
+    this.charts.clear(); // 見ていない間に変わった分は、動かさない
     this.framed = this.frameKey(this.selection.range());
     this.framedAt = performance.now();
     this.strokeFrom = strokeAt;
@@ -255,7 +261,7 @@ class View {
     this.drawHeads(first, last, range, width);
     this.drawBrushFrame(range, now);
     if (!this.editing) this.drawCorner(range);
-    this.drawFloats();
+    this.drawFloats(now);
     if (this.guide) {
       g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
@@ -513,7 +519,8 @@ class View {
   }
 
   /** 浮かぶものを、後ろから順に描く。セルと選択枠より手前で、見出しより奥 */
-  drawFloats() {
+  drawFloats(now) {
+    this.isCharting = false;
     const { g, sheet, bodyTop, bottom, floating, picked } = this;
     if (!sheet.floats.length) return;
     const right = this.scroller.clientWidth;
@@ -526,10 +533,15 @@ class View {
       const float = floating?.id === saved.id ? { ...saved, ...floating } : saved;
       const box = this.floatArea(float);
       if (float.id === picked) frame = box;
-      if (box.x >= right || box.y >= bottom || box.x + box.w <= HEAD_W || box.y + box.h <= bodyTop) continue;
+      if (box.x >= right || box.y >= bottom || box.x + box.w <= HEAD_W || box.y + box.h <= bodyTop) {
+        this.charts.delete(float.id); // 次に見えたときは、いまの数から
+        continue;
+      }
+      const look = float.kind === 'chart' ? this.chartLook(float, now) : null;
       g.save();
-      FLOAT_KINDS[float.kind].paint(g, box, float, THEME);
+      const marks = FLOAT_KINDS[float.kind].paint(g, box, float, THEME, look);
       g.restore();
+      if (look) this.charts.get(float.id).marks = marks;
     }
     // 選んだ印は、ほかのものに隠れていても見える
     if (frame) {
@@ -544,6 +556,51 @@ class View {
     g.restore();
   }
 
+  /** 作ったグラフを、描き始める所から見せる */
+  introduce(id) {
+    if (this.motion.isOn) this.charts.set(id, { target: null, from: null, start: -Infinity, introAt: null, marks: [] });
+  }
+
+  /** グラフの、いま見せる形。数が変わっていれば、前の形から動かし始める @param {Chart} chart @returns {ChartLook} */
+  chartLook({ id, refs }, now) {
+    const data = chartData(this.sheet, refs);
+    const target = { data, ...chartScale(data), values: data.series.map(({ values }) => values.map((v) => v ?? 0)), intro: 1 };
+    const known = this.charts.get(id) ?? { target: null, from: null, start: -Infinity, introAt: -Infinity, marks: [] };
+    this.charts.set(id, known);
+    known.introAt ??= now; // 重い計算のあとでも、最初の1枚から見せる
+    const isSame = known.target && JSON.stringify([known.target.values, known.target.low, known.target.high]) === JSON.stringify([target.values, target.low, target.high]);
+    if (known.target && !isSame) {
+      // 棒の数が変わったら、間の形がない
+      const isAlike = known.target.values.map((values) => values.length).join() === target.values.map((values) => values.length).join();
+      known.from = isAlike ? this.chartBetween(known, now) : null;
+      known.start = now;
+    }
+    known.target = target;
+    return this.chartBetween(known, now);
+  }
+
+  /** 前の形と、いまの形の間 */
+  chartBetween({ target, from, start, introAt }, now) {
+    const passed = (at, time) => (this.motion.isOn ? clamp((now - at) / time, 0, 1) : 1);
+    const [moved, drawn] = [passed(start, GROW_TIME), passed(introAt, INTRO_TIME)];
+    const intro = 1 - (1 - drawn) ** 2;
+    if (drawn < 1 || (from && moved < 1)) this.isCharting = true;
+    if (!from || moved === 1) return { ...target, intro };
+    const by = 1 - (1 - moved) ** 3;
+    const mix = (a, b) => a * (1 - by) + b * by;
+    return { ...target, low: mix(from.low, target.low), high: mix(from.high, target.high), values: target.values.map((values, s) => values.map((v, i) => mix(from.values[s][i], v))), intro };
+  }
+
+  /** 画面の位置にある棒の、名前と数。棒の上でなければ null @returns {string|null} */
+  chartTip(x, y) {
+    const float = this.floatAt(x, y)?.float;
+    const known = float && this.charts.get(float.id);
+    const mark = known?.marks.find((m) => x >= m.x && y >= m.y && x < m.x + m.w && y < m.y + m.h);
+    if (!mark) return null;
+    const { names, series } = known.target.data;
+    return [names[mark.item], ...(series.length > 1 ? [series[mark.series].name] : []), series[mark.series].texts[mark.item]].filter(Boolean).join('　');
+  }
+
   /** 浮かぶものが見える所までスクロールする。大きければ、左上を見せる @param {Float} float */
   revealFloat(float) {
     this.layout();
@@ -556,9 +613,8 @@ class View {
     if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
   }
 
-  /** 新しいものを置く位置。選んだ範囲の右に入ればそこ、入らなければ見えている所の真ん中 @returns {FloatPlace} */
-  freePlace(w, h) {
-    const { top, right } = this.selection.range();
+  /** 新しいものを置く位置。範囲の右に入ればそこ、入らなければ見えている所の真ん中 @param {Range} [range] よける所 @returns {FloatPlace} */
+  freePlace(w, h, { top, right } = this.selection.range()) {
     const cell = this.rect(top, right);
     const [endX, endY] = [this.scroller.clientWidth, this.bottom];
     const fits = cell.x + cell.w >= HEAD_W && cell.x + cell.w + 20 + w <= endX && cell.y >= this.bodyTop && cell.y + h <= endY;

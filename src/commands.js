@@ -132,8 +132,8 @@ const COMMANDS = {
     return { name: 'addFloat', sheet: sheetId, float, at };
   },
 
-  /** 場所、大きさ、種類ごとの設定を変える。change は、変える項目だけ @param {{ sheet: number, id: number, change: Partial<Float> }} command */
-  setFloat(book, { sheet: sheetId, id, change }) {
+  /** 場所、大きさ、種類ごとの設定を変える。change は、変える項目だけ。follow は、読むセルが動いたのにつられて直した印 @param {{ sheet: number, id: number, change: Partial<Float>, follow?: boolean }} command */
+  setFloat(book, { sheet: sheetId, id, change, follow = false }) {
     const sheet = book.sheet(sheetId);
     const at = orderOf(sheet, id);
     const old = sheet.floats[at];
@@ -142,7 +142,7 @@ const COMMANDS = {
     const back = Object.fromEntries(Object.keys(change).map((key) => [key, old[key]]));
     if (JSON.stringify(next) === JSON.stringify(old)) return null;
     sheet.floats = sheet.floats.with(at, next);
-    return { name: 'setFloat', sheet: sheetId, id, change: back };
+    return { name: 'setFloat', sheet: sheetId, id, change: back, follow };
   },
 
   /** 重なりの順を変える。at は、動かしたあとの順 */
@@ -162,36 +162,38 @@ const COMMANDS = {
   deleteCols: (book, command) => splice(book, command, 'col', -1, 'insertCols'),
 
   // シートの名前は title（name は命令の名前）。使えるかは、先に nameProblem で調べられる。
-  // formulas は、元に戻すときだけ付く、書き戻す式（Book.rewritten の形）。あれば、式は直さずに書き戻す
+  // formulas と floats は、元に戻すときだけ付く、書き戻す式とグラフ（Book.rewritten と changedFloats の形）。あれば、直さずに書き戻す
 
   /** at は、足す場所。なければ最後。restore は、元に戻すときだけ付く、消したシートそのもの */
-  addSheet(book, { title, at = book.sheets.length, restore, formulas = [] }) {
+  addSheet(book, { title, at = book.sheets.length, restore, formulas = [], floats = [] }) {
     checkPlace(at, book.sheets.length);
     if (!restore) checkName(book, title);
     const sheet = restore ?? book.newSheet(title);
     book.sheets.splice(at, 0, sheet);
     book.relink();
-    return { name: 'deleteSheet', sheet: sheet.id, formulas: book.putCells(formulas) };
+    return { name: 'deleteSheet', sheet: sheet.id, formulas: book.putCells(formulas), floats: book.putFloats(floats) };
   },
 
-  deleteSheet(book, { sheet: id, formulas }) {
+  deleteSheet(book, { sheet: id, formulas, floats }) {
     const at = book.placeOf(id);
     if (book.sheets.length === 1) throw new RangeError('最後の1枚のシートは消せません。');
     const [restore] = book.sheets.splice(at, 1);
     book.relink();
     const old = book.putCells(formulas ?? book.rewritten((text) => (mayReadOthers(text) ? dropFromFormula(text, restore.name) : text)));
-    return { name: 'addSheet', sheet: id, at, restore, formulas: old };
+    const drawn = book.putFloats(floats ?? book.changedFloats((float) => rewriteFloat(float, (text) => dropFromFormula(text, restore.name))));
+    return { name: 'addSheet', sheet: id, at, restore, formulas: old, floats: drawn };
   },
 
-  renameSheet(book, { sheet: id, title, formulas }) {
+  renameSheet(book, { sheet: id, title, formulas, floats }) {
     const sheet = book.sheet(id);
     checkName(book, title, id);
     const old = sheet.name;
     if (old === title) return null;
     const changes = formulas ?? book.rewritten((text) => (mayReadOthers(text) ? renameInFormula(text, old, title) : text));
+    const drawn = floats ?? book.changedFloats((float) => rewriteFloat(float, (text) => renameInFormula(text, old, title)));
     sheet.name = title;
     book.relink();
-    return { name: 'renameSheet', sheet: id, title: old, formulas: book.putCells(changes) };
+    return { name: 'renameSheet', sheet: id, title: old, formulas: book.putCells(changes), floats: book.putFloats(drawn) };
   },
 
   /** at は、動かしたあとの場所 */

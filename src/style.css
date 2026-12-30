@@ -17,6 +17,7 @@
   --veil: rgb(255 255 255 / 72%); /* 和紙の色に重ねて、白に近づける */
   --inks: 赤 #b52a1f, 橙 #a35200, 緑 #2f6b3a, 青 #1f5a96, 紫 #6f3f93, 灰 #6a6265, 白 #ffffff;
   --fills: 黄 #fbe8b0, 橙 #f9d7b8, 赤 #f5cbc6, 緑 #d3e6cc, 青 #cfe0ee, 紫 #e0d4ea, 灰 #e6e2e1, 黒 #2b2527;
+  --hues: #2a6fb0, #b97e0c, #a83c70, #2f8f5b, #d2601e, #6f5cc0; /* グラフの色分け。色の見え方の違う人にも分かれるか、検査した並び */
   --font: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", sans-serif;
   --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
   --size: 14px;
@@ -86,7 +87,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #tools .kanji .swatch { position: absolute; bottom: 3px; left: 7px; width: var(--kanji); height: 4px; margin: 0; }
 #tools #motion { margin-left: auto; }
 #seasons { display: flex; flex: none; gap: 2px; margin-left: 8px; }
-#tools [data-tool='format'] { min-width: 100px; text-align: left; }
+#tools [data-tool='format'] { min-width: 84px; text-align: left; }
 #tools hr { flex: none; width: 1px; height: 18px; margin: 0 4px; border: 0; background: var(--line); }
 
 /* 色の見本 */
@@ -173,6 +174,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #message code { display: block; font: inherit; font-size: var(--size); overflow-wrap: anywhere; white-space: pre-wrap; }
 #message code { max-height: 8em; overflow: hidden; }
 #message mark { color: var(--paper); background: var(--error); }
+
+/* グラフの棒に乗せたときの、名前と数 */
+#tip { position: fixed; padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px; font: var(--small)/1.6 var(--font); color: var(--ink); background: var(--paper); box-shadow: var(--shadow); white-space: nowrap; pointer-events: none; }
 
 /* 押した所に出るメニュー */
 #menu {

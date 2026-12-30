@@ -239,7 +239,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',12,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',13,null],true]);await shot('tools-menu');await key('ArrowDown');await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
@@ -640,6 +640,29 @@ await ev(`(__i.openSheet(__i.book.sheets[${at}]),null)`);await landed();ok('戻�
 // 画面の端の外まで引くと、送りながら動く
 await mouse('mousePressed',p.x+30,p.y+30);const low=await raw(`__i.view.bottom+15`);await mouse('mouseMoved',p.x+30,low);for(let i=0;i<150&&(await raw(`__i.view.floating.place.row`))<60;i++)await new Promise(r=>setTimeout(r,20));await mouse('mouseReleased',p.x+30,low);ok('端の外では、送りながら動く',(await floats())[0][1]>=60,true);
 await ev(`(__i.view.scroller.scrollTo(0,0),__i.deleteSheet(),null)`);await landed()}
+// 棒グラフ：場面の表から作る、描き始める動き、数を変えると棒が動く、演出を切る、系列が2つ、マイナス、狭い所
+{await ev(`(__i.addSheet(),null)`);await landed();const fill=rows=>ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:${JSON.stringify(rows)}.flatMap((row,r)=>row.map((v,c)=>[r,c,typeof v==='string'&&v.startsWith('=')?makeCellX(null,v):makeCellX(v)]))}),__i.refresh(),null)`);
+const wait=n=>new Promise(r=>setTimeout(r,n)),still=async()=>{for(let i=0;i<100&&await raw(`!!__i.frame||__i.view.isCharting`);i++)await wait(20)},press=async()=>{const p=await ev(`(()=>{const q=document.querySelector('[data-tool=chart]').getBoundingClientRect();return[q.left+10,q.top+10]})()`);await mouse('mousePressed',...p);await mouse('mouseReleased',...p)};
+const look=()=>raw(`(()=>{const c=__i.view.charts.get(__i.sheet.floats.at(-1).id);return{title:c.target.data.title,names:c.target.data.names.length,values:c.target.values,marks:c.marks.length}})()`);
+// いま描いてある棒の高さ。棒の真ん中を上から下へ見て、色の続く長さを測る（目盛りの線は、1点だけなので入らない）
+const tall=i=>raw(`(()=>{const v=__i.view,s=devicePixelRatio,c=v.charts.get(__i.sheet.floats.at(-1).id),m=c.marks[${i}],d=v.g.getImageData((m.x+m.w/2-3)*s,(m.y-v.top)*s,6*s,(m.h-34)*s),w=d.width;let run=0,best=0;for(let y=0;y<d.height;y++){let n=0;for(let x=0;x<w;x++){const k=(y*w+x)*4;if(d.data[k]+d.data[k+1]+d.data[k+2]<718)n++}run=n===w?run+1:0;best=Math.max(best,run)}return best/s})()`);
+await fill([['顧客','単価','数量','金額'],['あおば商店',480,120,'=B2*C2'],['港デザイン',35,2000,'=B3*C3'],['北山工務店',2200,14,'=B4*C4'],['ひなた書房',160,750,'=B5*C5'],['川辺印刷',28,1500,'=B6*C6'],['みどり園芸',650,40,'=B7*C7'],['合計',null,null,'=SUM(D2:D7)']]);
+await click(2,3);const n=await raw(`__h.undos.length>=100?100:__h.undos.length+1`);await press();await wait(200);const early=await tall(3);await shot('chart-intro');await still();const full=await tall(3);
+ok('金額のセルを選んで押すと、合計を除いた棒グラフ',[await look(),await raw(`__h.undos.length`),await raw(`__i.view.pickedFloat?.kind`)],[{title:'顧客ごとの金額',names:6,values:[[57600,70000,30800,120000,42000,26000]],marks:6},n,'chart']);ok('左から順に伸びる',early<full&&full>100,true);
+{const a=await raw(`(()=>{const v=__i.view,q=v.floatArea(__i.sheet.floats[0]),t=v.rect(0,3);return[q.x>=t.x+t.w,q.x+q.w<=v.scroller.clientWidth]})()`);ok('表に重ならず、画面に収まる',a,[true,true])}
+await click(9,0);await still();await shot('chart');const h0=await tall(0),h3=await tall(3);ok('棒の高さは、数の割合と同じ',Math.abs(h0/h3-57600/120000)<.03,true);
+await click(1,1);await type('900');await key('Enter');await wait(90);const mid=await tall(0);await shot('chart-moving');await still();const h1=await tall(0);ok('単価を変えると、棒が動く',[h0<mid&&mid<h1,Math.abs(h1/await tall(3)-108000/120000)<.03],[true,true]);await shot('chart-changed');
+await key('z',4);await still();ok('取り消すと、棒も戻る',Math.abs(await tall(0)-h0)<=1,true);
+await raw(`(document.getElementById('motion').click(),null)`);await click(1,1);await type('900');await key('Enter');await raw(`(__i.paint(),null)`);ok('演出を切ると、すぐ変わる',[await raw(`__i.view.isCharting`),Math.abs(await tall(0)-h1)<=1],[false,true]);await key('z',4);
+await click(4,3);await press();await raw(`(__i.paint(),null)`);ok('切っていれば、描き始めの動きもない',await raw(`__i.view.isCharting`),false);await key('Delete');await raw(`(document.getElementById('motion').click(),null)`);
+{const p=await raw(`(()=>{const m=__i.view.charts.get(__i.sheet.floats[0].id).marks[1];return[m.x+m.w/2,m.y+m.h/2]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});ok('乗せると、名前と数が出る',await raw(`[document.getElementById('tip').hidden,document.getElementById('tip').textContent]`),[false,'港デザイン　70,000']);await shot('chart-tip');await mouse('mouseMoved',60,400,{button:'none',buttons:0});ok('離れると消える',await raw(`document.getElementById('tip').hidden`),true)}
+await ev(`(__h.run({name:'insertRows',sheet:__i.sheet.id,at:3,count:1}),__i.refresh(),null)`);await still();ok('行を足すと、棒が1つ増える',(await look()).names,7);await key('z',4);
+await ev(`(__i.deleteSheet(),null)`);await landed();await ev(`(__i.addSheet(),null)`);await landed();
+await fill([['月','売上','費用'],['1月',120,90],['2月',-40,60],['3月',200,-30]]);await ev(`(__s.select({top:0,left:0,bottom:3,right:2}),__i.refresh(),null)`);await press();await still();ok('系列が2つと、マイナス',await look(),{title:'月ごとの売上と費用',names:3,values:[[120,-40,200],[90,60,-30]],marks:6});await shot('chart-two');
+for(const s of['spring','summer','autumn'])await raw(`(document.querySelector('#seasons [data-season=${s}]').click(),null)`),await still(),await shot('chart-'+s);
+await ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:Array.from({length:3000},(_,i)=>[i+10,0,makeCellX(i%97)])}),__s.select({top:10,left:0,bottom:3009,right:0}),__i.useTool('chart'),null)`);await still();await shot('chart-many');
+console.log('グラフのある表の描画（ミリ秒、60回の中央値）',await raw(`(()=>{const v=__i.view,t=()=>{const o=[];for(let i=0;i<60;i++){const a=performance.now();v.draw();v.g.getImageData(0,0,1,1);o.push(performance.now()-a)}return o.sort((a,b)=>a-b)[30].toFixed(2)},all=__i.sheet.floats,out={};for(const[k,f]of[['棒が3000本',all.slice(1)],['棒が6本',all.slice(0,1)],['なし',[]]]){__i.sheet.floats=f;out[k]=t()}__i.sheet.floats=all;return JSON.stringify(out)})()`));
+await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

@@ -221,10 +221,12 @@ function runMove(history, sheet, source, { top, left }, to = sheet) {
     return isMoving || (home !== sheet && !mayReadOthers(text)) ? text : follow(text, home, false);
   });
   for (const [id, row, col, cell] of changes) followers.get(id).push([row, col, cell]);
+  const charts = history.book.changedFloats((float, home) => rewriteFloat(float, (text) => follow(text, home, false)));
 
   const leave = { remove: sheet.merges.touching(source), add: [], cells: vacant, rows: vacated(sheet.rowInfo, block.rows, source.top), cols: vacated(sheet.colInfo, block.cols, source.left) };
   history.begin();
   for (const [id, cells] of followers) if (cells.length) history.run({ name: 'setCells', sheet: id, cells, follow: true });
+  for (const [id, floats] of charts) for (const { id: chart, refs } of floats) history.run({ name: 'setFloat', sheet: id, id: chart, change: { refs }, follow: true });
   if (isAway) {
     history.run({ name: 'changeMerges', sheet: sheet.id, ...leave });
     history.run({ name: 'changeMerges', sheet: to.id, ...arrive });

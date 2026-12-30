@@ -57,6 +57,26 @@ class Book {
     });
   }
 
+  /**
+   * 全部のシートの、浮かぶものを書き換えた結果。まだ書き込まない
+   * @param {(float: Float, home: Sheet) => Float} change @returns {[number, readonly Float[]][]} 変わるシートの番号と、新しい並び
+   */
+  changedFloats(change) {
+    return this.sheets.map((home) => [home, home.floats.map((float) => change(float, home))])
+      .filter(([home, floats]) => floats.some((float, i) => float !== home.floats[i]))
+      .map(([home, floats]) => [home.id, floats]);
+  }
+
+  /** changedFloats の形の並びを書き込む。命令だけが呼ぶ @returns 書き込む前の並び。同じ形 */
+  putFloats(changes) {
+    return changes.map(([id, floats]) => {
+      const sheet = this.sheet(id);
+      const old = sheet.floats;
+      sheet.floats = floats;
+      return [id, old];
+    });
+  }
+
   /** 名前で探す。大文字と小文字は区別しない @returns {Sheet|null} */
   named(name) {
     return this.sheets.find((s) => sameName(s.name, name)) ?? null;

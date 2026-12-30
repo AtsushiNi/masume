@@ -7,8 +7,8 @@
  * @typedef {{ id: number, kind: string, place: FloatPlace, w: number, h: number }} Float
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  *
- * 種類ごとの決まり。least は、一番小さいときの幅と高さ。paint は、画面の四角に描く
- * @typedef {{ name: string, least: [number, number], paint: (g: CanvasRenderingContext2D, box: Box, float: Float, theme: object) => void }} FloatKind
+ * 種類ごとの決まり。least は、一番小さいときの幅と高さ。check は、種類ごとの設定を確かめる。paint は、画面の四角に描く（look は、View が用意するもの）
+ * @typedef {{ name: string, least: [number, number], check?: (float: Float) => void, paint: (g: CanvasRenderingContext2D, box: Box, float: Float, theme: object, look?: any) => any }} FloatKind
  */
 
 /** @type {Record<string, FloatKind>} */
@@ -83,5 +83,15 @@ function checkedFloat(float) {
   if (!inTable(place.row, place.col) || !(place.dx >= 0 && place.dy >= 0)) throw new RangeError('表の外には置けません');
   const fits = (size, least) => Number.isInteger(size) && size >= least && size <= MAX_FLOAT;
   if (!fits(w, kind.least[0]) || !fits(h, kind.least[1])) throw new RangeError(`この大きさにはできません：${w} × ${h}`);
+  kind.check?.(float);
   return Object.freeze({ ...float, place: Object.freeze({ ...place }) });
+}
+
+/** セルを読むもの（グラフ）の、番地を書き換える。同じなら、元のまま @param {Float} float @param {(formula: string) => string} rewrite @returns {Float} */
+function rewriteFloat(float, rewrite) {
+  if (!float.refs) return float;
+  const to = (text) => (text === null ? null : rewrite(text));
+  const { heading, names, series } = float.refs;
+  const refs = { heading: to(heading), names: to(names), series: series.map(({ name, values }) => ({ name: to(name), values: to(values) })) };
+  return JSON.stringify(refs) === JSON.stringify(float.refs) ? float : Object.freeze({ ...float, refs });
 }

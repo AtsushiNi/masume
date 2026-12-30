@@ -44,8 +44,8 @@ function sheetKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { editor, tools, scenery, bar, address, message, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection });
+  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -560,6 +560,7 @@ class Input {
   onDrag(e) {
     if (!this.drag && !this.sizing) {
       const held = this.view.floatAt(e.clientX, e.clientY);
+      this.showTip(held && this.view.scroller.contains(e.target) ? this.view.chartTip(e.clientX, e.clientY) : null, e);
       if (held) {
         this.view.scroller.style.cursor = held.isCorner ? 'nwse-resize' : 'move';
         return;
@@ -616,11 +617,34 @@ class Input {
     this.refresh();
   }
 
-  /** 見えている所に置いて、選ぶ @param {{ kind: string, w: number, h: number }} settings 種類ごとの設定も入れてよい */
-  addFloat(settings) {
+  /** 見えている所に置いて、選ぶ @param {{ kind: string, w: number, h: number }} settings 種類ごとの設定も入れてよい @param {Range} [range] よける所。なければ、選んだ範囲 */
+  addFloat(settings, range) {
     if (!this.commit()) return;
-    this.history.run({ name: 'addFloat', sheet: this.sheet.id, float: { ...settings, place: this.view.freePlace(settings.w, settings.h) } });
+    this.history.run({ name: 'addFloat', sheet: this.sheet.id, float: { ...settings, place: this.view.freePlace(settings.w, settings.h, range) } });
+    this.view.introduce(this.sheet.floats.at(-1).id);
     this.pick(this.sheet.floats.at(-1).id);
+  }
+
+  /** 選んだ数の、棒グラフを作る。表の右が狭ければ、幅を縮めて、表に重ねないようにする */
+  addChart() {
+    const plan = chartPlan(this.sheet, this.selection.range(), this.selection.active);
+    if (plan.problem) {
+      alert(plan.problem);
+      return;
+    }
+    const { x, w } = this.view.rect(plan.range.top, plan.range.right);
+    const room = Math.floor(this.view.scroller.clientWidth - x - w - 32);
+    this.addFloat({ kind: 'chart', refs: plan.refs, w: room >= 360 ? Math.min(540, room) : 540, h: 340 }, plan.range);
+  }
+
+  /** @param {string|null} text マウスの近くに出す文。null なら消す */
+  showTip(text, { clientX = 0, clientY = 0 } = {}) {
+    const { tip } = this;
+    tip.hidden = !text;
+    if (!text) return;
+    tip.textContent = text;
+    tip.style.left = `${Math.min(clientX + 14, innerWidth - tip.offsetWidth - 4)}px`;
+    tip.style.top = `${Math.min(clientY + 16, innerHeight - tip.offsetHeight - 4)}px`;
   }
 
   /** @param {{ id: number } & Partial<Float>} change 変える項目だけ */
@@ -866,6 +890,7 @@ class Input {
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
     else if (tool === 'sort') this.openSort(x, y);
+    else if (tool === 'chart') this.addChart();
     else {
       const { name, items } = this.styleChoices(tool, style);
       this.openTool = tool;
@@ -968,7 +993,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…' };
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: '棒グラフを作る' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 
@@ -1039,6 +1064,7 @@ class Input {
   /** 次の描画のときに1回だけ描く */
   refresh() {
     this.menu.close();
+    this.showTip(null);
     this.tabs.show(this.book.sheets, this.sheet);
     this.view.layout();
     const { scrollLeft, scrollTop } = this.view.scroller;
@@ -1075,7 +1101,7 @@ class Input {
     this.view.editing = this.mode ? this.selection.active : null;
     this.view.draw();
     if (!this.view.isRippling) this.ripple = null;
-    if (this.view.isStroking || this.view.isRippling) this.paintNext();
+    if (this.view.isStroking || this.view.isRippling || this.view.isCharting) this.paintNext();
   }
 
   /** 入力欄を、選んだセルに重ねる */

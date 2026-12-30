@@ -13,24 +13,27 @@ function inspectFormula(text, read, loop = null) {
   const values = new Map();
   if (loop) {
     // 計算はしていないので、式の全体と、輪へ続く番地にだけ答えを付ける
-    const cause = [...refsIn(root)].find((ref) => reaches(ref, loop[1] ?? loop[0], loop[0].sheet));
+    const cause = [...refsIn(root)].find((ref) => reaches(ref, loop[1] ?? loop[0], loop[0].sheet)) ?? ungroup(root); // SUMIF が、書いた範囲より広く読んだときは、全体
     for (const node of [ungroup(root), cause]) values.set(node, ERRORS.LOOP);
     return { text, root, value: ERRORS.LOOP, values, cause, loop };
   }
   const places = new Map();
-  const value = answerOf(root, read, (node, answer, from) => {
+  const ignored = new Set();
+  const note = (node, answer, from) => {
     values.set(node, answer);
     if (from) places.set(node, from);
-  });
-  const cause = value instanceof CellError ? causeOf(root, values) : null;
+  };
+  note.ignore = (node) => ignored.add(ungroup(node));
+  const value = answerOf(root, read, note);
+  const cause = value instanceof CellError ? causeOf(root, values, ignored) : null;
   const noSheet = !!cause?.sheet && !readerOf(cause, read);
   return { text, root, value, values, cause, from: places.get(cause), loop, noSheet };
 }
 
-/** エラーを、伝わってきたほうへ下りる。COUNT のように、中のエラーを無視したところへは下りない */
-function causeOf(root, values) {
-  for (let node = root; ; ) {
-    const next = (node.type === 'group' ? [node.value] : childrenOf(node)).find((child) => values.get(child) instanceof CellError);
+/** エラーを、伝わってきたほうへ下りる。COUNT のように中のエラーを無視したところと、IFERROR などが受け止めたところ（ignored）へは下りない */
+function causeOf(root, values, ignored) {
+  for (let node = ungroup(root); ; ) {
+    const next = childrenOf(node).map(ungroup).find((child) => values.get(child) instanceof CellError && !ignored.has(child));
     if (!next) return node;
     node = next;
   }
@@ -60,7 +63,7 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
   }
   if (noSheet) return at(cause, `「${cause.sheet}」というシートはありません。シートの名前を確かめてください`);
   const source = shorten(text.slice(cause.start, cause.end));
-  const origin = cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : from;
+  const origin = from ?? (cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : null);
   if (origin) return at(cause, `${address(origin)} のエラー（${value.code}）が伝わっています。${address(origin)} を直すと、ここも直ります`);
   if (cause.type === 'error') {
     if (value === ERRORS.REF) return at(cause, `読んでいたセルが、行や列やシートごと消えたか、表の外へ出たので、番地がなくなりました。「${source}」を、正しい番地に書き直してください`);
@@ -69,6 +72,7 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
   if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
   if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、まとめて計算する関数の括弧の中に、そのまま書きます');
   if (value === ERRORS.DIV) {
+    if (cause.name === 'AVERAGEIF') return at(cause, '条件に合う所に、平均する数がありません。条件と範囲を確かめてください');
     if (cause.type === 'call') return at(cause, '平均する数がありません。空のセルと、セルの中の文字は数えません');
     const divisor = ungroup(cause.right);
     if (cause.op === '/' && values.get(divisor) === null) return at(cause.right, `0で割っています。${address(divisor)} は空なので、0とみなします`);
@@ -76,12 +80,20 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
     return at(cause, '0を、マイナスの数で累乗しています。0で割るのと同じなので、答えがありません');
   }
   if (value === ERRORS.VALUE) {
+    const { needsRange } = (cause.type === 'call' && functionNamed(cause.name)) || {};
+    if (needsRange) {
+      const wrong = cause.args.find((arg, i) => needsRange(i) && !['cell', 'range'].includes(ungroup(arg).type));
+      if (wrong) return at(wrong.type === 'empty' ? cause : wrong, `${cause.name} で調べる所は、A1:A10 のような範囲か番地で書きます`);
+      return at(cause, '範囲の大きさがそろっていません。どの範囲も、同じ行の数と列の数にしてください');
+    }
+    const asks = ['IF', 'AND', 'OR', 'NOT'].includes(cause.name); // 数ではなく、正しいか違うかを読む関数
     // SUM などは、セルの中の文字を飛ばすので、原因はじかに書いた値にある
     const skipsCells = cause.type === 'call' && functionNamed(cause.name).max === MAX_ARGS;
-    const bad = childrenOf(cause).find((part) => toNumber(values.get(part) ?? null) instanceof CellError && !(skipsCells && ungroup(part).type === 'cell'));
+    const bad = childrenOf(cause).find((part) => (asks ? toCondition : toNumber)(values.get(part) ?? null) instanceof CellError && !(skipsCells && ungroup(part).type === 'cell'));
+    if (!bad) return at(cause, '正しいか違うかを決めるものがありません。空のセルと、セルの中の文字は数えません');
     const place = ungroup(bad).type === 'cell' ? `${address(ungroup(bad))} の` : '';
     const shown = `${place}「${shorten(toText(values.get(bad)))}」は`;
-    if (cause.name === 'IF') return at(bad, `${shown}、正しいか違うかを決められません。A1>0 のような条件を書いてください`);
+    if (asks) return at(bad, `${shown}、正しいか違うかを決められません。A1>0 のような条件を書いてください`);
     return at(bad, `${shown}数として読めないので、計算できません`);
   }
   if (value === ERRORS.NUM) {

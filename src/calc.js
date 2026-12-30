@@ -49,7 +49,7 @@ function answerOf(node, read, note) {
 }
 
 /**
- * @typedef {(node: Node, value: Value, from?: { sheet: string|null, row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル
+ * @typedef {(node: Node, value: Value, from?: { sheet: string|null, row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル。note.ignore があれば、受け止めたエラーの所を渡す
  * @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value}
  */
 function evaluate(node, read, note) {

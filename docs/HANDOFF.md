@@ -8,7 +8,7 @@
 
 - 7日目「表になった」の本人の確認に合格（2026-12-29）。1日目も合格
 - 土台の設計は6つとも案Aに決定（`DESIGN.md`）
-- `npm run check` と `node tools/browser-check.mjs`は通っている（画面なしのChrome。Macと、Linuxのクラウド環境で確認）
+- `npm run check` と `node tools/browser-check.mjs`は通っている（画面なしのChrome。Macと、Linuxのクラウド環境で確認）。クラウド環境では、`exec /opt/pw-browsers/chromium --no-sandbox "$@"` とだけ書いた実行ファイルを作り、`CHROME=` に渡す（約1分）
 - 12日目「式が読めた」のタスクは全部済で、本人の確認に合格（2026-12-29）。`main` に取り込み済み
 - 18-1 済。`=B2*C2` が計算でき、元の値を変えると答えも変わる。空のセルは0、表の外は #REF!。答えは LibreOffice と比べた
 - 流れ：`readCell(文字)` がセルを作る（`sheet.js`）。`sheet.get` が、式のセルなら `sheet.answers.get`（`recalc.js`）を呼び、中で `parseFormula`（`parser.js`、中で `lexer.js`）と `answerOf`（`calc.js`）を使って答えを出し、覚える
@@ -44,6 +44,7 @@
 - 30-11 済。結合が、行と列の追加と削除、コピー、切り取りで一緒に動く。行と列は `spliceMerge`（`merges.js`）で、範囲の番地と同じ `splicedEnds` を使う。貼り付けは `pasteChange` が作るものを、命令 `changeMerges` に渡す。できない理由は `pasteProblem`、`cutProblem`、`moveProblem`（`clipboard.js`）で先に調べる。試験は `test/merge-move.test.mjs`
 - 30-12 済。道具の「結合」で、結合と解除ができる（`Input.toggleMerge`）。xlsxの結合は `XlsxCells.readMerges` が読み、`sheetXml` が書く。保存したファイルの結合は、LibreOffice 24.2 でも正しく読めた
 - 30-13 済。30日目「xlsxが開いた」のタスクは全部済で、本人の確認に合格（2026-12-30）。`main` に取り込み済み。通しの試験は `test/scene.test.mjs` と画面の試験。使うのは `test/files/scene.xlsx` で、`scene.fods` を `soffice --headless --convert-to xlsx` で変換したもの。ますめが保存したファイルも、LibreOffice 24.2 で答え、日付、結合が合った
+- 37-1 済。IFERROR、AND、OR、NOT、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、COUNTBLANK、ISNUMBER、ISBLANK が使える（`functions.js`）。条件の読み方は `criterionOf`（`criteria.js`）で、値を渡すと合うかを答える。条件付き書式とフィルターでも使える
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
@@ -66,7 +67,8 @@
 - 累計（`=SUM(A$1:A1)`）が1万行あり、コピーなどで全部を読むと約2.4秒かかる。見えている所だけなら 0.1秒以下なので、そのままにした。ますめ語が全部を読むようなら、考え直す
 - 理由を出す箱は `#message`（`input.js` の `explain`）。エラーの説明（`tell`）も同じ箱を使う。編集中は `explain`、選んだだけなら `tell`
 - 関数は、計算していない木を受け取る（IF が、選ばなかったほうを計算しないため）。範囲は `rangeOf` で四角にでき、`eachValue` が中の値を順に渡す。関数の外の範囲は #VALUE!
-- エラーの原因は、答えから木を下りて探す（`causeOf`）。あとで IFERROR のようにエラーを受け止める関数を足したら、下りる枝を見直す
+- エラーの原因は、答えから木を下りて探す（`causeOf`）。エラーを受け止める関数は、`evaluateCatching` で計算する。`note.ignore` に渡した所へは下りない
+- 番地か範囲でないと困る関数は、`areaOf` で受け取り、`needsRange` に場所を書く（説明に使う）。式に書いてある所のほかも読む関数は、`alsoReads` にその範囲を書く。書かないと、そこが変わっても計算し直さない
 - 式の計算には、セルの値を読む関数 `read(行, 列)` を渡す。セルの式には `answerOf`（空なら0にする）、途中の計算には `evaluate`（空は null のまま）を使う
 - 番地を書き換えるときは `rewriteRefs`（`refs.js`）を使う。コピー、切り取り、追加と削除の3つが、この上にある
 - `pasteCells` は、元の範囲を渡したときだけ番地をずらす。ほかのソフトの文字には渡さない

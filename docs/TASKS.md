@@ -134,7 +134,7 @@
 
 | 状態 | 番号 | 作るもの | 完成条件（テストで確かめる） |
 |---|---|---|---|
-| 作業中 12/30 23:01 | 37-1 | 関数：条件と集計 | IFERROR、AND、OR、NOT、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、COUNTBLANK、ISNUMBER、ISBLANK。条件の `">=100"`、`"<>"`、`*` と `?` も本家と同じ。IFERROR が受け止めたエラーを、式の木と説明（`causeOf`）が原因として出さない |
+| 済 | 37-1 | 関数：条件と集計 | IFERROR、AND、OR、NOT、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、COUNTBLANK、ISNUMBER、ISBLANK。条件の `">=100"`、`"<>"`、`*` と `?` も本家と同じ。IFERROR が受け止めたエラーを、式の木と説明（`causeOf`）が原因として出さない |
 | | 37-2 | 関数：探す、丸める | VLOOKUP、XLOOKUP、INDEX、MATCH、ROUNDUP、ROUNDDOWN、INT、MOD、ABS、CEILING、FLOOR。見つからないときは `#N/A`。1万行を探す式が1,000個あっても、引っかからない（測って書く） |
 | | 37-3 | 関数：文字と日付 | LEFT、RIGHT、MID、LEN、TRIM、CONCAT、CONCATENATE、TEXT、TODAY、DATE、YEAR、MONTH、DAY、WEEKDAY、EOMONTH。`&` と合わせて使える。TODAY は、開いたときと計算し直したときの日付になる |
 | | 37-4 | 文字のはみ出し | 文字がセルより長いとき、隣が空なら、その上まで描く。左、中央、右の寄せに合わせた向きへ伸びる。隣に中身がある所、結合、数では、はみ出さない。画面の外から始まる文字も出る。描く速さが落ちない |

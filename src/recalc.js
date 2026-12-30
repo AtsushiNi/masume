@@ -43,7 +43,9 @@ function* refsIn(tree) {
 function readsOf(tree, home) {
   const cells = new Set();
   const ranges = [];
-  for (const ref of refsIn(tree)) {
+  const refs = [...refsIn(tree)];
+  for (const node of nodesIn(tree)) if (node.type === 'call') refs.push(...(functionNamed(node.name)?.alsoReads?.(node.args) ?? []));
+  for (const ref of refs) {
     const sheet = ref.sheet === null ? home : home.book.named(ref.sheet);
     if (!sheet) continue;
     if (ref.type === 'cell') {

@@ -62,14 +62,15 @@
 - 37-16 済。書式に `wrap`（折り返す）と `valign`（`'top'`、`'middle'`、null は下）を足した。折り返しは `wrap.js`（画面に触らない）の `wrappedLines(文字, セルの幅, 書式)` で、描くのも行の高さもこれを使い、前の答えを覚えている。文字の幅は `textMeter.widthOf` で測り、画面では `view.js` が本物の書体に替える（テストでは全角1、半角0.5）。文字の始まる高さは `textTop`。行の高さは `sheet.heightOf`。式の答えで決めた行は `sheet.answerRows` に入り、どこかのセルが変わると `Answers.mark` が捨てる。改行のある文字に折り返しを付けるのは `withFormat`。セルの編集欄と数式バーは `<textarea>` になった（改行は `Input.breakLine`、欄を広げるのは `Input.place`）。画面の試験の `pressAt` は、どの部分でも使える所へ移した。保存した折り返しと寄せは、LibreOffice でも読めた
 - 37-17 済。表示形式が「;」の区切り、色、`_x`、会計の形、千円単位、「文字」（`@`）を読む。読むのは `readFormat`（`format.js`。いちばん上が正の数の書き方で、`minus`、`zero`、`text` が付く）、画面の文字と色と左右に分ける所は `formatLook`、文字だけなら `formatValue`。xlsxの書き方をそろえるのは `toFormat`。文字の値も表示形式で変わることがあるので、画面に出すときは `cell.value` ではなく `sheet.textAt` を使う。書き方は LibreOffice の TEXT と比べ、保存したものも LibreOffice で読めた
 - `Menu` は、動いていないマウスの知らせで選び直さない（止まっているマウスの下に開くと、キーで選んだ項目が変わっていた）
-- 37-18 済。条件付き書式は `sheet.rules`（強い順。書き換えず、並びごと差し替える）で、命令は `setRules`。形と判定は `conditions.js`（画面に触らない）の `Rule` と `meetsRule`。番地は `anchorOf(範囲)` のセルから見て書く。画面での見た目は `lookAt(sheet, 行, 列)` で、答えは表が変わるまで `Answers.memos` に覚える。見た目を描くときは `styleAt` ではなく `lookAt` を使い、書式を変えるときは `styleAt` を使う。行と列、シートの操作では `spliceRule`、`rewriteRule`、`Book.changedRules` が直す。xlsxで読むのは `XlsxCells.readRules`、`readRule`、`readDxf`、書くのは `rulesXml` と `dxfOf`。判定と保存したものは LibreOffice と比べた。付ける、直す、消す操作（37-19）と、コピーや切り取りでの動きは、まだない
+- 37-18 済。条件付き書式は `sheet.rules`（強い順。書き換えず、並びごと差し替える）で、命令は `setRules`。形と判定は `conditions.js`（画面に触らない）の `Rule` と `meetsRule`。番地は `anchorOf(範囲)` のセルから見て書く。画面での見た目は `lookAt(sheet, 行, 列)` で、答えは表が変わるまで `Answers.memos` に覚える。見た目を描くときは `styleAt` ではなく `lookAt` を使い、書式を変えるときは `styleAt` を使う。行と列、シートの操作では `spliceRule`、`rewriteRule`、`Book.changedRules` が直す。xlsxで読むのは `XlsxCells.readRules`、`readRule`、`readDxf`、書くのは `rulesXml` と `dxfOf`。判定と保存したものは LibreOffice と比べた。
+- 37-19 済。条件付き書式を画面で付け、直し、消せる。入り口は `Input.openRules`、打つ欄は `ruleFields` と `typedRule`（`conditions-form.js`、画面に触らない）。`Notice.form` に、選ぶ欄（`choices`）、欄を隠す `when`、見本（`lookOf`）を足した。コピー、オートフィル、切り取りの動きは `conditions-move.js` の `pastedRules`、`filledRules`、`movedRules`。セルと一緒に変えるときは、命令 `changeMerges` の `rules` に並びの全部を渡す。条件がある四角（Block）は `rules` を持つ。同じ条件は1つにまとめ、まとめると番地が表の外へ出るときは分ける
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-19 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-20 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 

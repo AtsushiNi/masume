@@ -1191,7 +1191,7 @@ class Input {
     this.menu.open('条件付き書式', [
       ...own,
       ...(found.length ? [{ label: `選んだ範囲から、${found.length}個の条件を外す`, run: () => this.setRules(clearedRules(sheet, range)) }] : []),
-      ...NEW_RULES.map(({ label, start }) => ({ label: `${found.length ? '足す：' : ''}${label}…`, run: () => this.editRule(label, start) })),
+      ...NEW_RULES.map(({ label, start }) => ({ label: `${found.length ? '足す：' : ''}${label}…`, run: () => this.editRule(`条件：${label}`, start) })),
     ], x, y, 0);
   }
 

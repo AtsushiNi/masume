@@ -1453,7 +1453,7 @@ class Notice {
     reason.setAttribute('role', 'alert');
     const valuesNow = () => Object.fromEntries(inputs.map(({ input }) => [input.name, input.value]));
     const sample = textElement('p', '見本 あいう 123');
-    sample.className = 'sample';
+    sample.className = 'look';
     const update = () => {
       const values = valuesNow();
       for (const { line, when } of inputs) line.hidden = Boolean(when && !when(values));

@@ -230,9 +230,9 @@ const chord=async(k,code,vk,mod)=>{const o={key:k,code,windowsVirtualKeyCode:vk,
 await click(0,0);await key('ArrowRight',8);await key('ArrowRight',8);await key('ArrowRight',8);
 await tool('bold');ok('太字のボタン',[(await at(0,0)).bold,(await at(0,3)).bold,await tools(),await count(),JSON.parse(await st()).r,await ev('document.activeElement.id')],[true,true,['bold','標準'],1,[0,0,0,3],'editor']);
 await tool('center');ok('中央のボタン',[(await at(0,2)).align,await tools()],['center',['bold','center','標準']]);await tool('right');await tool('right');ok('もう一度押すと、寄せが戻る',[(await at(0,2)).align,await tools()],[null,['bold','標準']]);await tool('center');
-await tool('fill');ok('塗りのメニュー',await menu(),['塗り',9,'なし']);await shot('tools-fill');await tool('fill');ok('同じ道具をもう一度押すと閉じる',await menu(),null);
-await tool('fill');await tool('color');ok('ほかの道具を押すと、そのメニューに替わる',await menu(),['文字の色',8,'自動']);await pick('青');await tool('fill');await pick('黄');ok('色と塗り',[(await at(0,1)).color,(await at(0,1)).fill,await menu()],['#1f5a96','#fbe8b0',null]);
-await tool('fill');ok('いまの色に印が付く',await menu(),['塗り',9,'黄']);await key('Escape');
+await tool('fill');ok('塗りのメニュー',await menu(),['塗り',10,'なし']);await shot('tools-fill');await tool('fill');ok('同じ道具をもう一度押すと閉じる',await menu(),null);
+await tool('fill');await tool('color');ok('ほかの道具を押すと、そのメニューに替わる',await menu(),['文字の色',9,'自動']);await pick('青');await tool('fill');await pick('黄');ok('色と塗り',[(await at(0,1)).color,(await at(0,1)).fill,await menu()],['#1f5a96','#fbe8b0',null]);
+await tool('fill');ok('いまの色に印が付く',await menu(),['塗り',10,'黄']);await key('Escape');
 await click(1,1);ok('選んだセルの状態が出る',await tools(),['標準']);await click(0,0);ok('戻ると、また出る',await tools(),['bold','center','標準']);
 await click(1,3);for(let i=0;i<6;i++)await key('ArrowDown',8);await tool('format');await pick('桁区切り');ok('桁区切りの合計',[await shown(7,3),await tools()],['346,400',['桁区切り']]);await click(9,1);await shot('tools');
 await click(7,3);await tool('more');await tool('more');ok('小数の桁を増やす',[await shown(7,3),await tools()],['346,400.00',['桁区切り']]);await tool('less');ok('減らす',await shown(7,3),'346,400.0');
@@ -242,10 +242,10 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',18,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',19,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',10,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
-ok('選択肢は全部使える',await ev(`(()=>{let n=0;const was=__h.undos.length;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}while(__h.undos.length>was)__h.undo();__i.refresh();return n})()`),28);
+ok('選択肢は全部使える',await ev(`(()=>{let n=0;const was=__h.undos.length;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}while(__h.undos.length>was)__h.undo();__i.refresh();return n})()`),30);
 // 列をまるごと塗る
 {const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,5))`));await mouse('mousePressed',q.x+40,await HY());await mouse('mouseReleased',q.x+40,await HY())}n=await count();const cells=()=>ev(`[...__b.sheets[0].cellsIn({top:0,left:5,bottom:9999,right:5})].length`);await tool('fill');await pick('緑');ok('列をまるごと塗っても、セルは増えない',[(await at(9000,5)).fill,await cells(),await count()-n],['#d3e6cc',0,1]);await shot('tools-column');
 while(await count()>0)await key('z',4);ok('全部取り消せる',[await at(0,0),await shown(7,3),await tools()],[await ev('__b.styles.list[0]'),'346400',['標準']])}
@@ -724,6 +724,38 @@ await pick('昇順');ok('昇順',await table(),'店,額,倍 い,100,200 う,200,
 await key('z',4);ok('取り消し1回で戻る',await table(),before);
 await click(2,1);await tool();await pick('見出し');ok('見出しの印を外すと、1行目も入る',(await menu())?.[0],'A1:C4 を、B列の昇順（小さい順）');await key('Escape');
 await key('1',4);for(let i=0;i<20&&(await ev(`document.querySelector('#menu .chosen')?.textContent`))!=='並べ替え…';i++)await key('ArrowDown');await key('Enter');await key('ArrowDown');await key('Enter');ok('キーだけで降順',await table(),'店,額,倍 あ,300,600 う,200,400 い,100,200 計,600,');
+await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 条件付き書式：付ける、直す、強さ、消す、範囲から外す。見本、理由、キーだけの操作
+{await ev(`(__i.addSheet(),null)`);await landed();const wait=ms=>new Promise(r=>setTimeout(r,ms));
+for(const[r,t]of['額','300','100','200','400'].entries()){await click(r,1);await type(t);await key('Enter')}
+const menu=()=>ev(`(()=>{const m=document.getElementById('menu');return m.hidden?null:[...m.children].map(x=>x.textContent)})()`);
+const pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(x=>x.textContent.startsWith(${JSON.stringify(label)})).getBoundingClientRect();return[q.x+20,q.y+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q);await wait(50)};
+const tool=async()=>{const q=await ev(`(()=>{const q=document.querySelector('[data-tool=fill]').getBoundingClientRect();return[q.x+8,q.y+8]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q);await pick('条件で色を変える')};
+const select=()=>ev(`(__s.select({top:1,left:1,bottom:4,right:1}),__i.refresh(),null)`),undos=()=>raw(`(__h.undos.length>50&&__h.undos.splice(0,40),__h.undos.length)`);
+const form=()=>raw(`(()=>{const n=document.getElementById('notice');return[n.open,n.querySelector('h2').textContent,n.querySelector('[role=alert]')?.textContent]})()`);
+const set=(name,value)=>raw(`(()=>{const f=document.querySelector('#notice [name=${name}]');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+const press=async label=>{await raw(`[...document.querySelectorAll('#notice button')].find(b=>b.textContent==='${label}').click()`);await wait(60)};
+const sample=()=>raw(`(()=>{const s=getComputedStyle(document.querySelector('#notice .look'));return[s.backgroundColor,s.color,s.fontWeight]})()`);
+// 描かれた塗り。文字のない、左の端の近くを見る。選んだ所には薄い色が重なるので、先に外す
+const fills=async()=>{await click(0,0);await raw(`(async()=>{for(let i=0;i<100&&(i<3||__i.ripple);i++)await new Promise(requestAnimationFrame)})()`);return ev(`[1,2,3,4].map(r=>{const v=__i.view,q=v.rect(r,1),k=v.canvas.width/v.canvas.clientWidth;return[...v.g.getImageData((q.x+12)*k,(q.y-v.top+10)*k,1,1).data].slice(0,3).join()})`)};
+const plain=await fills();await select();let n=await undos();
+await tool();ok('条件のメニュー',await menu(),['より大きい…','より小さい…','2つの値の間…','等しい…','文字を含む…','重なる値…','上位と下位…','式で決める…']);await shot('rules-menu');
+await pick('より大きい');ok('欄が出る',[await form(),await raw(`[document.activeElement.name,document.querySelector('#notice [name=ranges]').value,document.querySelector('#notice [name=second]').parentElement.offsetHeight]`)],[[true,'条件：より大きい',''],['first','B2:B5',0]]);
+await key('Enter');ok('空なら、閉じずに理由',await form(),[true,'条件：より大きい','値を打ってください。']);
+await send('Input.insertText',{text:'１５０'});ok('見本に、見た目が出る',await sample(),['rgb(245, 203, 198)','rgb(181, 42, 31)','400']);await set('bold','on');ok('選ぶと、見本も変わる',(await sample())[2],'700');await shot('rules-form');
+await raw(`document.querySelector('#notice [name=first]').focus()`);await key('Enter');await wait(60);const pink='245,203,198',drawn=await fills();ok('条件に合うセルだけ、塗りが変わる',[drawn.map(c=>c===pink),await undos()-n],[[true,false,true,true],1]);await click(0,0);await shot('rules');
+await click(1,1);await type('120');await key('Enter');ok('数を変えると、色も変わる',(await fills()).map(c=>c===pink),[false,false,true,true]);await key('z',4);
+await select();await tool();ok('付いている条件が、先に並ぶ',(await menu()).slice(0,3),['150 より大きい（B2:B5）…','選んだ範囲から、1個の条件を外す','足す：より大きい…']);await pick('150 より');ok('条件ごとのメニュー',await menu(),['直す…','消す']);
+await pick('直す');ok('いまの条件が、欄に入っている',await raw(`[...document.querySelectorAll('#notice :is(input,select)')].map(f=>f.value)`),['150','','>','#f5cbc6','#b52a1f','on','B2:B5']);
+await set('op','between');ok('「の間」にすると、欄が増える',await raw(`document.querySelector('#notice [name=second]').parentElement.offsetHeight>0`),true);await shot('rules-between');await set('second','300');await press('決める');ok('直すと、色も変わる',(await fills()).map(c=>c===pink),[true,false,true,false]);
+await select();await tool();await pick('足す：重なる値');await set('op','unique');await set('fill','#cfe0ee');await press('決める');ok('新しい条件が、強い',(await fills()).map(c=>c==='207,224,238'),[true,true,true,true]);
+await select();await tool();await pick('1つだけの値');ok('2つあれば、強さを変えられる',await menu(),['直す…','消す','1つ弱くする（あとに見る）']);await pick('1つ弱く');ok('強さが入れ替わる',(await fills()).map(c=>c===pink),[true,false,true,false]);
+await select();await tool();await pick('1つだけの値');await pick('消す');ok('消すと、下の条件だけになる',[(await fills()).map(c=>c===pink),await raw(`__i.sheet.rules.length`)],[[true,false,true,false],1]);
+await click(1,1);await clip('copy');await click(6,1);await clip('paste');await click(6,1);ok('貼ると、条件も付く',await raw(`__i.sheet.rules.map(r=>r.ranges.map(g=>Object.values(g).join()).join(' ')).join('|')`),'1,1,4,1 6,1,6,1');await key('z',4);
+await select();await tool();await pick('選んだ範囲から');ok('範囲から外す',[await fills(),await raw(`__i.sheet.rules.length`)],[plain,0]);await key('z',4);ok('取り消しで戻る',await raw(`__i.sheet.rules.length`),1);
+// キーだけ
+await select();n=await undos();await key('1',4);for(let i=0;i<20&&(await ev(`document.querySelector('#menu .chosen')?.textContent`))!=='条件付き書式…';i++)await key('ArrowDown');await key('Enter');for(let i=0;i<20&&(await ev(`document.querySelector('#menu .chosen')?.textContent`))!=='足す：より小さい…';i++)await key('ArrowDown');await key('Enter');await wait(50);await send('Input.insertText',{text:'=B$3+1'});await key('Enter');await wait(60);
+ok('キーだけで付ける',[await raw(`[__i.sheet.rules.length,__i.sheet.rules[0].op,__i.sheet.rules[0].values[0],document.activeElement.id]`),await undos()-n],[[2,'<','=B$3+1','editor'],1]);await select();await tool();await pick('=B$3');await pick('直す');await key('Escape');await wait(50);ok('Escでやめる',[(await form())[0],await undos()-n],[false,1]);
 await ev(`(__i.deleteSheet(),null)`);await landed()}
 // オートフィル：角をつかむ、範囲が見える、4方向、取りやめ、ダブルクリック、Ctrl+D と R
 {await ev(`(__i.addSheet(),null)`);await landed();const enter=async(r,c,t)=>{await click(r,c);await type(t);await key('Enter')},texts=(r,c,n,across)=>ev(`Array.from({length:${n}},(_,i)=>__i.sheet.textAt(${r}+${across?0:'i'},${c}+${across?'i':0})).join()`);

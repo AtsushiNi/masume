@@ -45,6 +45,7 @@
 - 30-12 済。道具の「結合」で、結合と解除ができる（`Input.toggleMerge`）。xlsxの結合は `XlsxCells.readMerges` が読み、`sheetXml` が書く。保存したファイルの結合は、LibreOffice 24.2 でも正しく読めた
 - 30-13 済。30日目「xlsxが開いた」のタスクは全部済で、本人の確認に合格（2026-12-30）。`main` に取り込み済み。通しの試験は `test/scene.test.mjs` と画面の試験。使うのは `test/files/scene.xlsx` で、`scene.fods` を `soffice --headless --convert-to xlsx` で変換したもの。ますめが保存したファイルも、LibreOffice 24.2 で答え、日付、結合が合った
 - 37-1 済。IFERROR、AND、OR、NOT、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、COUNTBLANK、ISNUMBER、ISBLANK が使える（`functions.js`）。条件の読み方は `criterionOf`（`criteria.js`）で、値を渡すと合うかを答える。条件付き書式とフィルターでも使える
+- 37-2 済。VLOOKUP、XLOOKUP、INDEX、MATCH（`lookup.js`）と、ROUNDUP、ROUNDDOWN、INT、MOD、ABS、CEILING、FLOOR が使える。数だけを受け取る関数は `onNumbers` で1行で足せる。探す列の写しと索引は `Line` が作り、`Answers.memos` に置いて、どこかのセルが変わったら全部捨てる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
@@ -68,7 +69,7 @@
 - 理由を出す箱は `#message`（`input.js` の `explain`）。エラーの説明（`tell`）も同じ箱を使う。編集中は `explain`、選んだだけなら `tell`
 - 関数は、計算していない木を受け取る（IF が、選ばなかったほうを計算しないため）。範囲は `rangeOf` で四角にでき、`eachValue` が中の値を順に渡す。関数の外の範囲は #VALUE!
 - エラーの原因は、答えから木を下りて探す（`causeOf`）。エラーを受け止める関数は、`evaluateCatching` で計算する。`note.ignore` に渡した所へは下りない
-- 番地か範囲でないと困る関数は、`areaOf` で受け取り、`needsRange` に場所を書く（説明に使う）。式に書いてある所のほかも読む関数は、`alsoReads` にその範囲を書く。書かないと、そこが変わっても計算し直さない
+- 番地か範囲でないと困る関数は、`areaOf` で受け取る。関数だけが知っている理由は、`fail(note, 直す所, エラー, 説明)` で残すと、そのまま画面に出る。式に書いてある所のほかも読む関数は、`alsoReads` にその範囲を書く。書かないと、そこが変わっても計算し直さない
 - 式の計算には、セルの値を読む関数 `read(行, 列)` を渡す。セルの式には `answerOf`（空なら0にする）、途中の計算には `evaluate`（空は null のまま）を使う
 - 番地を書き換えるときは `rewriteRefs`（`refs.js`）を使う。コピー、切り取り、追加と削除の3つが、この上にある
 - `pasteCells` は、元の範囲を渡したときだけ番地をずらす。ほかのソフトの文字には渡さない

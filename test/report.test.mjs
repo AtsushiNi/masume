@@ -13,7 +13,7 @@ test('入らなかったものを、理由ごとにまとめる', async () => {
   const report = reportOf(await file('cells.xlsx'));
   assert.deepEqual(report.map(({ title }) => title), ['大きすぎて省いたもの', '値や式', '見た目']);
   assert.deepEqual(report[0].lines, ['シート「いろいろ」の、下の3行と、右の4列', 'ますめに入るのは、10,000行 × 100列までです。省いた所を読む式は、Excelと違う答えになります']);
-  assert.deepEqual(report[1].lines, ['まだない関数 VLOOKUP：いろいろ!A10', '読めない式（保存されていた答えを入れました）：いろいろ!A11', 'まだない関数 NA：いろいろ!A13', '表の外を読む式（#REF! になります）：いろいろ!A20']);
+  assert.deepEqual(report[1].lines, ['読めない式（保存されていた答えを入れました）：いろいろ!A11', 'まだない関数 NA：いろいろ!A13', '表の外を読む式（#REF! になります）：いろいろ!A20']);
   assert.equal(report[2].lines.at(-1), "書式「文字の種類」：'4月 売上'!A1、B1、C1 など11か所、いろいろ!A1、CV1、B5 など6か所", '困らないものは、終わりに');
 });
 

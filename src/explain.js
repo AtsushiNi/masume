@@ -4,7 +4,7 @@ const MAX_TREE = 200;
 
 /**
  * 計算しながら、途中の答えを全部残す。cause は、答えのエラーが生まれた所。from は、それが範囲なら、その中のセル
- * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, from: { sheet: string|null, row: number, col: number }|undefined, loop: Place[]|null, noSheet?: boolean }} Report noSheet は、cause の指すシートがないこと
+ * @typedef {{ text: string, root: Node, value: Value, values: Map<Node, Value>, cause: Node|null, from: { sheet: string|null, row: number, col: number }|undefined, loop: Place[]|null, noSheet?: boolean, reasons?: Map<Node, string> }} Report noSheet は、cause の指すシートがないこと。reasons は、関数が残した、直す所と理由
  * @param {string} text @param {ReadValue} read @param {Place[]|null} [loop] 番地が輪になっていれば、その道（Sheet.loopOf）
  * @returns {Report} @throws {ReadError}
  */
@@ -24,10 +24,12 @@ function inspectFormula(text, read, loop = null) {
     if (from) places.set(node, from);
   };
   note.ignore = (node) => ignored.add(ungroup(node));
+  const reasons = new Map();
+  note.because = (node, message) => reasons.set(node, message);
   const value = answerOf(root, read, note);
   const cause = value instanceof CellError ? causeOf(root, values, ignored) : null;
   const noSheet = !!cause?.sheet && !readerOf(cause, read);
-  return { text, root, value, values, cause, from: places.get(cause), loop, noSheet };
+  return { text, root, value, values, cause, from: places.get(cause), loop, noSheet, reasons };
 }
 
 /** エラーを、伝わってきたほうへ下りる。COUNT のように中のエラーを無視したところと、IFERROR などが受け止めたところ（ignored）へは下りない */
@@ -53,7 +55,7 @@ function loopText(loop) {
 }
 
 /** エラーの理由と、直す所の位置 @param {Report} report @returns {{ message: string, start: number, end: number }|null} エラーでなければ null */
-function explainError({ text, value, values, cause, from, loop, noSheet }) {
+function explainError({ text, value, values, cause, from, loop, noSheet, reasons }) {
   if (!cause) return null;
   const at = ({ start, end }, message) => ({ message, start, end });
   if (loop) {
@@ -65,6 +67,8 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
   const source = shorten(text.slice(cause.start, cause.end));
   const origin = from ?? (cause.type === 'cell' && inTable(cause.row, cause.col) ? cause : null);
   if (origin) return at(cause, `${address(origin)} のエラー（${value.code}）が伝わっています。${address(origin)} を直すと、ここも直ります`);
+  const wrong = cause.type === 'call' && cause.args.find((arg) => reasons.has(arg));
+  if (wrong) return at(wrong.type === 'empty' ? cause : wrong, reasons.get(wrong));
   if (cause.type === 'error') {
     if (value === ERRORS.REF) return at(cause, `読んでいたセルが、行や列やシートごと消えたか、表の外へ出たので、番地がなくなりました。「${source}」を、正しい番地に書き直してください`);
     return at(cause, `式の中に、エラーの記号「${source}」が書いてあります。数や番地に書き直してください`);
@@ -72,6 +76,7 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
   if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
   if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、まとめて計算する関数の括弧の中に、そのまま書きます');
   if (value === ERRORS.DIV) {
+    if (cause.name === 'MOD' || cause.name === 'FLOOR') return at(cause.args[1], '0で割っています。割る数を、0でない数にしてください');
     if (cause.name === 'AVERAGEIF') return at(cause, '条件に合う所に、平均する数がありません。条件と範囲を確かめてください');
     if (cause.type === 'call') return at(cause, '平均する数がありません。空のセルと、セルの中の文字は数えません');
     const divisor = ungroup(cause.right);
@@ -80,23 +85,17 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
     return at(cause, '0を、マイナスの数で累乗しています。0で割るのと同じなので、答えがありません');
   }
   if (value === ERRORS.VALUE) {
-    const { needsRange } = (cause.type === 'call' && functionNamed(cause.name)) || {};
-    if (needsRange) {
-      const wrong = cause.args.find((arg, i) => needsRange(i) && !['cell', 'range'].includes(ungroup(arg).type));
-      if (wrong) return at(wrong.type === 'empty' ? cause : wrong, `${cause.name} で調べる所は、A1:A10 のような範囲か番地で書きます`);
-      return at(cause, '範囲の大きさがそろっていません。どの範囲も、同じ行の数と列の数にしてください');
-    }
     const asks = ['IF', 'AND', 'OR', 'NOT'].includes(cause.name); // 数ではなく、正しいか違うかを読む関数
     // SUM などは、セルの中の文字を飛ばすので、原因はじかに書いた値にある
     const skipsCells = cause.type === 'call' && functionNamed(cause.name).max === MAX_ARGS;
     const bad = childrenOf(cause).find((part) => (asks ? toCondition : toNumber)(values.get(part) ?? null) instanceof CellError && !(skipsCells && ungroup(part).type === 'cell'));
     if (!bad) return at(cause, '正しいか違うかを決めるものがありません。空のセルと、セルの中の文字は数えません');
-    const place = ungroup(bad).type === 'cell' ? `${address(ungroup(bad))} の` : '';
-    const shown = `${place}「${shorten(toText(values.get(bad)))}」は`;
+    const shown = quoteValue(bad, values.get(bad));
     if (asks) return at(bad, `${shown}、正しいか違うかを決められません。A1>0 のような条件を書いてください`);
     return at(bad, `${shown}数として読めないので、計算できません`);
   }
   if (value === ERRORS.NUM) {
+    if (cause.name === 'CEILING' || cause.name === 'FLOOR') return at(cause.args[1], 'プラスの数を、マイナスの基準で丸めることはできません。基準もプラスにしてください');
     const [a, b] = cause.op === '^' ? [cause.left, cause.right].map((part) => toNumber(values.get(part))) : [];
     if (a === 0 && b === 0) return at(cause, '0の0乗は、答えが決まっていません');
     if (a < 0 && !Number.isInteger(b)) return at(cause, 'マイナスの数を、小数で累乗しています。答えが、ふつうの数になりません');
@@ -109,6 +108,12 @@ function explainError({ text, value, values, cause, from, loop, noSheet }) {
 /** $ を除いた番地。ほかのシートなら、名前を付ける */
 function address({ sheet, row, col }) {
   return (sheet === null ? '' : sheetPrefix(sheet)) + colName(col) + (row + 1);
+}
+
+/** 「C1 の「あ」は」のような、文の始まり @param {Node} arg @param {Value} value argの答え */
+function quoteValue(arg, value) {
+  const node = ungroup(arg);
+  return `${node.type === 'cell' ? `${address(node)} の` : ''}「${shorten(toText(value))}」は`;
 }
 
 function shorten(text) {

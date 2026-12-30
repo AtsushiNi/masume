@@ -85,6 +85,12 @@ function patternOf(pattern) {
   };
 }
 
+/** エラーを答えにして、その理由を残す @param {Node} arg 直す所 */
+function fail(note, arg, error, message) {
+  note?.because?.(arg, message);
+  return error;
+}
+
 /** 番地か範囲で渡されたもの @typedef {{ node: CellToken|RangeToken, range: Range, reader: ReadValue }} Area */
 
 /** @param {Node} arg @returns {Area|CellError} 番地でも範囲でもなければ #VALUE! */
@@ -92,7 +98,7 @@ function areaOf(arg, read, note) {
   const node = ungroup(arg);
   if (node.type !== 'cell' && node.type !== 'range') {
     const value = evaluate(arg, read, note);
-    return value instanceof CellError ? value : ERRORS.VALUE;
+    return value instanceof CellError ? value : fail(note, arg, ERRORS.VALUE, 'ここには、A1:A10 のような範囲か番地を書きます');
   }
   const range = refRange(node);
   const reader = readerOf(node, read);
@@ -118,7 +124,9 @@ function eachMatch(pairs, size, read, note, visit) {
     if (area instanceof CellError) return area;
     const { top, left, bottom, right } = area.range;
     size ??= area.range;
-    if (bottom - top !== size.bottom - size.top || right - left !== size.right - size.left) return ERRORS.VALUE;
+    if (bottom - top !== size.bottom - size.top || right - left !== size.right - size.left) {
+      return fail(note, pairs[i], ERRORS.VALUE, '範囲の大きさがそろっていません。どの範囲も、同じ行の数と列の数にしてください');
+    }
     const criterion = evaluateCatching(pairs[i + 1], read, note);
     if (criterion.escaped) return criterion.value;
     tests.push({ reader: area.reader, top, left, fits: criterionOf(criterion.value) });
@@ -160,7 +168,6 @@ function sumIf(name, finish) {
     min: 2,
     max: 3,
     usage: `${name}(調べる範囲, 条件, ${name === 'SUMIF' ? '足す' : '平均する'}範囲)`,
-    needsRange: (i) => i !== 1,
     run([where, criterion, what = where], read, note) {
       const area = areaOf(what, read, note);
       return area instanceof CellError ? area : sumMatches([where, criterion], area, null, read, note, finish);

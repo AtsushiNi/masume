@@ -3,9 +3,9 @@
 /**
  * min と max は、渡すものの数。usage は、数が合わないときに見せる書き方。
  * run は、計算していないままの木を受け取る。IF が、選ばなかったほうを計算しないで済むように
- * fits は、min と max だけでは決まらない数の決まり。needsRange は、番地か範囲でないと困る所。alsoReads は、式に書いてある所のほかに読む範囲
+ * fits は、min と max だけでは決まらない数の決まり。alsoReads は、式に書いてある所のほかに読む範囲
  * @typedef {{ min: number, max: number, usage: string, run: (args: Node[], read: ReadValue, note?: Note) => Value,
- *   fits?: (count: number) => boolean, needsRange?: (index: number) => boolean, alsoReads?: (args: Node[]) => RangeToken[] }} SheetFunction
+ *   fits?: (count: number) => boolean, alsoReads?: (args: Node[]) => RangeToken[] }} SheetFunction
  */
 
 const MAX_ARGS = 255; // 本家と同じ
@@ -66,8 +66,8 @@ function counter(name, counts) {
   return { min: 1, max: MAX_ARGS, usage: `${name}(A1:A3)`, run };
 }
 
-/** 四捨五入。マイナスの数は、0から遠いほうへ丸める。1.005 のような誤差のある数も、見えている数字のとおりに丸める */
-function roundTo(n, digits) {
+/** 桁を決めて丸める。ふつうは四捨五入。マイナスの数は、プラスにしてから丸める。1.005 のような誤差のある数も、見えている数字のとおりに丸める */
+function roundTo(n, digits, round = Math.round) {
   const places = Math.trunc(digits);
   const shift = (x, by) => {
     const [head, exponent = 0] = String(x).split('e');
@@ -75,7 +75,26 @@ function roundTo(n, digits) {
   };
   const moved = shift(round15(Math.abs(n)), places);
   if (moved >= 1e15) return n; // 丸める桁が、数字の並びより先にある
-  return Math.sign(n) * shift(Math.round(moved), -places) || 0;
+  return Math.sign(n) * shift(round(moved), -places) || 0;
+}
+
+/** 基準の倍数にそろえる */
+function toMultiple(n, unit, round) {
+  return round15(round(round15(n / unit)) * unit) || 0;
+}
+
+/** 決まった数の、数を受け取る関数 @param {string[]} parts 渡すものの名前 @param {(...numbers: number[]) => number|CellError} compute */
+function onNumbers(name, parts, compute) {
+  const run = (args, read, note) => {
+    const values = [];
+    for (const arg of args) {
+      const value = evaluate(arg, read, note);
+      if (value instanceof CellError) return value;
+      values.push(value);
+    }
+    return withNumbers(compute, ...values);
+  };
+  return { min: parts.length, max: parts.length, usage: `${name}(${parts.join(', ')})`, run };
 }
 
 /** 条件が正しいか。空は違うとみなす @returns {boolean|CellError} */
@@ -156,15 +175,24 @@ const FUNCTIONS = {
       return chosen.type === 'empty' ? 0 : evaluate(chosen, read, note);
     },
   },
-  ROUND: {
-    min: 2,
-    max: 2,
-    usage: 'ROUND(数, 桁)',
-    run([number, digits], read, note) {
-      const n = evaluate(number, read, note);
-      return n instanceof CellError ? n : withNumbers(roundTo, n, evaluate(digits, read, note));
-    },
-  },
+  ROUND: onNumbers('ROUND', ['数', '桁'], (n, digits) => roundTo(n, digits)),
+  ROUNDUP: onNumbers('ROUNDUP', ['数', '桁'], (n, digits) => roundTo(n, digits, Math.ceil)),
+  ROUNDDOWN: onNumbers('ROUNDDOWN', ['数', '桁'], (n, digits) => roundTo(n, digits, Math.floor)),
+  INT: onNumbers('INT', ['数'], (n) => Math.floor(round15(n))),
+  ABS: onNumbers('ABS', ['数'], Math.abs),
+  MOD: onNumbers('MOD', ['数', '割る数'], (n, by) => {
+    if (!by) return ERRORS.DIV;
+    const times = round15(n / by);
+    if (Number.isInteger(times) && Math.abs(times) < 1e12) return 0; // 0.3 ÷ 0.1 のような、誤差で割り切れないもの
+    const rest = n % by;
+    return rest && rest < 0 !== by < 0 ? rest + by : rest; // 割る数と同じ符号にする
+  }),
+  CEILING: onNumbers('CEILING', ['数', '基準'], (n, unit) => (n > 0 && unit < 0 ? ERRORS.NUM : n && unit ? toMultiple(n, unit, Math.ceil) : 0)),
+  FLOOR: onNumbers('FLOOR', ['数', '基準'], (n, unit) => {
+    if (n > 0 && unit < 0) return ERRORS.NUM;
+    if (n && !unit) return ERRORS.DIV;
+    return n ? toMultiple(n, unit, Math.floor) : 0;
+  }),
   IFERROR: {
     min: 2,
     max: 2,
@@ -191,19 +219,17 @@ const FUNCTIONS = {
     max: MAX_ARGS,
     usage: 'SUMIFS(足す範囲, 調べる範囲, 条件, 調べる範囲, 条件)',
     fits: (count) => count % 2 === 1,
-    needsRange: (i) => i === 0 || i % 2 === 1,
     run([what, ...pairs], read, note) {
       const area = areaOf(what, read, note);
       return area instanceof CellError ? area : sumMatches(pairs, area, area.range, read, note, (total) => total);
     },
   },
-  COUNTIF: { min: 2, max: 2, usage: 'COUNTIF(調べる範囲, 条件)', needsRange: (i) => i === 0, run: countMatches },
+  COUNTIF: { min: 2, max: 2, usage: 'COUNTIF(調べる範囲, 条件)', run: countMatches },
   COUNTIFS: {
     min: 2,
     max: MAX_ARGS,
     usage: 'COUNTIFS(調べる範囲, 条件, 調べる範囲, 条件)',
     fits: (count) => count % 2 === 0,
-    needsRange: (i) => i % 2 === 0,
     run: countMatches,
   },
   AVERAGEIF: sumIf('AVERAGEIF', (total, count) => (count ? total / count : ERRORS.DIV)),
@@ -211,9 +237,9 @@ const FUNCTIONS = {
     min: 1,
     max: 1,
     usage: 'COUNTBLANK(A1:A3)',
-    needsRange: () => true,
     run: ([arg], read, note) => countMatches([arg, { type: 'string', value: '' }], read, note), // 条件の "" は、空と、空の文字に合う
   },
+  ...LOOKUPS,
   ISNUMBER: checker('ISNUMBER', (value) => typeof value === 'number'),
   ISBLANK: checker('ISBLANK', (value) => value === null),
 };

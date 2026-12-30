@@ -34,8 +34,8 @@ function ungroup(node) {
 }
 
 /**
- * 表の中のセルの値を読む。of は、名前で選んだほかのシートを読むもの。なければ、ほかのシートは読めない
- * @typedef {((row: number, col: number) => Value) & { of?: (name: string) => ReadValue|null }} ReadValue
+ * 表の中のセルの値を読む。of は、名前で選んだほかのシートを読むもの。なければ、ほかのシートは読めない。memo は、表が変わるまで、作ったものを覚えておくもの
+ * @typedef {((row: number, col: number) => Value) & { of?: (name: string) => ReadValue|null, memo?: (key: string, make: () => any) => any }} ReadValue
  */
 
 /** 番地か範囲が指すシートを読むもの @param {CellToken|RangeToken} ref @param {ReadValue} read @returns {ReadValue|null} シートがなければ null */
@@ -49,7 +49,7 @@ function answerOf(node, read, note) {
 }
 
 /**
- * @typedef {(node: Node, value: Value, from?: { sheet: string|null, row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル。note.ignore があれば、受け止めたエラーの所を渡す
+ * @typedef {(node: Node, value: Value, from?: { sheet: string|null, row: number, col: number }) => void} Note 途中の答えを、計算した順に受け取る。from は、範囲の中でエラーだったセル。note.ignore には受け止めたエラーの所を、note.because には直す所と理由を渡す
  * @param {Node} node @param {ReadValue} read @param {Note} [note] @returns {Value}
  */
 function evaluate(node, read, note) {

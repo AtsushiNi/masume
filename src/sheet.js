@@ -60,7 +60,10 @@ class Sheet {
     /** 答えを覚えるときは、全部のシートを番号の順に縦へ積んだ、1つの長い表とみなす。その中での、このシートの1行目 */
     this.base = (id - 1) * MAX_ROWS;
     /** 式がこのシートを読むのに使う @type {ReadValue} */
-    this.read = Object.assign((row, col) => this.get(row, col), { of: (name) => book.named(name)?.read ?? null });
+    this.read = Object.assign((row, col) => this.get(row, col), {
+      of: (name) => book.named(name)?.read ?? null,
+      memo: (key, make) => this.answers.memo(`${this.id} ${key}`, make),
+    });
     /** @type {Map<number, Map<number, Cell>>} */
     this.rows = new Map();
     /** 行と列をまるごと決めたもの @type {Lines} */

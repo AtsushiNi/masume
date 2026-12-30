@@ -30,7 +30,7 @@ function typedBook(typed) {
 }
 
 test('保存してもう一度開くと、値、式、書式、大きさ、シートが同じ', async () => {
-  const { book, history } = typedBook({ A1: '顧客', B1: '単価', A2: 'あおば <商店> & "東"', B2: '480', C2: '120', D2: '=B2*C2', A3: '1/4', B3: '12.5%', C3: '¥1,200', D3: '=A3+1', A4: '-0.1', B4: '1e-7', C4: '=1/0', D4: '=A1&"\n&<"', E4: '=B2>1', F4: '=F4', G4: '=TRUE', H4: '=VLOOKUP(1,A1:B2,2)', I4: '=税率*2', J4: '="税"', K4: '=Z99' });
+  const { book, history } = typedBook({ A1: '顧客', B1: '単価', A2: 'あおば <商店> & "東"', B2: '480', C2: '120', D2: '=B2*C2', A3: '1/4', B3: '12.5%', C3: '¥1,200', D3: '=A3+1', A4: '-0.1', B4: '1e-7', C4: '=1/0', D4: '=A1&"\n&<"', E4: '=B2>1', F4: '=F4', G4: '=TRUE', H4: '=HLOOKUP(1,A1:B2,2)', I4: '=税率*2', J4: '="税"', K4: '=Z99' });
   const run = (command) => history.run({ sheet: 1, ...command });
   run({ name: 'setCells', cells: [[8, 0, makeCell(true)], [8, 1, makeCell(false)], [8, 2, makeCell('改行\nあり')], [8, 3, makeCell(' 空白 ')], [8, 4, makeCell('_x0041_ \u0001\ud800')], [8, 5, makeCell('=1')], [8, 6, makeCell('480')], [8, 7, makeCell(1.7976931348623157e308)], [9999, 99, makeCell('端')]] });
   run({ name: 'setStyle', range: { top: 0, left: 0, bottom: 0, right: 3 }, style: { bold: true, color: '#b3202c', fill: '#fff2cc', align: 'center' } });
@@ -53,7 +53,7 @@ test('保存してもう一度開くと、値、式、書式、大きさ、シ�
   assert.deepEqual(whole(book), before, '保存しても、元は変わらない');
   const opened = await read(bytes);
   assert.deepEqual(whole(opened.book), before);
-  assert.deepEqual([opened.lost, opened.cuts, opened.losses.map(({ what }) => what)], [[], [], ['まだない関数 VLOOKUP']]);
+  assert.deepEqual([opened.lost, opened.cuts, opened.losses.map(({ what }) => what)], [[], [], ['まだない関数 HLOOKUP']]);
   assert.deepEqual((await again(opened.book)).book.styles.list.length, opened.book.styles.list.length, '何度保存しても、書式は増えない');
 });
 
@@ -76,10 +76,10 @@ test('式は、本家が読める書き方にする', () => {
 });
 
 test('ますめに答えがないものは、答えを書かずに任せる', () => {
-  const { book } = typedBook({ A1: '=A1', B1: '=LEN("a")', C1: '=B1+1', D1: '=1/0', E1: '=1+1', F1: '=""', G1: '=率' });
+  const { book } = typedBook({ A1: '=A1', B1: '=LENB("a")', C1: '=B1+1', D1: '=1/0', E1: '=1+1', F1: '=""', G1: '=率' });
   const { bytes } = writeXlsx(book);
   const xml = new TextDecoder().decode(bytes);
-  for (const cell of ['<c r="A1"><f>A1</f></c>', '<c r="B1"><f>LEN(&quot;a&quot;)</f></c>', '<c r="C1"><f>B1+1</f></c>', '<c r="D1" t="e"><f>1/0</f><v>#DIV/0!</v></c>', '<c r="E1"><f>1+1</f><v>2</v></c>', '<c r="F1" t="str"><f>&quot;&quot;</f><v></v></c>', '<c r="G1" t="e"><f>率</f><v>#NAME?</v></c>']) assert.ok(xml.includes(cell), cell);
+  for (const cell of ['<c r="A1"><f>A1</f></c>', '<c r="B1"><f>LENB(&quot;a&quot;)</f></c>', '<c r="C1"><f>B1+1</f></c>', '<c r="D1" t="e"><f>1/0</f><v>#DIV/0!</v></c>', '<c r="E1"><f>1+1</f><v>2</v></c>', '<c r="F1" t="str"><f>&quot;&quot;</f><v></v></c>', '<c r="G1" t="e"><f>率</f><v>#NAME?</v></c>']) assert.ok(xml.includes(cell), cell);
 });
 
 test('本家に入らないものは、入る形にして知らせる', async () => {

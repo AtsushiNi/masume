@@ -49,8 +49,8 @@ test('LibreOffice で作ったxlsxの、値と式', async () => {
   assert.deepEqual([b.A1, b.A2, b.A3, b.A4, b.A5, b.A8, b.A15, b.A16, b.A19, b.B5], ['文字', -1.5, 1e-7, true, false, true, '改行\nあり', ' 空白 ', '12', '一部だけ太字です']);
   assert.deepEqual([b.B1, b.B2, b.B3, b.B4], [46391, 46444.75, 0.5, ['=B1+1', '46392']], '日付と時刻');
   assert.deepEqual([b.A7[1], b.A9, b.A12[1], b.A14[1], b.A17[1], b.A18[1], b.A21[1]], ['#DIV/0!', ["='4月 売上'!D8*2", '692800'], 'a"b_xlfn.', 'TRUE', 'FALSE', '負', '1250.56']);
-  assert.deepEqual([b.A10[1], b.A11, b.A20[1]], ['#NAME?', 692800, '#REF!'], 'まだない関数、読めない式、表の外');
-  assert.deepEqual(lossesOf(opened), [['まだない関数 VLOOKUP', 'いろいろ', 'A10'], ['読めない式', 'いろいろ', 'A11'], ['まだない関数 NA', 'いろいろ', 'A13'], ['表の外を読む式', 'いろいろ', 'A20']]);
+  assert.deepEqual([b.A10[1], b.A11, b.A20[1]], ['70000', 692800, '#REF!'], '探す関数、読めない式、表の外');
+  assert.deepEqual(lossesOf(opened), [['読めない式', 'いろいろ', 'A11'], ['まだない関数 NA', 'いろいろ', 'A13'], ['表の外を読む式', 'いろいろ', 'A20']]);
   assert.deepEqual([b.CV1, b.A10000, b.CW1, b.A10003], ['端', '最後', undefined, undefined]);
   assert.deepEqual(opened.cuts, [{ sheet: 'いろいろ', rows: 3, cols: 4 }]);
 });
@@ -107,10 +107,10 @@ test('入れられない式は、保存されていた答えを入れて、一�
 });
 
 test('まだない関数は、式のまま入れて、関数の名前ごとに残す', async () => {
-  const opened = await one('<c><f>_xlfn.XLOOKUP(1,B9:B10,"_xlfn."&amp;C1)</f><v>5</v></c><c><f>vlookup(1,A5:B6,2)+LEN(TODAY())</f><v>5</v></c><c><f>_xlfn.LET(_xlpm.x,1,_xlpm.x+1)</f><v>2</v></c><c><f>IF(TRUE(),1,ISTRUE())</f></c>');
+  const opened = await one('<c><f>_xlfn.XLOOKUP(1,B9:B10,"_xlfn."&amp;C1)</f><v>5</v></c><c><f>hlookup(1,A5:B6,2)+LENB(NOW())</f><v>5</v></c><c><f>_xlfn.LET(_xlpm.x,1,_xlpm.x+1)</f><v>2</v></c><c><f>IF(TRUE(),1,ISTRUE())</f></c>');
   const a = shown(opened.book.sheets[0]);
   assert.deepEqual([a.A1, a.C1, a.D1], [['=XLOOKUP(1,B9:B10,"_xlfn."&C1)', '#NAME?'], ['=LET(x,1,x+1)', '#NAME?'], ['=IF(TRUE,1,ISTRUE())', '1']]);
-  assert.deepEqual(lossesOf(opened).map(([what, , cells]) => `${what} ${cells}`).toSorted(), ['ISTRUE D1', 'LEN B1', 'LET C1', 'TODAY B1', 'VLOOKUP B1', 'XLOOKUP A1'].map((s) => `まだない関数 ${s}`));
+  assert.deepEqual(lossesOf(opened).map(([what, , cells]) => `${what} ${cells}`).toSorted(), ['HLOOKUP B1', 'ISTRUE D1', 'LENB B1', 'LET C1', 'NOW B1'].map((s) => `まだない関数 ${s}`));
   assert.equal(cleanFormula(`='_xlfn.'!A1&TRUE()&"TRUE()"`), `='_xlfn.'!A1&TRUE&"TRUE()"`);
 });
 

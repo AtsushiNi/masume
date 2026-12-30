@@ -446,7 +446,7 @@ ok('XMLの壊れたファイルを断る',[await unbox(makeZip({'_rels/.rels':'<
 // xlsxの値と式。開く前の、いまの表は変わらない
 await raw(`window.openAt=async b=>{const o=await readXlsxX(await openXlsxX(Uint8Array.from(atob(b),c=>c.charCodeAt(0))));return{o,at:(s,r,c)=>toTextX(o.book.sheets[s].get(r,c))}}`);
 const b64=b=>Buffer.from(b).toString('base64');
-for(const n of ['cells.xlsx','mac.xlsx'])ok(`xlsxの値と式（${n}）`,await ev(`openAt('${b64(sample(n))}').then(({o,at})=>[at(0,1,0),at(0,7,3),at(1,0,1),at(1,4,1),at(1,14,0),at(1,15,0),at(1,8,0),o.losses.length,o.cuts])`),['あおば商店','346400','46391','一部だけ太字です','改行\nあり',' 空白 ','692800',10,[{sheet:'いろいろ',rows:3,cols:4}]]);
+for(const n of ['cells.xlsx','mac.xlsx'])ok(`xlsxの値と式（${n}）`,await ev(`openAt('${b64(sample(n))}').then(({o,at})=>[at(0,1,0),at(0,7,3),at(1,0,1),at(1,4,1),at(1,14,0),at(1,15,0),at(1,8,0),o.losses.length,o.cuts])`),['あおば商店','346400','46391','一部だけ太字です','改行\nあり',' 空白 ','692800',9,[{sheet:'いろいろ',rows:3,cols:4}]]);
 // 書式は、いまの画面のシートを一時だけ差し替えて、描いて写真に撮る
 ok('xlsxの書式と大きさ',await ev(`openAt('${b64(sample('styles.xlsx'))}').then(({o})=>{const s=o.book.sheets[0];window.__styled=s;return[s.styleAt(0,0).fill,s.styleAt(0,0).align,s.textAt(1,1),s.textAt(1,4),s.styleAt(7,50).fill,s.colInfo.sizeOf(0),s.rowInfo.sizeOf(0)]})`),['#4472c4','center','¥480','2027年1月4日','#fce4d6',140,40]);
 await ev(`(()=>{const v=__i.view;window.__was=v.sheet;v.scroller.scrollTo(0,0);v.sheet=__styled;v.draw()})()`);await raw(`new Promise(requestAnimationFrame)`);writeFileSync(D+'/xlsx-styles.png',Buffer.from((await send('Page.captureScreenshot')).data,'base64'));await ev(`(()=>{__i.view.sheet=__was;__i.refresh()})()`);
@@ -511,7 +511,7 @@ await choose('locked.xlsx');let n=await notice();ok('開けないファイルの
 await key('Escape');ok('Escで閉じ、いまの表は変わらない',[await raw(`document.getElementById('notice').open`),await ev(`document.activeElement.id`),await ev(`__i.sheet.get(1,1)`)],[false,'editor','途中']);
 await choose('cells.xlsx');n=await notice();ok('保存していない変更を確かめる',[n[0],n[2]],['いまの表を閉じて、開きますか','やめる,開く']);await shot('open-ask');
 await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});await raw(`new Promise(r=>setTimeout(r,60))`);ok('やめると、そのまま',[await raw(`document.getElementById('notice').open`),await ev(`__i.sheet.get(1,1)`),await ev(`document.title`)],[false,'途中',before[1]]);
-await choose('cells.xlsx');await notice();await press('開く');n=await notice();ok('開いて、入らなかったものを出す',[n[0],n[1].includes('下の3行'),n[1].includes('VLOOKUP')],['入らなかったものがあります',true,true]);await shot('open-report');
+await choose('cells.xlsx');await notice();await press('開く');n=await notice();ok('開いて、入らなかったものを出す',[n[0],n[1].includes('下の3行'),n[1].includes('まだない関数 NA')],['入らなかったものがあります',true,true]);await shot('open-report');
 await press('閉じる');ok('開いたあと',await seen(),['cells.xlsx — ますめ','4月 売上',2,0,'editor',false]);ok('合計',await ev(`__i.sheet.textAt(7,3)`),'346400');await landed();await shot('opened');
 await key('z',2);ok('前の表への取り消しはできない',await ev(`__i.sheet.get(1,0)`),'あおば商店');
 await raw(`document.getElementById('report').click()`);ok('知らせを、もう一度見る',(await notice())[0],'入らなかったものがあります');await press('閉じる');

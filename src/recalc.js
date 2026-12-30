@@ -79,6 +79,8 @@ class Answers {
     this.rangeUsers = new Map();
     /** 変わったが、まだ片付けていないセル @type {Set<number>} */
     this.changed = new Set();
+    /** 探す関数が作った索引など。表が変わったら、全部捨てる @type {Map<string, any>} */
+    this.memos = new Map();
     for (const sheet of book.sheets) for (const [row, cells] of sheet.rows) for (const [col, cell] of cells) if (cell.formula) this.mark(sheet.keyOf(row, col), cell);
   }
 
@@ -90,7 +92,14 @@ class Answers {
 
   /** セルが変わったと知らせる。計算は、次に読まれるときにまとめてする @param {Cell|null} cell */
   mark(key, cell) {
+    if (this.memos.size) this.memos.clear();
     if (cell?.formula || this.formulas.size) this.changed.add(key);
+  }
+
+  /** 作ったものを、次に表が変わるまで覚えておく */
+  memo(key, make) {
+    if (!this.memos.has(key)) this.memos.set(key, make());
+    return this.memos.get(key);
   }
 
   /** 式のセルの答え @returns {Value} */

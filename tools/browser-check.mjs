@@ -499,6 +499,35 @@ await ev(`(__s.selectLines('row',2),__i.splice('row',1),__i.paint(),null)`);ok('
 await raw(`(window.alert=window.__alert,null)`)}
 console.log('結合が2000個あるときの描画（ミリ秒、200回の中央値）',await ev(`(()=>{for(let i=0;i<2000;i++)__i.sheet.merges.add({top:100+i,left:0,bottom:100+i,right:3});const v=__i.view,o=[];for(let i=0;i<200;i++){v.scroller.scrollTo(0,2600+i*200);const t=performance.now();v.draw();o.push(performance.now()-t)}v.scroller.scrollTo(0,0);return o.sort((a,b)=>a-b)[100].toFixed(2)})()`));
 await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 文字のはみ出し：文字のある列と、消えた縦の線を、描いた点から調べる
+{const M=(name,more)=>ev(`(__h.run({name:'${name}',sheet:__i.sheet.id,...${JSON.stringify(more)}}),__i.refresh(),__i.paint(),null)`),R=(top,left,bottom,right)=>({top,left,bottom,right});
+await ev(`(__i.addSheet(),null)`);await landed();await raw(`__i.view.scroller.scrollTo(0,0)`);
+const long='とても長い文字なので、隣のセルの上まで続きます',mid='両側へ同じだけはみ出す',cells=list=>ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:${JSON.stringify(list)}.map(([r,c,v])=>[r,c,makeCellX(v)])}),__s.moveTo(14,0),__i.refresh(),__i.paint(),null)`);
+// その行で、文字の点がある列。lines は、右の端の線が消えた列
+const inked=(r,from=0,to=7)=>ev(`(()=>{__i.paint();const v=__i.view,s=devicePixelRatio,o=[];for(let c=${from};c<=${to};c++){const q=v.rect(${r},c),x=Math.max(q.x+2,48),d=v.g.getImageData(x*s,(q.y+2-v.top)*s,(q.x+q.w-3-x)*s,(q.h-5)*s).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i+1]<130)n++;if(n)o.push(c)}return o.join()})()`);
+const open=(r,to=6)=>ev(`(()=>{__i.paint();const v=__i.view,s=devicePixelRatio,o=[];for(let c=0;c<=${to};c++){const q=v.rect(${r},c);if([...v.g.getImageData((q.x+q.w-1)*s,(q.y+2-v.top)*s,1,1).data].slice(0,3).join()==='255,255,255')o.push(c)}return o.join()})()`);
+await cells([[0,0,long],[1,0,long],[1,2,1],[2,4,long],[3,4,mid],[4,0,long],[5,1,123456789012],[6,0,long],[7,0,long],[8,4,long],[9,4,mid],[9,5,'壁']]);
+await M('setStyle',{range:R(2,4,2,4),style:{align:'right'}});await M('setStyle',{range:R(3,4,3,4),style:{align:'center'}});await M('setStyle',{range:R(9,4,9,4),style:{align:'center'}});
+await M('setStyle',{range:R(5,1,5,1),style:{format:'#,##0.00'}});await M('mergeCells',{range:R(6,1,7,2)});await M('mergeCells',{range:R(8,4,8,5)});await M('setStyle',{range:R(4,1,4,1),style:{fill:'#fff2cc'}});
+ok('左寄せは右へはみ出し、線が消える',[await inked(0),await open(0)],['0,1,2,3','0,1,2']);
+ok('中身のある所の手前で止まる',[await inked(1),await open(1)],['0,1,2','0']);
+ok('右寄せは左へ、中央は両側へ',[await inked(2),await open(2),await inked(3),await open(3)],['1,2,3,4','1,2,3','3,4,5','3,4']);
+ok('片側だけがふさがれた中央',[await inked(9),await open(9)],['3,4,5','3']);
+ok('塗った隣の上にも出て、塗りは残る',[await inked(4),await ev(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(4,1);return[...v.g.getImageData((q.x+5)*s,(q.y+1-v.top)*s,1,1).data].slice(0,3).join()})()`)],['0,1,2,3','255,242,204']);
+ok('数と、結合と、結合の手前では、はみ出さない',[await inked(5),await inked(6),await inked(7),await inked(8)],['1','0','0','4,5']);await shot('spread');
+await ev(`(__s.select({top:0,left:0,bottom:3,right:4}),__i.refresh(),null)`);await shot('spread-selected');
+// 編集中は、もとの長い文字を隣に残さない
+await click(0,0);await type('短');ok('編集中は、はみ出した文字を描かない',await inked(0,1),'');await shot('spread-editing');await key('Escape');ok('取りやめると、また出る',await inked(0,1),'1,2,3');
+await click(0,1);await type('壁');await key('Enter');await raw(`new Promise(r=>setTimeout(r,500))`);ok('隣に打つと、そこで切れる',await inked(0),'0,1');await key('z',4);ok('取り消すと戻る',await inked(0),'0,1,2,3');
+// 画面の外から始まる文字。スクロールしない絵と、文字の位置が同じ
+await ev(`(__s.moveTo(14,2),__i.refresh(),null)`);
+const strip=()=>raw(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(0,2);v.draw();return[...v.g.getImageData(q.x*s,(q.y-v.top)*s,(q.w-1)*s,(q.h-2)*s).data].join()})()`),still=await strip();
+await raw(`(()=>{const v=__i.view;v.scroller.scrollTo(v.sheet.colInfo.startOf(2),0);__i.refresh()})()`);ok('左の外から入ってくる文字',[await strip()===still,await inked(0,2,4)],[true,'2,3']);await shot('spread-scrolled');
+await raw(`(__i.view.scroller.scrollTo(0,0),null)`);await cells([[10,12,long]]);await M('setStyle',{range:R(10,12,10,12),style:{align:'right'}});
+await raw(`(()=>{const v=__i.view;v.scroller.scrollTo(Math.max(0,v.sheet.colInfo.startOf(12)-v.scroller.clientWidth+46),0);__i.refresh()})()`);ok('右の外から入ってくる文字',await ev(`(()=>{__i.paint();const v=__i.view,s=devicePixelRatio,q=v.rect(10,11),d=v.g.getImageData((q.x+2)*s,(q.y+2-v.top)*s,(q.w-6)*s,(q.h-5)*s).data;for(let i=0;i<d.length;i+=4)if(d[i+1]<130)return true;return false})()`),true);
+// 見えている行の全部が、はみ出すとき。はみ出しを止めたときと、交互に測る
+console.log('文字がはみ出す表の描画（ミリ秒、200回の中央値）',await raw(`(()=>{const cells=[];for(let r=0;r<10000;r++)for(let c=0;c<100;c+=4)cells.push([r,c,makeCellX('${long}'+r)]);__h.run({name:'setCells',sheet:__i.sheet.id,cells});__i.refresh();const v=__i.view,real=v.spread,out={あり:[],なし:[]};for(let i=0;i<400;i++){const on=i%2;v.spread=on?real:()=>null;v.scroller.scrollTo((i>>1)*20,(i>>1)*1200);const t=performance.now();v.draw();out[on?'あり':'なし'].push(performance.now()-t)}v.spread=real;v.scroller.scrollTo(0,0);return JSON.stringify(out,(k,a)=>Array.isArray(a)?a.sort((x,y)=>x-y)[100].toFixed(2):a)})()`));
+await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

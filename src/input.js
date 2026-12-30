@@ -817,6 +817,7 @@ class Input {
     // 動いている途中で表が変わったら、残りは見せない
     if (this.ripple?.version !== this.history.version) this.ripple = null;
     this.view.ripple = this.ripple;
+    this.view.editing = this.mode ? this.selection.active : null;
     this.view.draw();
     if (!this.view.isRippling) this.ripple = null;
     if (this.view.isStroking || this.view.isRippling) this.paintNext();

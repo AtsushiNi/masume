@@ -47,6 +47,7 @@ class View {
     this.copied = null; // コピー中の範囲。破線で囲む
     this.ripple = null; // 確定したときに動くセル。{ cells: rippleOf の答え, start: 始めた時刻 }
     this.isRippling = false; // まだ動いている途中か
+    this.editing = null; // 編集中のセル。入力欄が重なるので、中身を描かない
     this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
     this.space = space;
     this.framed = null; // 筆で囲んだ範囲
@@ -235,22 +236,11 @@ class View {
       if (fill) g.fillRect(x - 1, y - 1, w + 1, h + 1);
       else g.fillRect(x, y, w - 1, h - 1); // 中の線だけを隠す
     }
+    const shown = this.shownValues(seen, merged, passed);
+    for (const { row, spread } of shown) if (spread) this.clearLines(row, spread);
     this.drawSelectionFill(range);
     if (this.isRippling) this.drawTrails(passed);
-    for (const [row, col] of sheet.cellsIn(seen)) {
-      const value = sheet.get(row, col);
-      if (value === null) continue;
-      const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
-      const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
-      // 墨が届くまでは、前の値を見せておく
-      if (t >= 0) this.drawValue(value, sheet.styleAt(row, col), this.area(row, col), Math.min(1, t), keyOf(row, col));
-      else if (moving.was.value !== null) this.drawValue(moving.was.value, moving.was.style, this.area(row, col));
-    }
-    // 左上のセルが画面の外にある結合
-    for (const { top: r, left: c } of merged) {
-      const value = r < seen.top || c < seen.left ? sheet.get(r, c) : null;
-      if (value !== null) this.drawValue(value, sheet.styleAt(r, c), this.area(r, c));
-    }
+    for (const item of shown) this.drawValue(item);
     if (this.copied) this.drawCopied(this.copied);
     g.restore();
 
@@ -260,6 +250,60 @@ class View {
       g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
       else g.fillRect(0, this.guide.at - 1, width, 1);
+    }
+  }
+
+  /**
+   * 描く値と、描く所。spread は、文字がはみ出して使う列。はみ出さなければ null
+   * @typedef {{ row: number, col: number, value: Value, style: Style, spread: { left: number, right: number }|null, t: number }} Shown
+   * @param {Range} seen @param {Range[]} merged 見えている結合 @param {number} passed 確定したときの動きが始まってからの時間 @returns {Shown[]}
+   */
+  shownValues(seen, merged, passed) {
+    const { sheet, editing } = this;
+    const shown = [];
+    const add = (row, col, value, style, t = 1) => {
+      if (value === null || (editing && editing.row === row && editing.col === col)) return;
+      shown.push({ row, col, value, style, t, spread: canSpread(sheet, row, col, value, style) ? this.spread(row, col, value, style) : null });
+    };
+    for (const [row, col] of sheet.cellsIn(seen)) {
+      const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
+      const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
+      // 墨が届くまでは、前の値を見せておく
+      if (t >= 0) add(row, col, sheet.get(row, col), sheet.styleAt(row, col), Math.min(1, t));
+      else if (sheet.get(row, col) !== null) add(row, col, moving.was.value, moving.was.style);
+    }
+    // 左上のセルが画面の外にある結合
+    for (const { top, left } of merged) if (top < seen.top || left < seen.left) add(top, left, sheet.get(top, left), sheet.styleAt(top, left));
+    // 画面の外から、文字がはみ出してくるセル
+    for (const [row, col] of spreadingInto(sheet, seen)) add(row, col, sheet.get(row, col), sheet.styleAt(row, col));
+    return shown;
+  }
+
+  /** 文字がはみ出して使う列。セルに入るなら null */
+  spread(row, col, value, style) {
+    const { g } = this;
+    const { colInfo } = this.sheet;
+    g.font = style.bold ? `bold ${FONT}` : FONT;
+    const { width } = g.measureText(oneLine(value));
+    const align = alignOf(value, style);
+    const from = this.textAt(align, colInfo.startOf(col), colInfo.sizeOf(col)) - { left: 0, center: width / 2, right: width }[align];
+    const { left, right } = spreadOf(this.sheet, row, col, from, from + width);
+    return left === right ? null : { left, right };
+  }
+
+  /** 文字を寄せる位置 */
+  textAt(align, x, w) {
+    return { right: x + w - THEME.pad - 1, left: x + THEME.pad, center: x + w / 2 }[align];
+  }
+
+  /** はみ出した文字が通る所の、縦の線を消す。塗ったセルの端は、もう塗りで隠れている */
+  clearLines(row, { left, right }) {
+    const { g, sheet } = this;
+    g.fillStyle = THEME.paper;
+    for (let col = left + 1; col <= right; col++) {
+      if (sheet.styleAt(row, col - 1).fill || sheet.styleAt(row, col).fill) continue;
+      const { x, y, h } = this.rect(row, col);
+      g.fillRect(x - 1, y, 1, h - 1);
     }
   }
 
@@ -376,27 +420,30 @@ class View {
     g.setLineDash([]);
   }
 
-  /** t は、にじみの進み具合。1 でくっきりする。seed は、にじみの模様の番号 */
-  drawValue(value, style, { x, y, w, h }, t = 1, seed = 0) {
+  /** t は、にじみの進み具合。1 でくっきりする @param {Shown} shown */
+  drawValue({ row, col, value, style, spread, t }) {
     const { g } = this;
+    const { x, y, w, h } = this.area(row, col);
     g.save();
-    if (style.bold) g.font = `bold ${FONT}`;
+    g.font = style.bold ? `bold ${FONT}` : FONT;
     const isNumber = typeof value === 'number';
     const fits = (text) => g.measureText(text).width <= w - PADDING;
     // 途中で切れた数字は、別の数字に見えてしまう
     const text = isNumber
       ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width)))
       : oneLine(toText(value));
-    const align = style.align ?? (isNumber ? 'right' : typeof value === 'string' ? 'left' : 'center'); // 真偽とエラーは中央
+    const align = alignOf(value, style);
+    const start = spread ? this.rect(row, spread.left).x : x;
+    const room = spread ? this.rect(row, spread.right + 1).x - start : w;
     g.beginPath();
-    g.rect(x, y, w - 1, h - 1);
+    g.rect(start, y, room - 1, h - 1);
     g.clip();
     g.fillStyle = style.color ?? THEME.ink;
     g.textAlign = align;
-    const at = { right: x + w - THEME.pad - 1, left: x + THEME.pad, center: x + w / 2 }[align];
+    const at = this.textAt(align, x, w);
     if (t < 1) {
-      const width = Math.min(g.measureText(text).width, w);
-      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], y + h / 2, t, { width, color: g.fillStyle, seed });
+      const width = Math.min(g.measureText(text).width, room);
+      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], y + h / 2, t, { width, color: g.fillStyle, seed: keyOf(row, col) });
       const clear = 1 - (1 - t) ** 2;
       g.shadowColor = g.fillStyle;
       g.shadowBlur = (1 - clear) * 12;

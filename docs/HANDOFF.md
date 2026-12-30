@@ -2,7 +2,7 @@
 
 環境やアカウントを替えるときに読む。終えるたびに書き直し、古い内容は残さない。
 
-最終更新：2026-12-30
+最終更新：2026-12-31
 
 ## いまの状態
 
@@ -47,13 +47,14 @@
 - 37-1 済。IFERROR、AND、OR、NOT、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、COUNTBLANK、ISNUMBER、ISBLANK が使える（`functions.js`）。条件の読み方は `criterionOf`（`criteria.js`）で、値を渡すと合うかを答える。条件付き書式とフィルターでも使える
 - 37-2 済。VLOOKUP、XLOOKUP、INDEX、MATCH（`lookup.js`）と、ROUNDUP、ROUNDDOWN、INT、MOD、ABS、CEILING、FLOOR が使える。数だけを受け取る関数は `onNumbers` で1行で足せる。探す列の写しと索引は `Line` が作り、`Answers.memos` に置いて、どこかのセルが変わったら全部捨てる
 - 37-3 済。LEFT、RIGHT、MID、LEN、TRIM、CONCAT、CONCATENATE、TEXT、TODAY、DATE、YEAR、MONTH、DAY、WEEKDAY、EOMONTH が使える（`texts.js`）。TEXT は `toFormat`（`xlsx-styles.js`）と `formatValue` をそのまま使う。TODAY の答えは `Answers.today` にあり、日が変わると、次に `mark` が呼ばれたときに TODAY を使う式（`daily`）を計算し直す。答えが日付になる関数を足したら `DATE_MAKERS` に入れる
+- 37-4 済。長い文字が、空いている隣の上まではみ出す。どの列まで使うかは `spreadOf`、画面の外から入ってくる文字は `spreadingInto`（どちらも `spread.js`、画面に触らない）。描くものは、先に `View.shownValues` が全部集め、線を消してから `drawValue` が描く。寄せは `alignOf` で決める
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-4 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-5 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 

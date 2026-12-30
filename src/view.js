@@ -29,6 +29,7 @@ const TRAIL_DELAY = 30; // 元のセルが動いてから、線を引き始め�
 const TRAIL_TIME = 120; // 線を引き終わるまで
 const TRAIL_STAY = 420; // 線を引き始めてから、消えるまで
 const GRIP = 4; // 見出しの境目を、つかめる近さ
+const HANDLE = 11; // 浮かぶものの大きさを変える角を、つかめる近さ
 const CORNER = 6; // 選択枠の角の四角の大きさ。つかめる近さも同じ
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
@@ -51,6 +52,8 @@ class View {
     this.editing = null; // 編集中のセル。入力欄が重なるので、中身を描かない
     this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
     this.filling = null; // 角を引っ張っている間の、中身が入る範囲
+    this.picked = null; // 選んでいる、浮かぶものの番号
+    this.floating = null; // 動かしている間の、浮かぶものの番号と、いまの場所と大きさ。{ id, place, w, h }
     this.space = space;
     this.framed = null; // 筆で囲んだ範囲
     this.framedAt = -Infinity; // 囲みを変えた時刻
@@ -62,6 +65,7 @@ class View {
   /** 別のシートを見せる。選ぶ所は、先に変えておく @param {number} strokeAt 筆で囲み始める時刻 */
   enter(sheet, strokeAt) {
     this.sheet = sheet;
+    this.picked = this.floating = null;
     this.framed = this.frameKey(this.selection.range());
     this.framedAt = performance.now();
     this.strokeFrom = strokeAt;
@@ -251,6 +255,7 @@ class View {
     this.drawHeads(first, last, range, width);
     this.drawBrushFrame(range, now);
     if (!this.editing) this.drawCorner(range);
+    this.drawFloats();
     if (this.guide) {
       g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
@@ -474,6 +479,93 @@ class View {
     g.fillStyle = THEME.accent;
     g.fillRect(x - from, y - from, CORNER, CORNER);
     g.restore();
+  }
+
+  // ---- 浮かぶもの（グラフと図形） ----
+
+  /** 選んでいるもの。取り消しなどで消えていれば null @returns {Float|null} */
+  get pickedFloat() {
+    return this.sheet.floats.find(({ id }) => id === this.picked) ?? null;
+  }
+
+  /** 画面の位置を、A1 の左上から数えた位置にする */
+  sheetPoint(x, y) {
+    return { x: x - HEAD_W + this.scroller.scrollLeft, y: y - this.bodyTop + this.scroller.scrollTop };
+  }
+
+  /** 画面での四角 @param {Float} float @returns {Box} */
+  floatArea(float) {
+    const { x, y, w, h } = floatBox(this.sheet, float);
+    return { x: x + HEAD_W - this.scroller.scrollLeft, y: y + this.bodyTop - this.scroller.scrollTop, w, h };
+  }
+
+  /** 画面の位置にある、浮かぶもの。大きさを変える角なら、isCorner が真。なければ null @returns {{ float: Float, isCorner: boolean }|null} */
+  floatAt(x, y) {
+    if (!this.inBody(x, y)) return null;
+    const picked = this.pickedFloat;
+    if (picked) {
+      const { x: left, y: top, w, h } = this.floatArea(picked);
+      if (Math.abs(x - left - w) <= HANDLE && Math.abs(y - top - h) <= HANDLE) return { float: picked, isCorner: true };
+    }
+    const at = this.sheetPoint(x, y);
+    const float = floatAt(this.sheet, at.x, at.y);
+    return float && { float, isCorner: false };
+  }
+
+  /** 浮かぶものを、後ろから順に描く。セルと選択枠より手前で、見出しより奥 */
+  drawFloats() {
+    const { g, sheet, bodyTop, bottom, floating, picked } = this;
+    if (!sheet.floats.length) return;
+    const right = this.scroller.clientWidth;
+    g.save();
+    g.beginPath();
+    g.rect(HEAD_W, bodyTop, right - HEAD_W, bottom - bodyTop);
+    g.clip();
+    let frame = null;
+    for (const saved of sheet.floats) {
+      const float = floating?.id === saved.id ? { ...saved, ...floating } : saved;
+      const box = this.floatArea(float);
+      if (float.id === picked) frame = box;
+      if (box.x >= right || box.y >= bottom || box.x + box.w <= HEAD_W || box.y + box.h <= bodyTop) continue;
+      g.save();
+      FLOAT_KINDS[float.kind].paint(g, box, float, THEME);
+      g.restore();
+    }
+    // 選んだ印は、ほかのものに隠れていても見える
+    if (frame) {
+      const { x, y, w, h } = frame;
+      g.strokeStyle = g.fillStyle = THEME.accent;
+      g.lineWidth = 1;
+      g.setLineDash([4, 3]);
+      g.strokeRect(x - 3.5, y - 3.5, w + 7, h + 7);
+      g.setLineDash([]);
+      g.fillRect(x + w - 1, y + h - 1, 10, 10);
+    }
+    g.restore();
+  }
+
+  /** 浮かぶものが見える所までスクロールする。大きければ、左上を見せる @param {Float} float */
+  revealFloat(float) {
+    this.layout();
+    const s = this.scroller;
+    const { x, y, w, h } = floatBox(this.sheet, float);
+    const near = 12;
+    const fit = (now, from, to, room) => Math.min(Math.max(now, to + near - room), Math.max(0, from - near));
+    const left = fit(s.scrollLeft, x, x + w, s.clientWidth - HEAD_W);
+    const top = fit(s.scrollTop, y, y + h, s.clientHeight - HEAD_H);
+    if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
+  }
+
+  /** 新しいものを置く位置。選んだ範囲の右に入ればそこ、入らなければ見えている所の真ん中 @returns {FloatPlace} */
+  freePlace(w, h) {
+    const { top, right } = this.selection.range();
+    const cell = this.rect(top, right);
+    const [endX, endY] = [this.scroller.clientWidth, this.bottom];
+    const fits = cell.x + cell.w >= HEAD_W && cell.x + cell.w + 20 + w <= endX && cell.y >= this.bodyTop && cell.y + h <= endY;
+    const { x, y } = fits
+      ? this.sheetPoint(cell.x + cell.w + 20, cell.y)
+      : this.sheetPoint(Math.max(HEAD_W + 12, (HEAD_W + endX - w) / 2), Math.max(this.bodyTop + 12, (this.bodyTop + endY - h) / 2));
+    return floatPlace(this.sheet, { x, y, w, h });
   }
 
   /** 範囲を、破線で囲む。コピー中と、引っ張っている間 */

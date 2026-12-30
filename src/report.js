@@ -1,6 +1,7 @@
 // xlsxを開いたときや保存するときに、入らないものを、人に見せる文にまとめる
 
 const MAX_PLACES = 3; // 場所は、始めのいくつかだけを書く
+const FLOATS = /^(グラフ|図形)$/;
 const LOOKS = /^(書式|表示形式|隠れている)/;
 
 /** 表の中の場所の書き方。行や列のまるごとは、5行、C列 @param {[number|null, number|null]} place */
@@ -32,9 +33,11 @@ function reportOf({ lost, losses, cuts }) {
   if (cuts.length) cutLines.push(`ますめに入るのは、${MAX_ROWS.toLocaleString('ja-JP')}行 × ${MAX_COLS}列までです。省いた所を読む式は、Excelと違う答えになります`);
   // どの表にもよく出て、困らないものは、終わりに置く
   const looks = losses.filter(({ what }) => LOOKS.test(what)).sort((a, b) => (a.what === LOSS.FONT) - (b.what === LOSS.FONT));
+  const isValue = ({ what }) => !LOOKS.test(what) && !FLOATS.test(what);
   return [
     { title: '大きすぎて省いたもの', lines: cutLines },
-    { title: '値や式', lines: lossLines(losses.filter(({ what }) => !LOOKS.test(what))) },
+    { title: '値や式', lines: lossLines(losses.filter(isValue)) },
+    { title: 'グラフと図形', lines: lossLines(losses.filter(({ what }) => FLOATS.test(what))) },
     { title: '開けなかったもの', lines: lost },
     { title: '見た目', lines: lossLines(looks) },
   ].filter(({ lines }) => lines.length);

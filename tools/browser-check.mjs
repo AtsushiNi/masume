@@ -604,6 +604,42 @@ await select(16,0,18,1);await key('d',2);ok('Ctrl+Dで、1行目を写す',[awai
 await click(16,2);await key('r',2);await select(16,2,16,4);await key('r',4);ok('Ctrl+R、Cmd+Rで、左から写す。ページは読み直さない',await texts(16,1,4,true),'8,8,8,8');
 await click(8,6);await type('打ち');await key('r',2);ok('打っている途中のCtrl+R',await ev(`[__i.mode,__i.editor.value]`),['type','打ち']);await key('Escape');
 await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 浮かぶもの：置く、つかんで動かす、角で大きさを変える、取りやめ、消す、前後の順、行と列、スクロール、シートの切り替え
+{await ev(`(__i.addSheet(),null)`);await landed();await ev(`(__s.select({top:2,left:1,bottom:2,right:1}),__i.refresh(),null)`);
+const floats=()=>ev(`JSON.stringify(__i.sheet.floats.map(({id,place:p,w,h})=>[id,p.row,p.col,p.dx,p.dy,w,h]))`).then(JSON.parse),area=i=>ev(`JSON.stringify(__i.view.floatArea(__i.sheet.floats[${i}]))`).then(JSON.parse),picked=()=>raw(`__i.view.pickedFloat?.id??null`),undos=()=>raw(`__h.undos.length`);
+// 画面の点の色。紙か、差し色か
+const dot=(x,y)=>ev(`(()=>{const v=__i.view,s=devicePixelRatio;v.draw();return[...v.g.getImageData(${x}*s,(${y}-v.top)*s,1,1).data].slice(0,3).join()})()`),accent=await raw(`(()=>{const c=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();return[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join()})()`);
+const drag=async(x1,y1,x2,y2,drop=true)=>{await mouse('mousePressed',x1,y1);await mouse('mouseMoved',(x1+x2)/2,(y1+y2)/2);await mouse('mouseMoved',x2,y2);if(drop)await mouse('mouseReleased',x2,y2)};
+await raw(`(__h.undos.length>50&&__h.undos.splice(0,40),null)`);let n=await undos();
+await ev(`(__i.addFloat({kind:'rect',w:200,h:100}),null)`);let q=await area(0);const cell=JSON.parse(await ev(`JSON.stringify(__i.view.rect(2,1))`));
+ok('選んだセルの右に置いて、選ぶ',[[q.x,q.y,q.w,q.h],await picked()===(await floats())[0][0],await undos()-n],[[cell.x+cell.w+20,cell.y,200,100],true,1]);ok('四角が描かれる',await dot(q.x+50,q.y+1),accent);await shot('float');
+await mouse('mouseMoved',q.x+50,q.y+50,{button:'none',buttons:0});const c1=await raw(`__i.view.scroller.style.cursor`);await mouse('mouseMoved',q.x+q.w+4,q.y+q.h+4,{button:'none',buttons:0});ok('上のカーソル',[c1,await raw(`__i.view.scroller.style.cursor`)],['move','nwse-resize']);
+n=await undos();const active=JSON.parse(await st()).a;await drag(q.x+50,q.y+50,q.x+187,q.y+131,false);ok('動かしている途中は、命令にしない',[(await area(0)).x,await raw(`__i.view.floating.w`),await undos()],[q.x,200,n]);await shot('float-moving');
+await mouse('mouseReleased',q.x+187,q.y+131);let m=await area(0);ok('動かす',[m.x-q.x,m.y-q.y,m.w,m.h,await undos()-n,JSON.parse(await st()).a],[137,81,200,100,1,active]);
+await drag(m.x+m.w+3,m.y+m.h+5,m.x+m.w+53,m.y+m.h+35);let r=await area(0);ok('角で大きさを変える',[r.x,r.y,r.w,r.h],[m.x,m.y,250,130]);
+await drag(r.x+r.w+3,r.y+r.h+3,r.x-90,r.y-90);r=await area(0);ok('小さすぎる所で止まる',[r.w,r.h],[70,36]);await key('z',4);r=await area(0);ok('取り消し',[r.w,r.h,await picked()!==null],[250,130,true]);
+n=await undos();await drag(r.x+50,r.y+50,r.x+90,r.y+90,false);await key('Escape');await mouse('mouseReleased',r.x+90,r.y+90);ok('Escで取りやめ',[(await area(0)).x,await undos(),await picked()!==null],[r.x,n,true]);
+await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);ok('押しただけでは、変わらない',await undos(),n);
+await mouse('mousePressed',r.x+50,r.y+50,{clickCount:2});await mouse('mouseReleased',r.x+50,r.y+50,{clickCount:2});ok('ダブルクリックで、下のセルを編集しない',JSON.parse(await st()).mode,null);
+// 下のセルの中身を、まちがえて消さない
+await click(2,1);ok('セルを押すと、選ぶのをやめる',await picked(),null);await type('残る');await key('Enter');await click(2,1);await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);
+await key('Delete');ok('Deleteで、グラフや図形だけが消える',[(await floats()).length,await ev(`__i.sheet.get(2,1)`)],[0,'残る']);await key('z',4);ok('取り消すと戻って、選ばれる',[(await floats()).length,await picked()!==null],[1,true]);
+await key('ArrowDown');ok('矢印は、セルへ戻る',[await picked(),JSON.parse(await st()).a],[null,[3,1]]);
+await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);await type('5');ok('打つと、セルに入る',[await picked(),await ev(`[__i.mode,__i.editor.value]`)],[null,['type','5']]);await key('Escape');
+// 前後の順
+await ev(`(__i.addFloat({kind:'rect',w:120,h:60}),null)`);await ev(`(__i.changeFloat({id:__i.sheet.floats[1].id,place:__i.sheet.floats[0].place}),null)`);const[a,b]=(await floats()).map(f=>f[0]);r=await area(0);
+const menu=async(x,y)=>{await mouse('mousePressed',x,y,{button:'right',buttons:2});await mouse('mouseReleased',x,y,{button:'right'});return raw(`[...document.querySelectorAll('#menu div')].map(d=>d.textContent).join()`)},pick=async label=>{const p=await raw(`(()=>{const d=[...document.querySelectorAll('#menu div')].find(d=>d.textContent==='${label}').getBoundingClientRect();return[d.left+10,d.top+8]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});await mouse('mousePressed',...p);await mouse('mouseReleased',...p)};
+ok('手前のもののメニュー',[await menu(r.x+30,r.y+30),await picked()],['1つ後ろへ,一番後ろへ,削除',b]);await shot('float-menu');await pick('一番後ろへ');ok('後ろへ',[(await floats()).map(f=>f[0]),await menu(r.x+30,r.y+30),await picked()],[[b,a],'1つ後ろへ,一番後ろへ,削除',a]);await pick('削除');ok('メニューで消す',(await floats()).map(f=>f[0]),[b]);
+// 行と列、スクロール、シート
+r=await area(0);await ev(`(__h.run({name:'insertRows',sheet:__i.sheet.id,at:0,count:2}),__h.run({name:'setColInfo',sheet:__i.sheet.id,sizes:[[0,150]]}),__i.refresh(),null)`);m=await area(0);ok('行を足すと、下のセルと一緒に動く。列を広げても、大きさは同じ',[m.y-r.y,m.x-r.x,m.w],[52,46,r.w]);
+await ev(`__i.view.scroller.scrollTo(80,60)`);const s=await area(0);ok('スクロールしても、正しい所に描く',[m.x-s.x,await dot(s.x+30,s.y+1)],[80,accent]);await shot('float-scrolled');
+await ev(`__i.view.scroller.scrollTo(0,300)`);await ev(`__i.view.scroller.scrollTo(0,__i.view.scroller.scrollTop+__i.view.floatArea(__i.sheet.floats[0]).y-__i.view.bodyTop+20)`);const h=await area(0);ok('見出しには、かぶらない',[await dot(h.x+30,await raw(`__i.view.bodyTop-6`))===accent,await raw(`__i.view.floatAt(${h.x+30},__i.view.bodyTop-6)`)],[false,null]);await shot('float-under-head');
+await ev(`__i.view.scroller.scrollTo(0,3000)`);await ev(`(__i.changeFloat({id:${b},w:140}),null)`);await key('z',4);const back=await area(0);ok('取り消すと、見える所へ送る',back.y>=await raw(`__i.view.bodyTop`)&&back.y+back.h<=await raw(`__i.view.bottom`),true);
+const at=await raw(`__i.book.placeOf(__i.sheet.id)`);await ev(`__i.view.scroller.scrollTo(0,0)`);const p=await area(0);await ev(`(__i.openSheet(__i.book.sheets[0]),null)`);const leaf=await raw(`(()=>{const o=__i.leaf.old,s=devicePixelRatio;return o&&[...o.getContext('2d').getImageData(${p.x+30}*s,(${p.y+1}-__i.view.top)*s,1,1).data].slice(0,3).join()})()`);ok('めくる紙にも写っている。別のシートには出ない',[leaf,await raw(`__i.sheet.floats.length`),await dot(p.x+30,p.y+1)===accent],[accent,0,false]);await landed();
+await ev(`(__i.openSheet(__i.book.sheets[${at}]),null)`);await landed();ok('戻ると、同じ所にある',[await area(0),await dot(p.x+30,p.y+1),await picked()],[p,accent,null]);
+// 画面の端の外まで引くと、送りながら動く
+await mouse('mousePressed',p.x+30,p.y+30);const low=await raw(`__i.view.bottom+15`);await mouse('mouseMoved',p.x+30,low);for(let i=0;i<150&&(await raw(`__i.view.floating.place.row`))<60;i++)await new Promise(r=>setTimeout(r,20));await mouse('mouseReleased',p.x+30,low);ok('端の外では、送りながら動く',(await floats())[0][1]>=60,true);
+await ev(`(__i.view.scroller.scrollTo(0,0),__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

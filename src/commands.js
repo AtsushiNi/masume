@@ -111,6 +111,50 @@ const COMMANDS = {
     return COMMANDS.setCells(book, { sheet: id, cells: filledCells(sheet, source, range, series) });
   },
 
+  // 浮かぶもの（グラフと図形）。番号（id）で指す。at は重なりの順で、0 が一番後ろ
+
+  /** at は、入れる順。なければ一番手前。番号は自動で付く。float に id があるのは、元に戻すときだけ @param {{ sheet: number, float: Omit<Float, 'id'>, at?: number }} command */
+  addFloat(book, { sheet: id, float, at }) {
+    const sheet = book.sheet(id);
+    const place = at ?? sheet.floats.length;
+    checkOrder(place, sheet.floats.length);
+    const added = checkedFloat({ ...float, id: float.id ?? book.lastFloatId + 1 });
+    book.lastFloatId = Math.max(book.lastFloatId, added.id);
+    sheet.floats = sheet.floats.toSpliced(place, 0, added);
+    return { name: 'deleteFloat', sheet: id, id: added.id };
+  },
+
+  deleteFloat(book, { sheet: sheetId, id }) {
+    const sheet = book.sheet(sheetId);
+    const at = orderOf(sheet, id);
+    const float = sheet.floats[at];
+    sheet.floats = sheet.floats.toSpliced(at, 1);
+    return { name: 'addFloat', sheet: sheetId, float, at };
+  },
+
+  /** 場所、大きさ、種類ごとの設定を変える。change は、変える項目だけ @param {{ sheet: number, id: number, change: Partial<Float> }} command */
+  setFloat(book, { sheet: sheetId, id, change }) {
+    const sheet = book.sheet(sheetId);
+    const at = orderOf(sheet, id);
+    const old = sheet.floats[at];
+    // なかった設定に戻すときは、undefined で届く。項目ごと消す
+    const next = checkedFloat(Object.fromEntries(Object.entries({ ...old, ...change, id }).filter(([, value]) => value !== undefined)));
+    const back = Object.fromEntries(Object.keys(change).map((key) => [key, old[key]]));
+    if (JSON.stringify(next) === JSON.stringify(old)) return null;
+    sheet.floats = sheet.floats.with(at, next);
+    return { name: 'setFloat', sheet: sheetId, id, change: back };
+  },
+
+  /** 重なりの順を変える。at は、動かしたあとの順 */
+  orderFloat(book, { sheet: sheetId, id, at }) {
+    const sheet = book.sheet(sheetId);
+    const from = orderOf(sheet, id);
+    checkOrder(at, sheet.floats.length - 1);
+    if (from === at) return null;
+    sheet.floats = sheet.floats.toSpliced(from, 1).toSpliced(at, 0, sheet.floats[from]);
+    return { name: 'orderFloat', sheet: sheetId, id, at: from };
+  },
+
   // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く
   insertRows: (book, command) => splice(book, command, 'row', 1, 'deleteRows'),
   deleteRows: (book, command) => splice(book, command, 'row', -1, 'insertRows'),
@@ -165,6 +209,17 @@ function withoutSame(list, others) {
   const keyOfRange = ({ top, left, bottom, right }) => `${top},${left},${bottom},${right}`;
   const known = new Set(others.map(keyOfRange));
   return list.filter((range) => !known.has(keyOfRange(range)));
+}
+
+/** 浮かぶものの、重なりの順 @param {Sheet} sheet */
+function orderOf(sheet, id) {
+  const at = sheet.floats.findIndex((float) => float.id === id);
+  if (at < 0) throw new RangeError(`グラフか図形がありません：${id}`);
+  return at;
+}
+
+function checkOrder(at, last) {
+  if (!(Number.isInteger(at) && at >= 0 && at <= last)) throw new RangeError(`重なりの順が正しくありません：${at}`);
 }
 
 function checkName(book, title, id) {
@@ -256,7 +311,7 @@ class History {
     return commands.reverse().map((c) => this.apply(c)).filter(Boolean);
   }
 
-  /** @returns {{ sheet: number, range: Range|null }|null} 変わった場所。シートの追加や名前だけなら、range は null。取り消すものがなければ null */
+  /** @returns {{ sheet: number, range: Range|null, float?: number }|null} 変わった場所。シートの追加や名前だけなら、range は null。浮かぶものだけなら、float がその番号。取り消すものがなければ null */
   undo() {
     return this.shift(this.undos, this.redos);
   }
@@ -275,7 +330,8 @@ class History {
 
 /** 最後に変わったシートと、そこで変わったセルを囲む範囲。つられて直した式は、ほかに変わったものがあれば入れない */
 function changedPlace(book, commands) {
-  const { sheet, at } = commands.findLast((command) => !command.follow) ?? commands.at(-1);
+  const last = commands.findLast((command) => !command.follow) ?? commands.at(-1);
+  const { sheet, at } = last;
   // シートがなくなったら、その場所に来たシート
   if (!book.sheets.some((s) => s.id === sheet)) return { sheet: book.sheets[Math.min(at, book.sheets.length - 1)].id, range: null };
   const range = { top: Infinity, left: Infinity, bottom: -1, right: -1 };
@@ -293,5 +349,8 @@ function changedPlace(book, commands) {
     for (const [row] of rows) include(row, 0, row, MAX_COLS - 1);
     for (const [col] of cols) include(0, col, MAX_ROWS - 1, col);
   }
-  return { sheet, range: range.bottom < 0 ? null : range };
+  if (range.bottom >= 0) return { sheet, range };
+  // addFloat の番号は、float の中にある
+  const float = last.name.endsWith('Float') ? last.id ?? last.float.id : null;
+  return float === null ? { sheet, range: null } : { sheet, range: null, float };
 }

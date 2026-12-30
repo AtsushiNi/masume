@@ -73,6 +73,8 @@ class Sheet {
     this.colInfo = new Lines(MAX_COLS, COL_W);
     /** 結合したセル */
     this.merges = new Merges();
+    /** 浮かぶもの（グラフと図形）。後ろにあるものから順。変えるときは、並びごと差し替える @type {readonly Float[]} */
+    this.floats = [];
   }
 
   get styles() {

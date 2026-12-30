@@ -3,6 +3,7 @@ class Book {
   constructor() {
     this.styles = new Styles();
     this.lastId = 0; // 消したシートの番号も、使い回さない
+    this.lastFloatId = 0; // 浮かぶものの番号。全部のシートで通して数える
     /** @type {Sheet[]} */
     this.sheets = [this.newSheet('シート1')];
     this.relink();

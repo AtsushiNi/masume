@@ -27,8 +27,8 @@ function splicedEnds(low, high, at, count, limit) {
 }
 
 /**
- * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）。merges は、結合の全部
- * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][], merges: Range[] }} Restore
+ * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）。merges と floats は、結合と浮かぶものの全部
+ * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][], merges: Range[], floats: readonly Float[] }} Restore
  *
  * @param {Sheet} sheet @param {'row'|'col'} axis
  * @param {Restore|null} restore 取り消しとやり直しでは、式を直さず、これを書き戻す
@@ -82,10 +82,12 @@ function spliceLines(sheet, axis, at, count, restore = null) {
     }
   }
 
+  const { floats } = sheet;
   const merges = [...sheet.merges.list];
   sheet.moveLines(axis, at, count);
   if (merges.length || restore?.merges.length) sheet.merges.reset(restore?.merges ?? merges.map((range) => spliceMerge(range, axis, at, count)).filter(Boolean));
+  sheet.floats = restore?.floats ?? floats.map((float) => spliceFloat(float, axis, at, count));
   for (const [row, col, cell] of after) sheet.setCell(row, col, cell);
   for (const [n, info] of infos) lines.set(n, info);
-  return { cells: before, infos: infosBefore, others: book.putCells(others), merges };
+  return { cells: before, infos: infosBefore, others: book.putCells(others), merges, floats };
 }

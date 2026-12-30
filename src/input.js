@@ -138,7 +138,9 @@ class Input {
     addEventListener('mouseup', () => {
       this.applySize();
       const fill = this.drag?.source ? { source: this.drag.source, range: this.view.filling } : null;
+      const { floating } = this.view;
       this.endDrag();
+      if (floating) this.changeFloat(floating);
       if (fill) this.fill(fill);
     });
     addEventListener('blur', () => {
@@ -165,6 +167,7 @@ class Input {
 
   begin(mode) {
     if (this.mode) return;
+    this.view.picked = null; // 打つ先は、いつもセル
     this.leaf.stop(); // 打つ文字が、紙に隠れないように
     this.mode = mode;
     this.message.hidden = true;
@@ -278,6 +281,7 @@ class Input {
     const command = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     if (this.menu.isOpen && this.menu.onKey(e.key)) return e.preventDefault();
+    if (this.view.pickedFloat && this.onFloatKey(e)) return e.preventDefault();
 
     if (sheetKey(e)) {
       this.stepSheet(sheetKey(e));
@@ -334,7 +338,9 @@ class Input {
   show(place) {
     if (!place) return;
     this.openSheet(this.book.sheet(place.sheet));
-    const { range } = place;
+    const { range, float } = place;
+    this.view.picked = float ?? null;
+    if (this.view.pickedFloat) this.view.revealFloat(this.view.pickedFloat);
     if (!range) return;
     this.selection.select(range);
     this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
@@ -508,7 +514,10 @@ class Input {
     this.menu.close();
     this.field.focus({ preventScroll: true });
     // Mac の Ctrl + クリックは、右クリックと同じ
-    if (e.button !== 0 || (IS_MAC && e.ctrlKey && this.view.headAt(e.clientX, e.clientY)) || !this.commit()) return;
+    if (e.button !== 0 || (IS_MAC && e.ctrlKey && (this.view.headAt(e.clientX, e.clientY) || this.view.floatAt(e.clientX, e.clientY))) || !this.commit()) return;
+    const held = this.view.floatAt(e.clientX, e.clientY);
+    this.view.picked = held?.float.id ?? null;
+    if (held) return this.holdFloat(held, e);
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (grip) return this.startSizing(grip, e);
     if (this.view.isCornerAt(e.clientX, e.clientY)) {
@@ -537,6 +546,7 @@ class Input {
   }
 
   onDouble(e) {
+    if (this.view.floatAt(e.clientX, e.clientY)) return;
     if (!this.mode && this.view.isCornerAt(e.clientX, e.clientY)) return this.fillDown();
     if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
     const grip = this.view.gripAt(e.clientX, e.clientY);
@@ -549,6 +559,11 @@ class Input {
 
   onDrag(e) {
     if (!this.drag && !this.sizing) {
+      const held = this.view.floatAt(e.clientX, e.clientY);
+      if (held) {
+        this.view.scroller.style.cursor = held.isCorner ? 'nwse-resize' : 'move';
+        return;
+      }
       const grip = this.view.gripAt(e.clientX, e.clientY);
       const head = this.view.headAt(e.clientX, e.clientY);
       this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head ? 'default' : !this.mode && this.view.isCornerAt(e.clientX, e.clientY) ? 'crosshair' : '';
@@ -568,6 +583,7 @@ class Input {
 
   dragTo() {
     if (this.drag.source) return this.pullTo();
+    if (this.drag.float) return this.moveFloat();
     const axis = this.drag.head;
     const { head } = this.selection;
     const at = this.view.cellAt(this.drag.x, this.drag.y);
@@ -582,13 +598,101 @@ class Input {
 
   endDrag() {
     clearInterval(this.dragTimer);
-    const isPulling = this.view.filling !== null;
-    this.drag = this.view.filling = null;
+    const isPulling = this.view.filling !== null || this.view.floating !== null;
+    this.drag = this.view.filling = this.view.floating = null;
     if (isPulling) this.refresh();
     if (!this.sizing) return;
     this.sizing = null;
     this.view.guide = null;
     this.refresh();
+  }
+
+  // ---- 浮かぶもの（グラフと図形） ----
+
+  /** 選ぶ。null なら、選ぶのをやめる @param {number|null} id */
+  pick(id) {
+    if (this.view.picked === id) return;
+    this.view.picked = id;
+    this.refresh();
+  }
+
+  /** 見えている所に置いて、選ぶ @param {{ kind: string, w: number, h: number }} settings 種類ごとの設定も入れてよい */
+  addFloat(settings) {
+    if (!this.commit()) return;
+    this.history.run({ name: 'addFloat', sheet: this.sheet.id, float: { ...settings, place: this.view.freePlace(settings.w, settings.h) } });
+    this.pick(this.sheet.floats.at(-1).id);
+  }
+
+  /** @param {{ id: number } & Partial<Float>} change 変える項目だけ */
+  changeFloat({ id, ...change }) {
+    this.history.run({ name: 'setFloat', sheet: this.sheet.id, id, change });
+    this.refresh();
+  }
+
+  deleteFloat(id) {
+    this.history.run({ name: 'deleteFloat', sheet: this.sheet.id, id });
+    this.pick(null);
+  }
+
+  /** つかんだ所。動かしても、マウスと角のずれが変わらないように、A1 から数えた位置で覚える */
+  holdFloat({ float, isCorner }, e) {
+    const { x, y, w, h } = floatBox(this.sheet, float);
+    const at = this.view.sheetPoint(e.clientX, e.clientY);
+    const slip = isCorner ? { x: x + w - at.x, y: y + h - at.y } : { x: x - at.x, y: y - at.y };
+    this.startDrag({ x: e.clientX, y: e.clientY, head: null, float, isCorner, slip });
+  }
+
+  /** 動かすか、大きさを変えている間。命令は、放したときに1回だけ実行する */
+  moveFloat() {
+    const { view, sheet } = this;
+    const { x, y, float, isCorner, slip } = this.drag;
+    if (this.isOutside()) {
+      const { row, col } = view.cellAt(x, y);
+      view.reveal({ row: clamp(row, 0, MAX_ROWS - 1), col: clamp(col, 0, MAX_COLS - 1) });
+    }
+    const { id, place, w, h } = float;
+    const at = view.sheetPoint(x, y);
+    const [left, top] = [at.x + slip.x, at.y + slip.y];
+    const box = floatBox(sheet, float);
+    view.floating = isCorner
+      ? { id, place, ...floatSize(sheet, float, left - box.x, top - box.y) }
+      : { id, place: floatPlace(sheet, { x: left, y: top, w, h }), w, h };
+    this.refresh();
+  }
+
+  /** 選んでいるときのキー。消すのと、やめるのだけを受け取る。ほかはセルへの操作なので、選ぶのをやめて渡す @returns {boolean} 受け取ったか */
+  onFloatKey(e) {
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      this.endDrag();
+      this.deleteFloat(this.view.picked);
+      return true;
+    }
+    if (e.key === 'Escape') {
+      if (this.drag?.float) this.endDrag();
+      else this.pick(null);
+      return true;
+    }
+    const isAlone = ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key); // Cmd + Z などの、押し始め
+    const keeps = (e.metaKey || e.ctrlKey) && 'zycxso'.includes(e.key.toLowerCase());
+    if (!isAlone && !keeps) this.pick(null);
+    return false;
+  }
+
+  openFloatMenu({ id }, x, y) {
+    const at = this.sheet.floats.findIndex((float) => float.id === id);
+    const last = this.sheet.floats.length - 1;
+    const order = (to) => () => {
+      this.history.run({ name: 'orderFloat', sheet: this.sheet.id, id, at: to });
+      this.refresh();
+    };
+    this.view.picked = id;
+    this.refresh();
+    this.openTool = null;
+    this.menu.open('グラフと図形', [
+      ...(at < last ? [{ label: '一番前へ', run: order(last) }, { label: '1つ前へ', run: order(at + 1) }] : []),
+      ...(at > 0 ? [{ label: '1つ後ろへ', run: order(at - 1) }, { label: '一番後ろへ', run: order(0) }] : []),
+      { label: '削除', run: () => this.deleteFloat(id) },
+    ], x, y);
   }
 
   // ---- オートフィル ----
@@ -690,6 +794,12 @@ class Input {
 
   /** 見出しの右クリック。選んだ行や列の中ならそのまま、外なら押した所を選び直す */
   onMenu(e) {
+    const held = this.view.floatAt(e.clientX, e.clientY);
+    if (held) {
+      e.preventDefault();
+      if (this.commit()) this.openFloatMenu(held.float, e.clientX, e.clientY);
+      return;
+    }
     const head = this.view.headAt(e.clientX, e.clientY);
     if (!head) return;
     e.preventDefault();
@@ -747,6 +857,7 @@ class Input {
   /** 書式の道具を使う。いまの状態は、入力するセルで決める。x と y は、メニューを出す場所 */
   useTool(tool, x, y) {
     if (!this.commit()) return;
+    this.view.picked = null; // 変わるのはセルの書式
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
     if (tool === 'merge') this.toggleMerge();
@@ -876,6 +987,7 @@ class Input {
   onCopy(e, cut) {
     if (this.mode) return;
     e.preventDefault();
+    if (this.view.pickedFloat) return; // 浮かぶもののコピーは、まだない。後ろのセルを写すと、気づかない
     const range = this.selection.range();
     const problem = cut ? cutProblem(this.sheet, range) : null;
     if (problem) {
@@ -892,6 +1004,7 @@ class Input {
   onPaste(e) {
     if (this.mode) return;
     e.preventDefault();
+    this.pick(null);
     const text = normalizeNewlines(e.clipboardData.getData('text/plain'));
     // 中身が自分のコピーと同じなら、セルをそのまま使う。違えば、ほかのソフトの文字として読む
     const own = this.clip && normalizeNewlines(this.clip.text) === text ? this.clip : null;

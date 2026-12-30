@@ -57,6 +57,13 @@ class Lines extends Map {
     return to >= 0 && to < this.count ? to : null;
   }
 
+  /** 並びの中の、見えている番号 @returns {number[]} */
+  shownIn(first, last) {
+    const out = [];
+    for (let n = first; n <= last; n++) if (!this.isHidden(n)) out.push(n);
+    return out;
+  }
+
   /** 並びの中の、手で隠した番号。すぐ前とすぐ後ろに続くものも入れる。端の行や列を隠しても、となりから出せるように @returns {number[]} */
   hiddenNear(first, last) {
     let [from, to] = [first, last];

@@ -82,7 +82,8 @@ function restyle(sheet, range, change) {
   const wholeCols = top === 0 && bottom === MAX_ROWS - 1;
   const wholeRows = left === 0 && right === MAX_COLS - 1;
   const count = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  const styled = (lines, from, to) => [...lines].filter(([n, { style }]) => style !== null && n >= from && n <= to).map(([n]) => n);
+  const hasStyle = (lines, n) => (lines.get(n)?.style ?? null) !== null;
+  const styled = (lines, from, to) => (to - from < lines.size ? count(from, to) : [...lines.keys()].filter((n) => n >= from && n <= to)).filter((n) => hasStyle(lines, n));
   const styledRows = styled(sheet.rowInfo, top, bottom);
   const styledCols = styled(sheet.colInfo, left, right);
   const changeLines = (lines, numbers) =>

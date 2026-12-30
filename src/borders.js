@@ -63,20 +63,29 @@ function linesIn(sheet, { top, left, bottom, right }) {
     return merge !== null && merge === sheet.merges.at(row2, col2);
   };
   const runs = [];
-  const collect = (axis, at, from, to, lineAt) => {
+  const collect = (axis, at, numbers, lineAt) => {
     let run = null;
-    for (let n = from; n <= to; n++) {
+    for (const n of numbers) {
       const line = lineAt(n);
       if (run && run.line === line) run.to = n;
       else if (line) runs.push((run = { axis, at, from: n, to: n, line }));
       else run = null;
     }
   };
-  for (let row = top; row <= bottom + 1; row++) {
-    collect('row', row, left, right, (col) => (isInside(row - 1, col, row, col) ? null : strongerLine(styleAt(row - 1, col)?.lineBottom, styleAt(row, col)?.lineTop)));
+  // フィルターで隠れた行は、線もないものとする
+  const { filtered } = sheet.rowInfo;
+  const cols = Array.from({ length: right - left + 1 }, (_, i) => left + i);
+  const rows = [];
+  for (let row = top; row <= bottom; row++) if (!filtered.has(row)) rows.push(row);
+  let above = top - 1;
+  while (filtered.has(above)) above--;
+  for (const row of [...rows, bottom + 1]) {
+    const before = above;
+    collect('row', row, cols, (col) => (isInside(before, col, row, col) ? null : strongerLine(styleAt(before, col)?.lineBottom, styleAt(row, col)?.lineTop)));
+    above = row;
   }
   for (let col = left; col <= right + 1; col++) {
-    collect('col', col, top, bottom, (row) => (isInside(row, col - 1, row, col) ? null : strongerLine(styleAt(row, col - 1)?.lineRight, styleAt(row, col)?.lineLeft)));
+    collect('col', col, rows, (row) => (isInside(row, col - 1, row, col) ? null : strongerLine(styleAt(row, col - 1)?.lineRight, styleAt(row, col)?.lineLeft)));
   }
   return runs.sort((a, b) => lineRank(a.line) - lineRank(b.line)); // 交わる所では、強い線が上に来る
 }

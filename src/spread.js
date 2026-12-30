@@ -37,7 +37,7 @@ function spreadOf(sheet, row, col, from, to) {
 /** 見えている範囲の左右の外にあって、中まではみ出すかもしれないセル。行ごとに、一番近い中身だけを調べればよい @param {Range} seen @returns {Generator<[number, number]>} */
 function* spreadingInto(sheet, seen) {
   for (let row = seen.top; row <= seen.bottom; row++) {
-    if (!sheet.rows.has(row)) continue;
+    if (!sheet.rows.has(row) || sheet.rowInfo.isHidden(row)) continue;
     for (const [edge, step] of [[seen.left, -1], [seen.right, 1]]) {
       let col = edge;
       while (isOpen(sheet, row, col)) col += step;

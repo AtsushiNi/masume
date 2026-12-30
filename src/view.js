@@ -379,14 +379,15 @@ class View {
     g.fillStyle = THEME.grid;
     // 列を細くすると、表の外が見えることがある。そこには線を引かない
     const corner = this.rect(last.row, last.col);
-    for (let r = first.row; r <= last.row; r++) g.fillRect(pane.left, this.rect(r + 1, 0).y - 1, corner.x + corner.w - pane.left, 1);
-    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, pane.top, 1, corner.y + corner.h - pane.top);
-    for (let r = first.row; r <= last.row; r++) {
-      for (let c = first.col; c <= last.col; c++) {
+    const rows = sheet.rowInfo.shownIn(first.row, last.row); // 絞った表では、隠れた行が何千もある
+    const cols = sheet.colInfo.shownIn(first.col, last.col);
+    for (const r of rows) g.fillRect(pane.left, this.rect(r + 1, 0).y - 1, corner.x + corner.w - pane.left, 1);
+    for (const c of cols) g.fillRect(this.rect(0, c + 1).x - 1, pane.top, 1, corner.y + corner.h - pane.top);
+    for (const r of rows) {
+      for (const c of cols) {
         const { fill } = lookAt(sheet, r, c);
         if (!fill || (merged.length && sheet.merges.at(r, c))) continue;
         const { x, y, w, h } = this.rect(r, c);
-        if (!w || !h) continue;
         g.fillStyle = fill;
         g.fillRect(x - 1, y - 1, w + 1, h + 1); // まわりの線も隠す
       }
@@ -474,15 +475,15 @@ class View {
       const value = look?.text ?? own;
       shown.push({ row, col, value, style, t, color: look?.color ?? null, spread: canSpread(sheet, row, col, value, style) ? this.spread(row, col, value, style) : null });
     };
-    for (const [row, col] of sheet.cellsIn(seen)) {
+    for (const [row, col] of sheet.rowInfo.shownIn(seen.top, seen.bottom).flatMap((row) => [...sheet.cellsIn({ ...seen, top: row, bottom: row })])) {
       const moving = this.isRippling ? this.ripple.cells.get(keyOf(row, col)) : null;
       const t = moving ? (passed - moving.step * STEP_TIME) / BLOT_TIME : 1;
       // 墨が届くまでは、前の値を見せておく
       if (t >= 0) add(row, col, sheet.get(row, col), lookAt(sheet, row, col), Math.min(1, t));
       else if (sheet.get(row, col) !== null) add(row, col, moving.was.value, moving.was.style);
     }
-    // 左上のセルが画面の外にある結合
-    for (const { top, left } of merged) if (top < seen.top || left < seen.left) add(top, left, sheet.get(top, left), lookAt(sheet, top, left));
+    // 左上のセルが、画面の外か、隠れた行にある結合
+    for (const { top, left } of merged) if (top < seen.top || left < seen.left || sheet.rowInfo.isHidden(top)) add(top, left, sheet.get(top, left), lookAt(sheet, top, left));
     // 画面の外から、文字がはみ出してくるセル
     for (const [row, col] of spreadingInto(sheet, seen)) add(row, col, sheet.get(row, col), lookAt(sheet, row, col));
     return shown;
@@ -935,9 +936,9 @@ class View {
       g.beginPath();
       g.rect(0, from, HEAD_W, bottom - from);
       g.clip();
-      for (let r = seen.top; r <= seen.bottom; r++) {
+      for (const r of this.sheet.rowInfo.shownIn(seen.top, seen.bottom)) {
         const { y, h } = this.rect(r, 0);
-        if (h) this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom, narrowed && r > narrowed.top && r <= narrowed.bottom);
+        this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom, narrowed && r > narrowed.top && r <= narrowed.bottom);
       }
       for (let r = seen.top; r <= seen.bottom + 1; r++) if (this.sheet.rowInfo.get(r - 1)?.hidden) this.drawGap(0, this.rect(r, 0).y, HEAD_W, 1);
       g.restore();

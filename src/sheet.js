@@ -262,9 +262,12 @@ class Sheet {
     for (let row = top; row <= bottom; row++) {
       const line = this.rows.get(row);
       if (!line) continue;
-      for (let col = left; col <= right; col++) {
+      let rest = line.size; // 全部を見つけたら、その行は終わり
+      for (let col = left; col <= right && rest > 0; col++) {
         const cell = line.get(col);
-        if (cell) yield [row, col, cell];
+        if (!cell) continue;
+        rest--;
+        yield [row, col, cell];
       }
     }
   }

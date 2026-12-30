@@ -4,8 +4,8 @@ import { load } from './load.mjs';
 import { xmlParser } from './xml.mjs';
 import { makeZip } from './zip.mjs';
 
-const { Book, History, Selection, enterCell, copyBlock, blockToText, pasteRange, pasteChange, cutProblem, runMove, chartPlan, chartData, filterPlan, filterProblem, grownRange, shownRanges, filterChoices, ValueList, testParts, testOf, filterFields, typedFilter, openXlsx, readXlsx, writeXlsx, FileError, BROKEN, MAX_ROWS, ROW_H } = load(
-  'Book', 'History', 'Selection', 'enterCell', 'copyBlock', 'blockToText', 'pasteRange', 'pasteChange', 'cutProblem', 'runMove', 'chartPlan', 'chartData', 'filterPlan', 'filterProblem', 'grownRange', 'shownRanges', 'filterChoices', 'ValueList', 'testParts', 'testOf', 'filterFields', 'typedFilter', 'openXlsx', 'readXlsx', 'writeXlsx', 'FileError', 'BROKEN', 'MAX_ROWS', 'ROW_H',
+const { Book, History, Selection, enterCell, copyBlock, blockToText, pasteRange, pasteChange, cutProblem, runMove, chartPlan, chartData, linesIn, filterPlan, filterProblem, grownRange, shownRanges, filterChoices, ValueList, testParts, testOf, filterFields, typedFilter, openXlsx, readXlsx, writeXlsx, FileError, BROKEN, MAX_ROWS, ROW_H } = load(
+  'Book', 'History', 'Selection', 'enterCell', 'copyBlock', 'blockToText', 'pasteRange', 'pasteChange', 'cutProblem', 'runMove', 'chartPlan', 'chartData', 'linesIn', 'filterPlan', 'filterProblem', 'grownRange', 'shownRanges', 'filterChoices', 'ValueList', 'testParts', 'testOf', 'filterFields', 'typedFilter', 'openXlsx', 'readXlsx', 'writeXlsx', 'FileError', 'BROKEN', 'MAX_ROWS', 'ROW_H',
 );
 const read = async (bytes) => readXlsx(await openXlsx(bytes, xmlParser(() => new FileError(BROKEN))));
 const box = (top, left, bottom = top, right = left) => ({ top, left, bottom, right });
@@ -238,4 +238,14 @@ test('本家の日付のまとまりは、文字の一覧に直す。読めな�
   }));
   assert.deepEqual([sheet.filter.columns.map(({ col, values }) => [col, values]), sheet.filter.rows], [[[0, [sheet.textAt(1, 0), sheet.textAt(3, 0)]]], [2, 4]]);
   assert.deepEqual(lost, ['フィルターの条件「上位と下位」（シート「表」）']);
+});
+
+test('隠れた行の罫線は、描かない。縦の線は、つながる', () => {
+  const t = setup();
+  t.run('setLines', { range: box(2, 0, 2, 0), lines: { bottom: 'double' } });
+  t.run('setLines', { range: box(1, 0, 5, 0), lines: { right: 'thin' } });
+  t.filter([{ col: 0, values: ['あ'] }]);
+  assert.deepEqual(linesIn(t.sheet, box(0, 0, 5, 1)).map(({ axis, at, from, to, line }) => [axis, at, from, to, line]), [['col', 1, 1, 3, 'thin']]);
+  t.run('setFilter', { filter: null });
+  assert.equal(linesIn(t.sheet, box(0, 0, 5, 1)).some(({ axis, at }) => axis === 'row' && at === 3), true);
 });

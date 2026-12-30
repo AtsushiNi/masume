@@ -145,7 +145,8 @@ PLAN.md には、シートを切り替える画面がどの場面にも書かれ
 | 30 | `mergeCells` `unmergeCells` | sheet、範囲 |
 | 37 | `setLines` | sheet、範囲、辺ごとの線 |
 | 37 | `addFloat` `deleteFloat` `setFloat` `orderFloat` | sheet、番号（`id`）、設定か、変える項目（`change`）、重なりの順（`at`） |
-| 37 | `sortRows` `setFilter` | sheet、範囲、設定 |
+| 37 | `sortRows` | sheet、範囲、基準の列、向き |
+| 37 | `setFilter` | sheet、`filter`（範囲と、列ごとの条件。null ならなくす） |
 | 37 | `setRules` | sheet、条件付き書式の並びの全部（強い順） |
 | 37 | `setHidden` | sheet、行か列か（`axis`）、番号の並び（`lines`）、隠すか（`hidden`） |
 | 37 | `setFrozen` | sheet、固定する行と列の数（`frozen`） |

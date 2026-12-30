@@ -59,8 +59,8 @@ const shapeFills = () => [{ label: '自動', color: null }, { label: 'なし', c
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection });
+  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, finder, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, finder, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -77,6 +77,7 @@ class Input {
     this.savedVersion = history.version; // 開いたときの history.version。違えば、保存していない変更がある
     this.isReading = false; // ファイルを読んでいる途中か
     this.report = []; // 開いたときに、入らなかったもの
+    this.found = null; // 最後に探した答え
     this.opened = null; // 開いたファイルの、読んだ結果。保存するときに、入らないものを知らせる
     this.fileName = null; // 開いたか、最後に保存したファイルの名前
     this.agreed = '[]'; // 保存に入らないと、もう伝えたもの
@@ -139,6 +140,9 @@ class Input {
     door.chosen = (files) => this.openFiles(files);
     door.saving = () => this.save();
     reporter.addEventListener('click', () => this.showReport());
+    finder.opening = (part) => this.openFind(part);
+    finder.changed = () => this.countFound();
+    finder.on = { next: () => this.findNext(1), back: () => this.findNext(-1), one: () => this.replaceOne(), every: () => this.replaceAll(), close: () => this.closeFind() };
     seasons.changed = motion.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
@@ -179,9 +183,9 @@ class Input {
     return this.history.book;
   }
 
-  /** 打つ所へフォーカスを戻す。シートの名前を打っている間は、その欄 */
+  /** 打つ所へフォーカスを戻す。シートの名前や、探す文字を打っている間は、その欄 */
   refocus() {
-    (this.tabs.naming?.field ?? this.note.field ?? this.field).focus({ preventScroll: true });
+    (this.tabs.naming?.field ?? this.note.field ?? this.finder.field ?? this.field).focus({ preventScroll: true });
   }
 
   // ---- 文字の入力 ----
@@ -1185,6 +1189,7 @@ class Input {
     else if (tool === 'rules') this.openRules(x, y);
     else if (tool === 'freeze') this.openFreeze(x, y);
     else if (tool === 'hide') this.openHide(x, y);
+    else if (tool === 'find') this.openFind('word');
     else {
       const { name, items } = this.styleChoices(tool, style, { x, y });
       this.openTool = tool;
@@ -1440,7 +1445,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', filter: this.sheet.filter ? '列の絞り込み…' : 'フィルターを付ける', freeze: '見出しの固定…', hide: '行と列を隠す…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', filter: this.sheet.filter ? '列の絞り込み…' : 'フィルターを付ける', freeze: '見出しの固定…', hide: '行と列を隠す…', find: '検索と置き換え…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 
@@ -1452,6 +1457,88 @@ class Input {
     const { x, y, h } = this.view.area(this.selection.active.row, this.selection.active.col);
     this.openTool = null;
     this.menu.open(name, itemsAt(x, y + h + 4), x, y + h + 4, 0);
+  }
+
+  // ---- 検索と置き換え ----
+
+  /** @param {'word'|'to'} part はじめに打つ欄 */
+  openFind(part) {
+    if (this.notice.isOpen || !this.commit()) return;
+    this.menu.close();
+    this.finder.open(part);
+    this.countFound();
+  }
+
+  closeFind() {
+    this.finder.close();
+    this.field.focus({ preventScroll: true });
+  }
+
+  /** 合うセルの全部。「全部のシート」なら、シートの並びの順 @returns {{ cells: FoundCell[], hidden: number }} */
+  foundNow() {
+    const { finder: { query }, book, history, sheet } = this;
+    const key = JSON.stringify([query, query.all ? null : sheet.id]);
+    const { found } = this;
+    // 表も探すものも変わっていなければ、前の答えを使う
+    if (found?.key === key && found.version === history.version && found.book === book) return found;
+    const parts = (query.all ? book.sheets : [sheet]).map((each) => findCells(each, query));
+    this.found = { key, version: history.version, book, cells: parts.flatMap(({ shown }) => shown), hidden: parts.reduce((sum, { hidden }) => sum + hidden, 0) };
+    return this.found;
+  }
+
+  /** 数を伝える。at は、いま選んでいるものの番号 */
+  countFound(at = -1, more = '') {
+    const { finder } = this;
+    if (!finder.query.word) return finder.say(more || '探す文字を打って、Enter を押してください。');
+    const { cells, hidden } = this.foundNow();
+    const count = cells.length.toLocaleString('ja-JP');
+    const main = !cells.length ? '見つかりません。' : at < 0 ? `${count}個あります。` : `${count}個のうち、${(at + 1).toLocaleString('ja-JP')}個目。`;
+    finder.say(`${more}${main}${hidden ? `隠れた行や列にも${hidden.toLocaleString('ja-JP')}個あります（動かず、置き換えません）。` : ''}`);
+  }
+
+  /** 次か前の、合うセルを選んで見せる @param {1|-1} step @param {string} [more] 数の前に伝えること */
+  findNext(step, more = '') {
+    if (!this.commit()) return;
+    const { cells } = this.foundNow();
+    const at = nextFound(this.book, cells, { sheet: this.sheet, ...this.selection.active }, step);
+    if (at >= 0) {
+      const { sheet, row, col } = cells[at];
+      this.openSheet(sheet);
+      this.view.picked = null;
+      this.selection.moveTo(row, col);
+      this.view.reveal({ row, col });
+      this.refresh();
+      this.finder.avoid(this.view.area(row, col));
+    }
+    this.countFound(at, more);
+  }
+
+  /** 選んでいるセルが合うものなら置き換えて、次へ進む。違えば、次へ進むだけ */
+  replaceOne() {
+    if (!this.commit()) return;
+    const { finder } = this;
+    const { row, col } = this.selection.active;
+    const place = this.foundNow().cells.find((each) => each.sheet === this.sheet && each.row === row && each.col === col);
+    if (!place) return this.findNext(1);
+    const { commands, skipped } = replaceCommands([place], finder.query, finder.inputs.to.value);
+    if (commands.length) this.setCells(commands[0].cells);
+    this.findNext(1, skippedText(skipped));
+  }
+
+  /** 全部を置き換える。取り消しは1回。すぐに取り消せるように、フォーカスは表へ移す */
+  replaceAll() {
+    const { finder, history } = this;
+    if (!this.commit()) return;
+    if (!finder.query.word) return this.countFound();
+    const { cells, hidden } = this.foundNow();
+    const { commands, count, skipped } = replaceCommands(cells, finder.query, finder.inputs.to.value);
+    history.begin();
+    for (const command of commands) history.run(command);
+    history.end();
+    this.refresh();
+    const rest = `${skippedText(skipped)}${hidden ? `隠れた行や列の${hidden.toLocaleString('ja-JP')}個は、変えていません。` : ''}`;
+    finder.say(cells.length || hidden ? `${count.toLocaleString('ja-JP')}個のセルを置き換えました。${rest}` : '見つかりません。');
+    if (count) this.field.focus({ preventScroll: true });
   }
 
   // ---- コピー、切り取り、貼り付け ----

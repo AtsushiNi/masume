@@ -1539,6 +1539,78 @@ class Menu {
   }
 }
 
+/** 検索と置き換えの小さな窓。開いている間も、表を触れる。頼まれたことを伝えるだけで、探すのは Input */
+class Finder {
+  constructor(element) {
+    this.element = element;
+    this.status = element.querySelector('p');
+    this.inputs = Object.fromEntries(Array.from(element.querySelectorAll('input'), (input) => [input.name, input]));
+    /** 開くように頼まれた @type {(part: 'word'|'to') => void} */
+    this.opening = () => {};
+    /** 探すものが変わった */
+    this.changed = () => {};
+    /** @type {Record<'next'|'back'|'one'|'every'|'close', () => void>} */
+    this.on = {};
+    // どこを打っていても、ブラウザの検索の代わりに開く
+    addEventListener('keydown', (e) => {
+      const isFind = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f';
+      const isReplace = e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'h';
+      if (e.shiftKey || e.altKey || e.isComposing || !(isFind || isReplace)) return;
+      if (IS_MAC && e.ctrlKey && e.target.value) return; // Mac の欄の中では、文字を動くキーと消すキー
+      e.preventDefault();
+      if (!e.repeat) this.opening(isFind ? 'word' : 'to');
+    });
+    element.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button, div label')) e.preventDefault(); // 打つ欄からフォーカスを外さない
+    });
+    element.addEventListener('click', (e) => this.on[e.target.dataset?.find]?.());
+    for (const input of Object.values(this.inputs)) input.addEventListener('input', () => input.name !== 'to' && this.changed());
+    element.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 変換中の Enter は、確定に使う
+      if (e.key === 'Escape') this.on.close();
+      else if (e.key === 'Enter' && e.target.type === 'text') this.on[e.target.name === 'to' ? 'one' : e.shiftKey ? 'back' : 'next']();
+      else return;
+      e.preventDefault();
+    });
+  }
+
+  get isOpen() {
+    return !this.element.hidden;
+  }
+
+  /** この窓の中で打っている間だけ、その欄 */
+  get field() {
+    return this.isOpen && this.element.contains(document.activeElement) ? document.activeElement : null;
+  }
+
+  /** @returns {FindQuery & { all: boolean }} */
+  get query() {
+    const { word, all, isExact, isWhole } = this.inputs;
+    return { word: word.value, all: all.checked, isExact: isExact.checked, isWhole: isWhole.checked };
+  }
+
+  open(part) {
+    this.element.hidden = false;
+    const input = this.inputs[this.inputs.word.value ? part : 'word'];
+    input.focus();
+    input.select();
+  }
+
+  close() {
+    this.element.hidden = true;
+  }
+
+  say(text) {
+    this.status.textContent = text;
+  }
+
+  /** 見つけたセルが見えるように、重なるなら上下の反対側へ移る @param {{ x: number, y: number, w: number, h: number }} cell */
+  avoid({ x, y, w, h }) {
+    const { left, top, right, bottom } = this.element.getBoundingClientRect();
+    if (x < right && x + w > left && y < bottom && y + h > top) this.element.classList.toggle('low');
+  }
+}
+
 /** ファイルの出入り口。開くのは、ボタン、Ctrl / Cmd + O、窓に落とす、の3つ。保存は、ボタンと Ctrl / Cmd + S。頼まれたことを伝えるだけで、読み書きするのは Input */
 class FileDoor {
   constructor({ button, save, picker }) {

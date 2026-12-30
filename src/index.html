@@ -51,6 +51,13 @@
 <div id="message" role="alert" class="reason" hidden></div>
 <div id="tip" role="status" hidden></div>
 <div id="menu" role="menu" hidden></div>
+<section id="find" role="search" aria-label="検索と置き換え" hidden>
+<label><span>検索</span><input name="word" autocomplete="off" spellcheck="false"></label>
+<label><span>置き換え</span><input name="to" autocomplete="off" spellcheck="false"></label>
+<div><label><input type="checkbox" name="all">全部のシート</label><label><input type="checkbox" name="isExact">大文字・全角を区別</label><label><input type="checkbox" name="isWhole">セルの全体が同じ</label></div>
+<p role="status"></p>
+<div><button type="button" data-find="next" title="Enter">次へ</button><button type="button" data-find="back" title="Shift + Enter">前へ</button><button type="button" data-find="one">置き換え</button><button type="button" data-find="every">全部置き換え</button><button type="button" data-find="close" title="Esc">閉じる</button></div>
+</section>
 <section id="tree" aria-label="式の木" hidden>
 <button type="button" aria-expanded="false">式の木</button>
 <div hidden></div>

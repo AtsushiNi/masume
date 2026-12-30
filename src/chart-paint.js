@@ -5,8 +5,10 @@ const CHART_LEAST = [280, 180]; // 一番小さいときの幅と高さ
 /**
  * いま見せる形。動いている途中は、変わる前と後の間の値になる。intro は、描き始めてからの進み具合
  * @typedef {{ data: ChartData, step: number, values: number[][], low: number, high: number, intro: number }} ChartLook
- * グラフの中の、数1つ分の所
- * @typedef {Box & { series: number, item: number }} Mark
+ * グラフの中の、数1つ分の所。tip は、マウスを乗せたときの文
+ * @typedef {{ isAt: (x: number, y: number) => boolean, tip: () => string }} Mark
+ * 目盛りを引いた所。band は1項目の幅、yOf は数の高さ
+ * @typedef {{ left: number, top: number, bottom: number, band: number, yOf: (n: number) => number }} Axes
  */
 
 /** 幅に入らない文字は、終わりを「…」にする */
@@ -36,8 +38,8 @@ function paintBar(g, x, width, from, to, color, seed) {
   paintBrush(g, x, from + over, x, to - over, { width, color, seed, alpha: 0.9 });
 }
 
-/** @param {Box} box @param {ChartLook} look @returns {Mark[]} */
-function paintChart(g, box, look, theme) {
+/** @param {Box} box @param {Chart} chart @param {ChartLook} look @returns {Mark[]} */
+function paintChart(g, box, { type }, look, theme) {
   const { data } = look;
   const { x, y, w, h } = box;
   g.fillStyle = theme.paper;
@@ -54,15 +56,21 @@ function paintChart(g, box, look, theme) {
   g.font = `bold 19px ${theme.mincho}`;
   g.fillText(cutText(g, data.title, w - 36), x + 18, y + 26);
   g.font = theme.headFont;
-  if (data.problem) {
+  const problem = data.problem ?? (type === 'pie' ? pieProblem(data) : null);
+  if (problem) {
     g.textAlign = 'center';
     g.fillStyle = theme.inkSoft;
-    g.fillText(cutText(g, data.problem, w - 36), x + w / 2, y + h / 2);
+    // 句点で折り返す
+    const lines = problem.match(/[^。]+。?/g);
+    lines.forEach((line, i) => g.fillText(cutText(g, line, w - 36), x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * 20));
     return [];
   }
-  const colors = data.series.length > 1 ? theme.hues : [theme.accent];
-  if (data.series.length > 1) paintLegend(g, { x: x + 18, y: y + 50, w: w - 36 }, data.series, colors, theme);
-  return paintBars(g, { x, y: y + (data.series.length > 1 ? 72 : 58), w, h: h - (data.series.length > 1 ? 72 : 58) }, look, colors, theme);
+  if (type === 'pie') return paintPie(g, { x, y: y + 50, w, h: h - 60 }, look, theme);
+  const hasLegend = data.series.length > 1;
+  const colors = hasLegend ? theme.hues : [theme.accent];
+  if (hasLegend) paintLegend(g, { x: x + 18, y: y + 50, w: w - 36 }, data.series, colors, theme);
+  const above = hasLegend ? 72 : 58;
+  return (type === 'line' ? paintLines : paintBars)(g, paintAxes(g, { x, y: y + above, w, h: h - above }, look, theme), look, colors, theme);
 }
 
 function paintLegend(g, { x, y, w }, series, colors, theme) {
@@ -78,10 +86,9 @@ function paintLegend(g, { x, y, w }, series, colors, theme) {
   });
 }
 
-/** 目盛りと棒。まわりの大きさは、文字の幅から決める @param {Box} box 題と凡例の下 @param {ChartLook} look @returns {Mark[]} */
-function paintBars(g, box, look, colors, theme) {
-  const { data, step, values, low, high, intro } = look;
-  const { names, series } = data;
+/** 目盛りと、項目の名前。まわりの大きさは、文字の幅から決める @param {Box} box 題と凡例の下 @param {ChartLook} look @returns {Axes} */
+function paintAxes(g, box, { data, step, low, high }, theme) {
+  const { names } = data;
   const ticks = ticksOf(chartScale(data));
   const labels = ticks.map((n) => tickText(n, step, data.format));
   const widest = Math.max(...labels.map((text) => g.measureText(text).width));
@@ -91,7 +98,6 @@ function paintBars(g, box, look, colors, theme) {
   const bottom = box.y + box.h - (low < 0 ? 46 : 34);
   const most = Math.max(high, -low); // 先に割る。大きすぎる数でも、あふれない
   const yOf = (n) => bottom - ((bottom - top) * (n / most - low / most)) / (high / most - low / most);
-  const zero = yOf(0);
 
   g.textAlign = 'right';
   ticks.forEach((n, i) => {
@@ -115,7 +121,22 @@ function paintBars(g, box, look, colors, theme) {
   names.forEach((name, i) => {
     if (i % every === 0) g.fillText(cutText(g, name, band * every - 4), left + band * (i + 0.5), box.y + box.h - 18);
   });
+  return { left, top, bottom: box.y + box.h, band, yOf };
+}
 
+/** 縦の帯。その中なら、どこにマウスを乗せてもよい @param {ChartData} data @returns {Mark} */
+function bandMark({ top, bottom }, x, width, { names, series }, s, i) {
+  return {
+    isAt: (px, py) => px >= x && px < x + width && py >= top - 16 && py < bottom,
+    tip: () => [names[i], ...(series.length > 1 ? [series[s].name] : []), series[s].texts[i]].filter(Boolean).join('　'),
+  };
+}
+
+/** @param {Axes} axes @param {ChartLook} look @returns {Mark[]} */
+function paintBars(g, axes, { data, values, intro }, colors, theme) {
+  const { names, series } = data;
+  const { left, band, yOf } = axes;
+  const zero = yOf(0);
   const count = series.length;
   const width = count === 1 ? Math.min(34, band * 0.5) : Math.min(30, (band * 0.72) / count);
   // 1つでも入らなければ、数は全部出さない。マウスを乗せれば読める
@@ -134,10 +155,167 @@ function paintBars(g, box, look, colors, theme) {
         g.fillText(texts[i], at, end + (isDown ? 12 : -12));
       }
       const reach = count === 1 ? band : width;
-      marks.push({ x: at - reach / 2, y: top - 16, w: reach, h: box.y + box.h - top + 16, series: s, item: i });
+      marks.push(bandMark(axes, at - reach / 2, reach, data, s, i));
     });
   });
   return marks;
 }
 
-FLOAT_KINDS.chart = { name: 'グラフ', least: CHART_LEAST, check: ({ refs }) => checkRefs(refs), paint: (g, box, float, theme, look) => paintChart(g, box, look, theme) };
+/** 折れ線。左から順に描く。数のない所では切れる @param {Axes} axes @param {ChartLook} look @returns {Mark[]} */
+function paintLines(g, axes, { data, values, intro }, colors, theme) {
+  const { names, series } = data;
+  const { left, band, yOf } = axes;
+  const count = series.length;
+  const reached = intro * Math.max(1, names.length - 1); // 何番目の項目まで描いたか
+  const hasDots = band >= 16;
+  const marks = [];
+  series.forEach(({ texts, values: real }, s) => {
+    const color = colors[s];
+    const points = values[s].map((v, i) => [left + band * (i + 0.5), yOf(v)]);
+    const hasNumber = (i) => real[i] !== null && real[i] !== undefined;
+    g.strokeStyle = color;
+    g.lineWidth = band < 6 ? 1.5 : 2;
+    g.lineJoin = g.lineCap = 'round';
+    // 正しい線を細く引き、その上に筆を重ねる
+    g.globalAlpha = band < 6 ? 0.9 : 0.55;
+    g.beginPath();
+    points.forEach(([x, y], i) => {
+      if (!hasNumber(i) || i > Math.ceil(reached)) return;
+      if (!i || !hasNumber(i - 1)) g.moveTo(x, y);
+      else {
+        const [fromX, fromY] = points[i - 1];
+        const part = Math.min(1, reached - i + 1);
+        g.lineTo(fromX + (x - fromX) * part, fromY + (y - fromY) * part);
+      }
+    });
+    g.stroke();
+    g.globalAlpha = 1;
+    points.forEach(([x, y], i) => {
+      if (band < 6 || !i || !hasNumber(i) || !hasNumber(i - 1) || reached <= i - 1) return;
+      paintBrush(g, ...points[i - 1], x, y, { width: 6, color, seed: s * 101 + i + 10, alpha: 0.85, progress: Math.min(1, reached - i + 1) });
+    });
+    points.forEach(([x, y], i) => {
+      if (!hasNumber(i)) return;
+      const isAlone = !hasNumber(i - 1) && !hasNumber(i + 1); // 線がないので、点だけは必ず出す
+      if ((hasDots || isAlone) && reached >= i - 0.01) {
+        g.fillStyle = theme.paper;
+        g.beginPath();
+        g.arc(x, y, 8, 0, 7);
+        g.fill();
+        g.fillStyle = color;
+        g.beginPath();
+        g.ellipse(x, y, 6.2, 5.2, i, 0, 7);
+        g.fill();
+      }
+      const reach = band / count; // 同じ項目の中では、並びの順に横へ分ける
+      marks.push(bandMark(axes, x - band / 2 + reach * s, reach, data, s, i));
+    });
+    if (count > 1 || intro < 1) return;
+    // 数を書くのは、一番大きい所と最後だけ
+    g.fillStyle = theme.ink;
+    const known = points.map((_, i) => i).filter(hasNumber);
+    const last = known.at(-1);
+    const most = known.reduce((best, i) => (real[i] > real[best] ? i : best), known[0]);
+    const near = (g.measureText(texts[most]).width + g.measureText(texts[last]).width) / 2 + 8;
+    for (const i of new Set(most !== last && band * (last - most) < near ? [most] : [most, last])) {
+      const half = g.measureText(texts[i]).width / 2;
+      g.fillText(texts[i], Math.min(points[i][0], left + band * names.length + 10 - half), points[i][1] - 18);
+    }
+  });
+  return marks;
+}
+
+const TURN = Math.PI * 2;
+
+/** 円。真ん中を空けて、合計を書く。名前と割合は外に書く @param {Box} box 題の下 @param {ChartLook} look @returns {Mark[]} */
+function paintPie(g, { x, y, w, h }, { data, values: [values], intro }, theme) {
+  const slices = pieSlices(data);
+  const sizes = slices.map(({ items }) => items.reduce((sum, i) => sum + Math.max(0, values[i]), 0));
+  const total = sizes.reduce((a, b) => a + b, 0) || 1;
+  const outer = Math.max(20, Math.min(w * 0.27, h / 2 - 17));
+  const thick = outer * 0.42;
+  const middle = outer - thick / 2;
+  const [cx, cy] = [x + w / 2, y + h / 2];
+  const end = -Math.PI / 2 + TURN * intro;
+  const labels = [];
+  const marks = [];
+  let from = -Math.PI / 2;
+  slices.forEach(({ name, items }, k) => {
+    const start = from;
+    const span = (sizes[k] / total) * TURN;
+    const to = (from += span);
+    const color = items.length > 1 ? theme.inkSoft : theme.hues[k];
+    const gap = Math.min(0.014, span / 4);
+    const [a, b] = [start + gap, Math.min(to, end) - gap];
+    if (b > a) {
+      g.globalAlpha = 0.3;
+      g.strokeStyle = color;
+      g.lineWidth = thick;
+      g.lineCap = 'butt';
+      g.beginPath();
+      g.arc(cx, cy, middle, a, b);
+      g.stroke();
+      g.globalAlpha = 1;
+      paintBrushArc(g, cx, cy, middle, middle, a, b, { width: thick, color, seed: k + 5, alpha: 0.9 });
+    }
+    const share = tickText(sizes[k] / total, 0.001, '0%');
+    const half = (start + to) / 2;
+    if (end >= half) labels.push({ name, share, side: Math.cos(half) < 0 ? -1 : 1, rimX: cx + Math.cos(half) * (outer + 3), rimY: cy + Math.sin(half) * (outer + 3), at: cy + Math.sin(half) * (outer + 14), color });
+    const { texts } = data.series[0];
+    marks.push({
+      isAt: (px, py) => {
+        const away = Math.hypot(px - cx, py - cy);
+        const angle = (Math.atan2(py - cy, px - cx) + Math.PI / 2 + TURN) % TURN;
+        return away >= outer - thick - 4 && away <= outer + 6 && angle >= start + Math.PI / 2 && angle < to + Math.PI / 2;
+      },
+      tip: () => (items.length > 1 ? `${name}（${items.length}つ）　${share}` : [name, texts[items[0]], share].filter(Boolean).join('　')),
+    });
+  });
+  for (const side of [-1, 1]) paintPieLabels(g, labels.filter((label) => label.side === side), { x, y, w, h, cx, outer }, theme);
+
+  g.textAlign = 'center';
+  g.fillStyle = theme.inkSoft;
+  g.font = theme.headFont;
+  const real = data.series[0].values.reduce((sum, v) => sum + (v ?? 0), 0); // 動いている途中でも、いまの合計
+  const room = (outer - thick) * 2 - 8;
+  g.fillText(cutText(g, '合計', room), cx, cy - 11);
+  g.fillStyle = theme.ink;
+  g.font = theme.font;
+  const text = data.format ? formatValue(real, data.format) : plainNumber(real);
+  if (g.measureText(text).width > room) g.font = theme.headFont;
+  // 途中で切れた数は、別の数に見えてしまう
+  if (g.measureText(text).width <= room) g.fillText(text, cx, cy + 9);
+  return marks;
+}
+
+const LABEL_H = 32; // 名前と割合の、2行分
+
+/** 円の片側の、名前と割合。重なる所は上下にずらし、線で結ぶ */
+function paintPieLabels(g, labels, { x, y, w, h, cx, outer }, theme) {
+  labels.sort((a, b) => a.at - b.at);
+  const [first, last] = [y + LABEL_H / 2 - 6, y + h - LABEL_H / 2 + 6];
+  let above = first - LABEL_H;
+  for (const label of labels) above = label.place = Math.max(label.at, above + LABEL_H);
+  let below = last + LABEL_H;
+  for (const label of labels.toReversed()) below = label.place = Math.min(label.place, below - LABEL_H);
+  for (const { name, share, side, rimX, rimY, at, place, color } of labels) {
+    const isMoved = Math.abs(place - at) > 6;
+    const start = isMoved ? cx + side * (outer + 22) : rimX + side * 11;
+    if (isMoved) {
+      g.strokeStyle = color;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(rimX, rimY);
+      g.lineTo(start - side * 4, place);
+      g.stroke();
+    }
+    g.textAlign = side < 0 ? 'right' : 'left';
+    g.fillStyle = theme.ink;
+    const room = side < 0 ? start - x - 8 : x + w - 8 - start;
+    g.fillText(cutText(g, name, room), start, place - 8);
+    g.fillStyle = theme.inkSoft;
+    g.fillText(share, start, place + 8);
+  }
+}
+
+FLOAT_KINDS.chart = { name: 'グラフ', least: CHART_LEAST, check: checkChart, paint: (g, box, float, theme, look) => paintChart(g, box, float, look, theme) };

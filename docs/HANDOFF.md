@@ -54,14 +54,15 @@
 - 37-8 済。命令 `fill`（`source` がもとの範囲、`range` は引っ張ったあとの全体、`series: false` なら写すだけ）で、続きの中身が入る。中身は `filledCells`、断る理由は `fillProblem`（`fill.js`、画面に触らない）。続く文字の一覧は `WORD_LISTS`
 - 37-9 済。選択枠の右下の角（`View.cornerOf`、`isCornerAt`）を引くと、中身が続く。引いている間は `Input.drag.source` がもとの範囲、`View.filling` が入る範囲で、放すと `Input.fill`。ダブルクリックの終わりの行は `fillEnd`（`fill.js`）。Ctrl/Cmd + D と R は `Input.fillByKey`。ドラッグを始めるのは `Input.startDrag` で、端での送りも付いてくる
 - 37-10 済。グラフと図形の土台。並びは `sheet.floats`（後ろから順。書き換えず、差し替える）で、命令は `addFloat`、`setFloat`（`change` は変える項目だけ）、`deleteFloat`、`orderFloat`。場所と大きさの計算は `floats.js`（画面に触らない）、描くのは `View.drawFloats`、操作は `Input` の「浮かぶもの」。種類を足すときは `FLOAT_KINDS` に、名前、一番小さい大きさ、描き方を書き、`Input.addFloat({ kind, w, h, … })` で置く。四角（`rect`）は、試験用の飾りのないもので、ボタンはまだない。保存では「入らないもの」として知らせる
-- 37-11 済。道具の「グラフ」で棒グラフができる。読む所は `float.refs` に、式と同じ文字（`=D2:D7`）で持つ。行と列、シートの操作、切り取りで直すのは `rewriteFloat`（`floats.js`）と `Book.changedFloats`。選んだ所から読む所を決めるのは `chartPlan`、数と題は `chartData`、目盛りは `chartScale`（`chart.js`、画面に触らない）。描くのは `paintChart`（`chart-paint.js`）で、棒は `paintBars` と `paintBar`。動きは `View.chartLook` が、前の形といまの形の間を作る。マウスを乗せる所は、描いたときに返る `marks`。種類（棒、折れ線、円）とデザインの項目は、まだ持っていない（37-12、37-13）
+- 37-11 済。道具の「グラフ」でグラフができる。読む所は `float.refs` に、式と同じ文字（`=D2:D7`）で持つ。行と列、シートの操作、切り取りで直すのは `rewriteFloat`（`floats.js`）と `Book.changedFloats`。選んだ所から読む所を決めるのは `chartPlan`、数と題は `chartData`、目盛りは `chartScale`（`chart.js`、画面に触らない）。描くのは `paintChart`（`chart-paint.js`）で、目盛りは `paintAxes`、棒は `paintBars` と `paintBar`。動きは `View.chartLook` が、前の形といまの形の間を作る。マウスを乗せる所は、描いたときに返る `marks`。
+- 37-12 済。グラフの種類は `float.type`（`bar`、`line`、`pie`。名前は `CHART_TYPES`）。道具の「グラフ」は、グラフを選んでいれば種類を替え、いなければ新しく作る（`Input.openCharts`）。右クリックでも替えられる。円の切り方は `pieSlices`、できない理由は `pieProblem`（`chart.js`）、描くのは `paintLines` と `paintPie`。楕円に沿う筆は `paintBrushArc`（`scenery.js`）で、丸い図形にも使える。色は `THEME.accent` と `THEME.hues` から取っているので、37-13 では、デザインごとの色と描き方をここで差し替える。デザインの項目は、まだ持っていない
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-12 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-13 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -130,7 +131,7 @@
 - 人が確かめること（37日目）：罫線のキー（Ctrl/Cmd + Shift + `&` と `_`）が、日本語配列のWindowsとMacで効くか。罫線のあるExcelのファイルを開いて、線の種類と色が合うか
 - 人が確かめること（37日目）：選択枠の角が、つかみやすい大きさか。Ctrl/Cmd + D と R が、ブラウザのブックマークや読み直しに取られないか
 - 人が確かめること（37日目）：オートフィルで、数の文字、月末の日付、差のそろわない数の続きが、本家と同じになるか
-- 人が確かめること（37日目）：グラフの棒の見た目と動きが、見本の「筆」と合うか。いろいろな表で、選んだ所から思ったとおりのグラフになるか
+- 人が確かめること（37日目）：グラフ（棒、折れ線、円）の見た目と動きが、見本の「筆」と合うか。いろいろな表で、選んだ所から思ったとおりのグラフになるか
 - 道具の並びは、幅1000ピクセルの窓でほぼいっぱい。あと1つか2つしか増やせない。37-14 からあとのボタンは、まとめるか、2段にするかを決める必要がある
 - 線と矢印（37-14）は、左上から右下でない向きも要る。`w` と `h` はいつも正の数なので、向きは別の設定で持つ。押せる所も、いまは四角の全体
 - 人が確かめること（37日目）：並べ替えで、式の番地と罫線が、本家と同じになるか

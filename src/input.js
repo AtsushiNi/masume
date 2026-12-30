@@ -625,16 +625,46 @@ class Input {
     this.pick(this.sheet.floats.at(-1).id);
   }
 
-  /** 選んだ数の、棒グラフを作る。表の右が狭ければ、幅を縮めて、表に重ねないようにする */
-  addChart() {
+  /** 種類を選ぶ。グラフを選んでいればその種類を替え、いなければ、選んだ数のグラフを作る */
+  openCharts(x, y) {
+    const { pickedFloat } = this.view;
+    const chart = pickedFloat?.kind === 'chart' ? pickedFloat : null;
+    if (!chart) this.pick(null);
+    this.openTool = 'chart';
+    this.menu.open('グラフ', this.chartItems(chart), x, y, Math.max(0, Object.keys(CHART_TYPES).indexOf(chart?.type)));
+  }
+
+  /** @param {Chart|null} chart なければ、新しく作る */
+  chartItems(chart) {
+    return Object.entries(CHART_TYPES).map(([type, label]) => ({ label, checked: chart?.type === type, run: () => (chart ? this.changeChartType(chart, type) : this.addChart(type)) }));
+  }
+
+  /** @param {Chart} chart */
+  changeChartType({ id, type: old, refs }, type) {
+    if (type === old || this.refuses(type, refs)) return;
+    this.view.introduce(id);
+    this.changeFloat({ id, type });
+  }
+
+  /** 円にできなければ、理由を出す @param {ChartRefs} refs */
+  refuses(type, refs) {
+    const data = chartData(this.sheet, refs);
+    const problem = type === 'pie' && !data.problem ? pieProblem(data) : null;
+    if (problem) alert(problem);
+    return problem !== null;
+  }
+
+  /** 選んだ数のグラフを作る。表の右が狭ければ、幅を縮めて、表に重ねないようにする @param {keyof CHART_TYPES} type */
+  addChart(type) {
     const plan = chartPlan(this.sheet, this.selection.range(), this.selection.active);
     if (plan.problem) {
       alert(plan.problem);
       return;
     }
+    if (this.refuses(type, plan.refs)) return;
     const { x, w } = this.view.rect(plan.range.top, plan.range.right);
     const room = Math.floor(this.view.scroller.clientWidth - x - w - 32);
-    this.addFloat({ kind: 'chart', refs: plan.refs, w: room >= 360 ? Math.min(540, room) : 540, h: 340 }, plan.range);
+    this.addFloat({ kind: 'chart', type, refs: plan.refs, w: room >= 360 ? Math.min(540, room) : 540, h: 340 }, plan.range);
   }
 
   /** @param {string|null} text マウスの近くに出す文。null なら消す */
@@ -702,8 +732,9 @@ class Input {
     return false;
   }
 
-  openFloatMenu({ id }, x, y) {
-    const at = this.sheet.floats.findIndex((float) => float.id === id);
+  openFloatMenu(float, x, y) {
+    const { id } = float;
+    const at = this.sheet.floats.indexOf(float);
     const last = this.sheet.floats.length - 1;
     const order = (to) => () => {
       this.history.run({ name: 'orderFloat', sheet: this.sheet.id, id, at: to });
@@ -713,6 +744,7 @@ class Input {
     this.refresh();
     this.openTool = null;
     this.menu.open('グラフと図形', [
+      ...(float.kind === 'chart' ? this.chartItems(float) : []),
       ...(at < last ? [{ label: '一番前へ', run: order(last) }, { label: '1つ前へ', run: order(at + 1) }] : []),
       ...(at > 0 ? [{ label: '1つ後ろへ', run: order(at - 1) }, { label: '一番後ろへ', run: order(0) }] : []),
       { label: '削除', run: () => this.deleteFloat(id) },
@@ -881,6 +913,7 @@ class Input {
   /** 書式の道具を使う。いまの状態は、入力するセルで決める。x と y は、メニューを出す場所 */
   useTool(tool, x, y) {
     if (!this.commit()) return;
+    if (tool === 'chart') return this.openCharts(x, y);
     this.view.picked = null; // 変わるのはセルの書式
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
@@ -890,7 +923,6 @@ class Input {
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
     else if (tool === 'sort') this.openSort(x, y);
-    else if (tool === 'chart') this.addChart();
     else {
       const { name, items } = this.styleChoices(tool, style);
       this.openTool = tool;
@@ -993,7 +1025,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: '棒グラフを作る' };
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフ…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

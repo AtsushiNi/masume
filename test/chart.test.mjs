@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 
-const { Book, History, enterCell, tokenize, chartPlan, chartData, chartScale, chartTitle, ticksOf, tickText, plainNumber, paintChart, runMove, writeXlsx, saveReportOf, MAX_ROWS } = load(
-  'Book', 'History', 'enterCell', 'tokenize', 'chartPlan', 'chartData', 'chartScale', 'chartTitle', 'ticksOf', 'tickText', 'plainNumber', 'paintChart', 'runMove', 'writeXlsx', 'saveReportOf', 'MAX_ROWS',
+const { Book, History, enterCell, tokenize, chartPlan, chartData, chartScale, chartTitle, ticksOf, tickText, pieProblem, pieSlices, plainNumber, paintChart, runMove, writeXlsx, saveReportOf, MAX_ROWS } = load(
+  'Book', 'History', 'enterCell', 'tokenize', 'chartPlan', 'chartData', 'chartScale', 'chartTitle', 'ticksOf', 'tickText', 'pieProblem', 'pieSlices', 'plainNumber', 'paintChart', 'runMove', 'writeXlsx', 'saveReportOf', 'MAX_ROWS',
 );
 
 /** 'A1:B2' を範囲にする */
@@ -37,7 +37,7 @@ function setup(rows = SCENE) {
     book, history, sheet, run, type, plan,
     /** 選んだ所のグラフを置く */
     draw(name, to = sheet, refs = plan(name).refs) {
-      run('addFloat', { float: { kind: 'chart', place: { row: 1, col: 6, dx: 0, dy: 0 }, w: 400, h: 300, refs } }, to);
+      run('addFloat', { float: { kind: 'chart', type: 'bar', place: { row: 1, col: 6, dx: 0, dy: 0 }, w: 400, h: 300, refs } }, to);
       return () => to.floats[0];
     },
     undoable(action) {
@@ -134,6 +134,31 @@ test('目盛りは、きりがよく、0 と全部の数を含む', () => {
   assert.deepEqual([tickText(0.025, 0.025, '0%'), tickText(-5000, 5000, '"¥"#,##0')], ['2.5%', '-¥5,000']);
 });
 
+test('円は、7つ以上なら大きい5つを残して「その他」にまとめる', () => {
+  const data = (...values) => ({ names: values.map((_, i) => 'abcdefghij'[i]), series: [{ name: 'n', values, texts: values.map(String) }] });
+  const cut = (...values) => pieSlices(data(...values)).map(({ name, items }) => `${name}${items.join('')}`);
+  assert.deepEqual(cut(5, 1, 4, 2, 6, 3), ['a0', 'b1', 'c2', 'd3', 'e4', 'f5'], '6つなら、そのまま');
+  assert.deepEqual(cut(5, 1, 4, 2, 6, 3, 7), ['a0', 'c2', 'e4', 'f5', 'g6', 'その他13']);
+  assert.deepEqual(cut(5, 0, 4, null, 6, 3, 7), ['a0', 'c2', 'e4', 'f5', 'g6'], '0 と空は数えない');
+  assert.deepEqual(cut(1, 1, 1, 1, 1, 1, 1, 1), ['a0', 'b1', 'c2', 'd3', 'e4', 'その他567']);
+});
+
+test('マイナス、0だけ、2つ以上の並びは、円にできない', () => {
+  const problem = (...series) => pieProblem({ names: ['東', '西'], series: series.map((values, i) => ({ name: ['売上', '費用'][i], values, texts: values.map(String) })) });
+  assert.equal(problem([1, 0]), null);
+  assert.match(problem([3, -2]), /西 -2.*棒グラフなら/);
+  assert.match(problem([0, null]), /全部の数が0/);
+  assert.match(problem([1, 2], [3, 4]), /2つ（売上、費用）/);
+});
+
+test('種類は、取り消せて、知らない種類は断る', () => {
+  const t = setup();
+  const chart = t.draw('D3');
+  t.undoable(() => t.run('setFloat', { id: chart().id, change: { type: 'pie' } }));
+  assert.equal(chart().type, 'pie');
+  assert.throws(() => t.run('setFloat', { id: chart().id, change: { type: 'radar' } }), RangeError);
+});
+
 test('題は、見出しから作る', () => {
   assert.deepEqual([
     chartTitle('月', ['売上']), chartTitle('', ['売上', '費用']), chartTitle('月', ['a', 'b', 'c', 'd']), chartTitle('月', ['']), chartTitle('', ['']),
@@ -201,11 +226,11 @@ function fakeCanvas() {
 
 test('棒の高さは、数の割合と同じ。マイナスは 0 の線から下へ', () => {
   const theme = { accent: '#112233', hues: ['#a00000', '#00a000'], paper: '#ffffff' };
-  const draw = (series, intro = 1) => {
+  const draw = (series, intro = 1, type = 'bar') => {
     const data = { title: '題', names: ['a', 'b', 'c'], series: series.map((values) => ({ name: 'n', values, texts: values.map(String) })), format: null, problem: null };
     const scale = chartScale(data);
     const { g, rects, texts } = fakeCanvas();
-    const marks = paintChart(g, { x: 0, y: 0, w: 500, h: 300 }, { data, ...scale, values: series, intro }, theme);
+    const marks = paintChart(g, { x: 0, y: 0, w: 500, h: 300 }, { type }, { data, ...scale, values: series, intro }, theme);
     return { bars: rects.filter(([color]) => [theme.accent, ...theme.hues].includes(color) && rects.length), marks, texts };
   };
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} と ${b}`);
@@ -215,11 +240,18 @@ test('棒の高さは、数の割合と同じ。マイナスは 0 の線から�
   near(c.h, a.h / 4);
   near(a.y + a.h, b.y + b.h);
   near(c.y, a.y + a.h);
-  assert.deepEqual(marks.map(({ item }) => item), [0, 1, 2]);
+  assert.deepEqual(marks.map(({ tip }) => tip()), ['a　100', 'b　50', 'c　-25']);
   const minus = draw([[-10, -5, -1]]).bars.map(([, , y, , h]) => [y, h]);
   near(minus[1][1], minus[0][1] / 2);
   near(minus[0][0], minus[2][0]);
   assert.equal(draw([[100, 50, 25]], 0).bars.length, 0, '描き始めは、棒がない');
   const two = draw([[1, null, 3], [2, 2, 2]]);
   assert.deepEqual([two.marks.length, two.bars.filter(([color]) => color === theme.hues[1]).length], [5, 4], '2つ目の棒3本と、凡例');
+  // 折れ線と円も、同じ数で説明が出る
+  assert.deepEqual(draw([[1, null, 3], [2, 2, 2]], 1, 'line').marks.map(({ tip }) => tip()).slice(0, 3), ['a　n　1', 'c　n　3', 'a　n　2']);
+  const pie = draw([[1, null, 3]], 1, 'pie');
+  assert.deepEqual(pie.marks.map(({ tip }) => tip()), ['a　1　25.0%', 'c　3　75.0%']);
+  assert.deepEqual(pie.texts.map(([text]) => text).sort(), ['25.0%', '4', '75.0%', 'a', 'c', '合計', '題'].sort());
+  assert.deepEqual([pie.marks[0].isAt(250 + 60, 170 - 30), pie.marks[1].isAt(250 - 70, 170 + 20), pie.marks[1].isAt(250, 170)], [true, true, false], '1時の向きと、9時の向きと、真ん中');
+  assert.ok(draw([[1, -1, 3]], 1, 'pie').texts.some(([text]) => text.startsWith('マイナスの数（b -1）')), '描いたあとでマイナスになったら、理由を出す');
 });

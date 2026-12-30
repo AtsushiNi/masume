@@ -54,6 +54,42 @@ function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progre
   g.restore();
 }
 
+/**
+ * 筆の線を、楕円に沿って引く。毛ごとに半径を少しずつ変え、終わりをかすれさせる。from と to は角度
+ * @param {{ width: number, color: string, seed: number, alpha?: number }} style
+ */
+function paintBrushArc(g, cx, cy, rx, ry, from, to, { width, color, seed, alpha = 0.8 }) {
+  const random = randomFrom(seed * 7919 + 13);
+  const hairs = Math.max(4, Math.floor(width * 1.3));
+  const span = to - from;
+  const reach = Math.max(rx, ry);
+  g.save();
+  g.strokeStyle = color;
+  g.lineCap = 'butt';
+  for (let i = 0; i < hairs; i++) {
+    const side = (i / (hairs - 1) - 0.5) * width;
+    const start = from + random() * Math.min(0.03, span * 0.1);
+    const end = to - random() * Math.min(0.04, span * 0.1);
+    let at = from + span * (0.6 + random() * 0.45); // ここから先は、かすれる
+    g.globalAlpha = alpha * (0.55 + random() * 0.45);
+    g.lineWidth = (width / hairs) * (1.1 + random() * 0.9);
+    const stroke = (a, b) => {
+      if (b <= a) return;
+      g.beginPath();
+      g.ellipse(cx, cy, Math.max(1, rx + side), Math.max(1, ry + side), 0, a, b);
+      g.stroke();
+    };
+    stroke(start, Math.min(at, end));
+    while (at < end) {
+      at += (4 + random() * 12) / reach;
+      const next = at + (6 + random() * 22) / reach;
+      stroke(at, Math.min(next, end));
+      at = next;
+    }
+  }
+  g.restore();
+}
+
 /** 紙に染みていく墨。t は 0 から 1 で、広がりながら消える。color は #rrggbb @param {{ width: number, color: string, seed: number }} style 文字の幅、色、模様の番号 */
 function paintBlot(g, x, y, t, { width, color, seed }) {
   const random = randomFrom(seed);

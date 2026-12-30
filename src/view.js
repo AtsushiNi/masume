@@ -591,14 +591,10 @@ class View {
     return { ...target, low: mix(from.low, target.low), high: mix(from.high, target.high), values: target.values.map((values, s) => values.map((v, i) => mix(from.values[s][i], v))), intro };
   }
 
-  /** 画面の位置にある棒の、名前と数。棒の上でなければ null @returns {string|null} */
+  /** 画面の位置にある、グラフの数の説明。数の所でなければ null @returns {string|null} */
   chartTip(x, y) {
     const float = this.floatAt(x, y)?.float;
-    const known = float && this.charts.get(float.id);
-    const mark = known?.marks.find((m) => x >= m.x && y >= m.y && x < m.x + m.w && y < m.y + m.h);
-    if (!mark) return null;
-    const { names, series } = known.target.data;
-    return [names[mark.item], ...(series.length > 1 ? [series[mark.series].name] : []), series[mark.series].texts[mark.item]].filter(Boolean).join('　');
+    return (float && this.charts.get(float.id)?.marks.find(({ isAt }) => isAt(x, y))?.tip()) ?? null;
   }
 
   /** 浮かぶものが見える所までスクロールする。大きければ、左上を見せる @param {Float} float */

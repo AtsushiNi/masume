@@ -4,7 +4,7 @@
  * グラフが読む所。どれも '=D2:D7' のような式の文字で持つ。式と同じ部品で、番地を直せるように
  * heading は項目の名前の見出し（顧客）、names は項目の名前（あおば商店…）、series は数の並びと、その名前（金額）
  * @typedef {{ heading: string|null, names: string|null, series: { name: string|null, values: string }[] }} ChartRefs
- * @typedef {Float & { kind: 'chart', refs: ChartRefs }} Chart
+ * @typedef {Float & { kind: 'chart', type: 'bar'|'line'|'pie', refs: ChartRefs }} Chart
  *
  * 読んだ結果。空、文字、エラーの所は、values が null。texts は、数の見せ方
  * @typedef {{ name: string, values: (number|null)[], texts: string[] }} Series
@@ -14,6 +14,7 @@
  */
 
 const MAX_SERIES = 6; // 色を見分けられる数
+const CHART_TYPES = { bar: '棒グラフ', line: '折れ線グラフ', pie: '円グラフ' };
 
 /** @returns {{ sheet: Sheet, range: Range }|null} 消えた番地か、消えたシートなら null */
 function refArea(sheet, text) {
@@ -117,6 +118,29 @@ function tickText(n, step, code) {
   return `${n < 0 ? '-' : ''}${before}${text}${percent ? '%' : ''}${after}`;
 }
 
+/**
+ * 円の1切れ。items は、入っている項目の番号。2つ以上なら「その他」
+ * @typedef {{ name: string, items: number[] }} Slice
+ */
+
+/** 円にできない理由。できるなら null @param {ChartData} data @returns {string|null} */
+function pieProblem({ names, series }) {
+  if (series.length > 1) return `円グラフにできるのは、1つの並びだけです。いまは${series.length}つ（${series.map(({ name }) => name).join('、')}）あります。`;
+  const [{ values, texts }] = series;
+  const minus = values.findIndex((v) => v !== null && v < 0);
+  if (minus >= 0) return `マイナスの数（${[names[minus], texts[minus]].filter(Boolean).join(' ')}）は、円の割合にできません。棒グラフなら表せます。`;
+  return values.some((v) => v > 0) ? null : '全部の数が0なので、円の割合にできません。';
+}
+
+/** 円の切り方。項目が7つ以上なら、大きい5つを残し、ほかは「その他」にまとめて最後に置く @param {ChartData} data @returns {Slice[]} */
+function pieSlices({ names, series: [{ values }] }) {
+  const items = values.flatMap((v, i) => (v > 0 ? [i] : []));
+  const alone = (i) => ({ name: names[i], items: [i] });
+  if (items.length <= MAX_SERIES) return items.map(alone);
+  const large = new Set([...items].sort((a, b) => values[b] - values[a] || a - b).slice(0, MAX_SERIES - 1));
+  return [...items.filter((i) => large.has(i)).map(alone), { name: 'その他', items: items.filter((i) => !large.has(i)) }];
+}
+
 /** 列の中身の種類。日付は、数ではなく項目の名前とみなす @returns {'number'|'text'|null} 空なら null */
 function columnKind(sheet, { top, bottom }, col) {
   let [numbers, others] = [0, 0];
@@ -171,8 +195,9 @@ function chartPlan(sheet, range, active) {
   return { refs, range: { ...boundsOf([around, table]) }, problem: null };
 }
 
-/** 読む所の書き方が正しいか @param {ChartRefs} refs */
-function checkRefs({ heading, names, series }) {
+/** 種類と、読む所の書き方が正しいか @param {Chart} chart */
+function checkChart({ type, refs: { heading, names, series } }) {
+  if (!Object.hasOwn(CHART_TYPES, type)) throw new RangeError(`知らないグラフの種類です：${type}`);
   const isRef = (text) => typeof text === 'string' && text.startsWith('=');
   const isNone = (text) => text === null || isRef(text);
   if (!isNone(heading) || !isNone(names) || !series.length || series.length > MAX_SERIES || !series.every(({ name, values }) => isNone(name) && isRef(values))) throw new RangeError('グラフの読む所が正しくありません');

@@ -87,6 +87,8 @@ class Sheet {
     this.rules = [];
     /** 見出しの固定。書き換えず、差し替える @type {Frozen} */
     this.frozen = NOT_FROZEN;
+    /** フィルター。なければ null。変えるのは setFilter @type {Filter|null} */
+    this.filter = null;
   }
 
   get styles() {
@@ -130,6 +132,13 @@ class Sheet {
       line.delete(col);
       if (!line.size) this.rows.delete(row);
     }
+  }
+
+  /** 命令だけが呼ぶ @param {Filter|null} filter */
+  setFilter(filter) {
+    this.filter = filter;
+    this.rowInfo.filtered = new Set(filter?.rows);
+    this.rowInfo.recount();
   }
 
   /** 文字の大きさと折り返しに合わせた、行の高さ。ふつうの高さで足りれば null。何行にもまたがる結合は数えない（本家と同じ） @returns {number|null} */

@@ -27,8 +27,8 @@ function splicedEnds(low, high, at, count, limit) {
 }
 
 /**
- * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）。merges は、結合の全部。floats は、浮かぶもの（Book.changedFloats の形）、rules は、条件付き書式（Book.changedRules の形）。frozen は、見出しの固定
- * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][], merges: Range[], floats: [number, readonly Float[]][], rules: [number, readonly Rule[]][], frozen: Frozen }} Restore
+ * 元に戻すのに要るもの。場所は、戻したあとの表で数える。消えた所のセルと、書き換えた式の元のセル。others は、ほかのシートの式（Book.rewritten の形）。merges は、結合の全部。floats は、浮かぶもの（Book.changedFloats の形）、rules は、条件付き書式（Book.changedRules の形）。frozen は、見出しの固定、filter は、フィルター
+ * @typedef {{ cells: [number, number, Cell][], infos: [number, LineInfo][], others: [number, number, number, Cell][], merges: Range[], floats: [number, readonly Float[]][], rules: [number, readonly Rule[]][], frozen: Frozen, filter: Filter|null }} Restore
  *
  * @param {Sheet} sheet @param {'row'|'col'} axis
  * @param {Restore|null} restore 取り消しとやり直しでは、式を直さず、これを書き戻す
@@ -90,7 +90,7 @@ function spliceLines(sheet, axis, at, count, restore = null) {
     }
   }
 
-  const { frozen } = sheet;
+  const { frozen, filter } = sheet;
   sheet.frozen = restore?.frozen ?? spliceFrozen(frozen, axis, at, count);
   const merges = [...sheet.merges.list];
   sheet.moveLines(axis, at, count);
@@ -98,5 +98,8 @@ function spliceLines(sheet, axis, at, count, restore = null) {
   sheet.forgetHeight(null);
   for (const [row, col, cell] of after) sheet.setCell(row, col, cell);
   for (const [n, info] of infos) lines.set(n, info);
-  return { cells: before, infos: infosBefore, others: book.putCells(others), merges, floats: book.putFloats(floats), rules: book.putRules(rules), frozen };
+  const back = { others: book.putCells(others) };
+  const narrowed = restore ? restore.filter : spliceFilter(filter, axis, at, count);
+  sheet.setFilter(narrowed && checkedFilter(sheet, narrowed)); // 絞り直すことがあるので、セルを全部書いたあと
+  return { cells: before, infos: infosBefore, ...back, merges, floats: book.putFloats(floats), rules: book.putRules(rules), frozen, filter };
 }

@@ -200,7 +200,7 @@ class XlsxWriter {
       '[Content_Types].xml': `<Types xmlns="${PACKAGE_NS}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${type('xl/workbook.xml', 'sheet.main')}${paths.map((path) => type(`xl/${path}`, 'worksheet')).join('')}${type('xl/styles.xml', 'styles')}${type('xl/sharedStrings.xml', 'sharedStrings')}</Types>`,
       '_rels/.rels': links(link('rId1', 'officeDocument', 'xl/workbook.xml')),
       // まだない関数もあるので、本家で開いたら、全部を計算し直してもらう
-      'xl/workbook.xml': `<workbook xmlns="${MAIN_NS}" xmlns:r="${LINK_NS}"><bookViews><workbookView activeTab="${Math.max(0, sheets.indexOf(shown))}"/></bookViews><sheets>${sheets.map(({ name }, i) => `<sheet name="${escapeXml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`,
+      'xl/workbook.xml': `<workbook xmlns="${MAIN_NS}" xmlns:r="${LINK_NS}"><bookViews><workbookView activeTab="${Math.max(0, sheets.indexOf(shown))}"/></bookViews><sheets>${sheets.map(({ name }, i) => `<sheet name="${escapeXml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${filterNames(sheets)}<calcPr fullCalcOnLoad="1"/></workbook>`,
       'xl/_rels/workbook.xml.rels': links(paths.map((path, i) => link(`rId${i + 1}`, 'worksheet', path)).join('') + link(`rId${paths.length + 1}`, 'styles', 'styles.xml') + link(`rId${paths.length + 2}`, 'sharedStrings', 'sharedStrings.xml')),
       'xl/styles.xml': this.styles.xml(),
       'xl/sharedStrings.xml': `<sst xmlns="${MAIN_NS}">${Array.from(this.strings.keys(), (text) => `<si><t xml:space="preserve">${fileText(text)}</t></si>`).join('')}</sst>`,
@@ -213,12 +213,12 @@ class XlsxWriter {
   /** @param {Sheet} sheet @param {boolean} isShown */
   sheetXml(sheet, isShown) {
     const cols = [...sheet.colInfo].sort(([a], [b]) => a - b).map(([col, { size, style, hidden }]) => `<col min="${col + 1}" max="${col + 1}" width="${(size ?? COL_W) / FILE_DIGIT}"${style === null ? '' : ` style="${this.styles.idOf(style)}"`}${size === null ? '' : ' customWidth="1"'}${hidden ? ' hidden="1"' : ''}/>`);
-    const rows = [...new Set([...sheet.rows.keys(), ...sheet.rowInfo.keys()])].sort((a, b) => a - b).map((row) => this.rowXml(sheet, row));
+    const rows = [...new Set([...sheet.rows.keys(), ...sheet.rowInfo.keys(), ...sheet.rowInfo.filtered])].sort((a, b) => a - b).map((row) => this.rowXml(sheet, row));
     for (const { kind, place } of sheet.floats) this.lose(FLOAT_KINDS[kind].name, sheet, place.row, place.col); // 本家の図の形では書かない
     const merges = Array.from(sheet.merges.list, ({ top, left, bottom, right }) => `<mergeCell ref="${colName(left)}${top + 1}:${colName(right)}${bottom + 1}"/>`);
-    return `<worksheet xmlns="${MAIN_NS}"><sheetViews><sheetView${isShown ? ' tabSelected="1"' : ''} workbookViewId="0">${paneXml(sheet.frozen)}</sheetView></sheetViews>`
+    return `<worksheet xmlns="${MAIN_NS}">${sheet.filter?.rows.length ? '<sheetPr filterMode="1"/>' : ''}<sheetViews><sheetView${isShown ? ' tabSelected="1"' : ''} workbookViewId="0">${paneXml(sheet.frozen)}</sheetView></sheetViews>`
       + `<sheetFormatPr defaultColWidth="${COL_W / FILE_DIGIT}" defaultRowHeight="${ROW_H / POINT}" customHeight="1"/>`
-      + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${this.rulesXml(sheet)}</worksheet>`;
+      + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${filterXml(sheet.filter)}${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${this.rulesXml(sheet)}</worksheet>`;
   }
 
   /** 条件付き書式。文字や空白の条件には、同じ意味の式も添える決まり @param {Sheet} sheet */
@@ -243,14 +243,14 @@ class XlsxWriter {
   }
 
   rowXml(sheet, row) {
-    const { size = null, style = null, hidden = false } = sheet.rowInfo.get(row) ?? {};
+    const { size = null, style = null } = sheet.rowInfo.get(row) ?? {};
     if (size !== null && size / POINT > MAX_HEIGHT) this.lose(WRITE_LOSS.TALL, sheet, row, null);
     const auto = sheet.heightOf(row);
     // 文字に合わせた高さは、「手で決めた」印なしで書く
     const height = size === null ? (auto === null ? '' : ` ht="${Math.min(auto / POINT, MAX_HEIGHT)}"`) : ` ht="${Math.min(size / POINT, MAX_HEIGHT)}" customHeight="1"`;
     const look = style === null ? '' : ` s="${this.styles.idOf(style)}" customFormat="1"`;
     const cells = [...(sheet.rows.get(row) ?? [])].sort(([a], [b]) => a - b).map(([col, cell]) => this.cellXml(sheet, row, col, cell));
-    return `<row r="${row + 1}"${look}${height}${hidden ? ' hidden="1"' : ''}>${cells.join('')}</row>`;
+    return `<row r="${row + 1}"${look}${height}${sheet.rowInfo.isHidden(row) ? ' hidden="1"' : ''}>${cells.join('')}</row>`;
   }
 
   /** @param {Cell} cell */
@@ -289,6 +289,29 @@ function answerXml(value, formula, hasName = false) {
   if (typeof value === 'string') return ` t="str">${formula}<v>${fileText(value)}</v></c>`;
   if (typeof value === 'boolean') return ` t="b">${formula}<v>${value ? 1 : 0}</v></c>`;
   return `>${formula}${value === null ? '' : `<v>${value}</v>`}</c>`;
+}
+
+const filterPlace = ({ top, left, bottom, right }, mark = '') => [[left, top], [right, bottom]].map(([col, row]) => `${mark}${colName(col)}${mark}${row + 1}`).join(':');
+
+/** @param {Filter|null} filter */
+function filterXml(filter) {
+  if (!filter) return '';
+  const { range, columns } = filter;
+  const inside = ({ values, tests, any }) => {
+    // 「空白」だけの条件は、本家では一覧のほうに書く
+    const list = values ?? (tests.length === 1 && tests[0] === '=' ? [''] : null);
+    if (list) return `<filters${list.includes('') ? ' blank="1"' : ''}>${list.filter(Boolean).map((value) => `<filter val="${fileText(value)}"/>`).join('')}</filters>`;
+    const parts = tests.map((test) => /^(<=|>=|<>|<|>|=)(.*)$/s.exec(test));
+    return `<customFilters${tests.length > 1 && !any ? ' and="1"' : ''}>${parts.map(([, op, value]) => `<customFilter${op === '=' ? '' : ` operator="${Object.keys(FILE_OPS).find((name) => FILE_OPS[name] === op)}"`} val="${fileText(value || ' ')}"/>`).join('')}</customFilters>`;
+  };
+  const parts = [...columns].sort((a, b) => a.col - b.col).map((column) => `<filterColumn colId="${column.col - range.left}">${inside(column)}</filterColumn>`);
+  return `<autoFilter ref="${filterPlace(range)}">${parts.join('')}</autoFilter>`;
+}
+
+/** 本家は、フィルターの範囲に、隠した名前も付ける @param {Sheet[]} sheets */
+function filterNames(sheets) {
+  const names = sheets.flatMap(({ name, filter }, i) => (filter ? [`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${escapeXml(sheetPrefix(name) + filterPlace(filter.range, '$'))}</definedName>`] : []));
+  return names.length ? `<definedNames>${names.join('')}</definedNames>` : '';
 }
 
 /** 見出しの固定 @param {Frozen} frozen */

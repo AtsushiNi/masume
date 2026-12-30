@@ -44,6 +44,7 @@ function sheetKey(e) {
   return step ?? (e.altKey ? { ArrowDown: 1, ArrowUp: -1 }[e.key] : 0) ?? 0;
 }
 
+const MAX_PARTS = 200; // 1回に消せる、離れた行のかたまりの数。フィルターで絞ったとき
 const MAX_RULE_ITEMS = 8; // メニューに並べる条件の数。強いものから
 const shortText = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
@@ -340,7 +341,8 @@ class Input {
     } else if (e.key === 'F2') {
       this.editCurrent();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      this.setCells(Array.from(sheet.cellsIn(selection.range()), ([row, col, cell]) => [row, col, withStyle(null, cell.style)]));
+      // フィルターで隠れた行は、消さない
+      this.setCells([...sheet.cellsIn(selection.range())].filter(([row]) => !sheet.rowInfo.filtered.has(row)).map(([row, col, cell]) => [row, col, withStyle(null, cell.style)]));
     } else if (command && key === 'z') {
       this.show(e.shiftKey ? this.history.redo() : this.history.undo());
     } else if (e.ctrlKey && key === 'y') {
@@ -349,6 +351,8 @@ class Input {
       this.fillByKey(fillKey(e));
     } else if (command && key === 'b' && !e.shiftKey && !e.altKey) {
       this.useTool('bold');
+    } else if (command && e.shiftKey && !e.altKey && key === 'l') {
+      this.toggleFilter();
     } else if (textKey(e)) {
       this.useTool(textKey(e));
     } else if (command && !e.altKey && !e.shiftKey && key === '1') {
@@ -375,9 +379,9 @@ class Input {
     const { range, float } = place;
     this.view.picked = float ?? null;
     if (this.view.pickedFloat) this.view.revealFloat(this.view.pickedFloat);
-    if (!range) return;
-    this.selection.select(range);
-    this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
+    if (range) this.selection.select(range);
+    this.leaveFiltered();
+    if (range) this.view.reveal(this.selection.active, { rows: !isWholeCols(range), cols: !isWholeRows(range) });
   }
 
   // ---- ファイル ----
@@ -554,6 +558,8 @@ class Input {
     if (held) return this.holdFloat(held, e);
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (grip) return this.startSizing(grip, e);
+    const marked = this.view.filterAt(e.clientX, e.clientY);
+    if (marked !== null) return this.openMark(marked);
     if (this.view.isCornerAt(e.clientX, e.clientY)) {
       this.view.filling = this.selection.range();
       return this.startDrag({ x: e.clientX, y: e.clientY, head: null, source: this.view.filling });
@@ -582,7 +588,7 @@ class Input {
   onDouble(e) {
     const held = this.view.floatAt(e.clientX, e.clientY);
     if (held && held.float.kind !== 'chart' && !isLineShape(held.float) && !held.isCorner) return this.writeShape(held.float);
-    if (held) return;
+    if (held || this.view.filterAt(e.clientX, e.clientY) !== null) return;
     if (!this.mode && this.view.isCornerAt(e.clientX, e.clientY)) return this.fillDown();
     if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
     const grip = this.view.gripAt(e.clientX, e.clientY);
@@ -603,7 +609,7 @@ class Input {
       }
       const grip = this.view.gripAt(e.clientX, e.clientY);
       const head = this.view.headAt(e.clientX, e.clientY);
-      this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head ? 'default' : !this.mode && this.view.isCornerAt(e.clientX, e.clientY) ? 'crosshair' : '';
+      this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head || this.view.filterAt(e.clientX, e.clientY) !== null ? 'default' : !this.mode && this.view.isCornerAt(e.clientX, e.clientY) ? 'crosshair' : '';
       return;
     }
     if (!(e.buttons & 1)) return this.endDrag();
@@ -940,11 +946,13 @@ class Input {
     this.fill({ source, range: { ...source, bottom: fillEnd(this.sheet, source) } });
   }
 
-  /** 選んだ範囲の1行目（1列目）を、残りへ写す。1行だけなら、すぐ上の行を写す @param {'row'|'col'} axis */
+  /** 選んだ範囲の1行目（1列目）を、残りへ写す。1行だけなら、すぐ上の行を写す。フィルターで隠れた行は、ないものとする @param {'row'|'col'} axis */
   fillByKey(axis) {
     const [low, high] = axis === 'row' ? ['top', 'bottom'] : ['left', 'right'];
     const range = this.selection.range();
-    if (range[low] === range[high] && range[low] > 0) this.fillFrom({ ...range, [low]: range[low] - 1 }, low, high, range);
+    let before = range[low] - 1;
+    while (axis === 'row' && this.sheet.rowInfo.filtered.has(before)) before--;
+    if (range[low] === range[high] && before >= 0) this.fillFrom({ ...range, [low]: before }, low, high, range);
     else this.fillFrom(range, low, high, range);
   }
 
@@ -1108,29 +1116,48 @@ class Input {
     return axis === 'row' ? { at: top, count: bottom - top + 1 } : { at: left, count: right - left + 1 };
   }
 
+  /** 足すか消す行や列。フィルターで隠れた行は、数えず、消さない */
+  linesToSplice(axis) {
+    const { at, count } = this.selectedLines(axis);
+    if (axis === 'col') return { at, count, parts: [{ at, count }] };
+    const parts = shownRanges(this.sheet, this.selection.range()).map(({ top, bottom }) => ({ at: top, count: bottom - top + 1 }));
+    return { at, count: parts.reduce((sum, part) => sum + part.count, 0), parts };
+  }
+
   spliceItem(axis, sign) {
-    const { count } = this.selectedLines(axis);
+    const { count } = this.linesToSplice(axis);
     const unit = axis === 'row' ? '行' : '列';
     return { label: sign > 0 ? `${axis === 'row' ? '上' : '左'}に${count}${unit}追加` : `${count}${unit}を削除`, run: () => this.splice(axis, sign) };
   }
 
   splice(axis, sign) {
-    const { at, count } = this.selectedLines(axis);
+    const { at, count, parts } = this.linesToSplice(axis);
     if (sign > 0 && overflows(this.sheet, axis, count)) {
       alert(`表の${axis === 'row' ? '下' : '右'}の端にある中身がはみ出すので、${axis === 'row' ? '行' : '列'}を追加できません。`);
       return;
     }
-    const verb = sign > 0 ? 'insert' : 'delete';
-    this.history.run({ name: verb + (axis === 'row' ? 'Rows' : 'Cols'), sheet: this.sheet.id, at, count });
-    this.selection.select(bandOf(axis, at, count));
+    if (sign < 0 && parts.length > MAX_PARTS) {
+      alert(`フィルターで隠れた行をよけて、${parts.length.toLocaleString('ja-JP')}か所に分かれた行を消すことになり、時間がかかりすぎます。先に、絞り込みに使った列で並べ替えると、まとまって消せます。`);
+      return;
+    }
+    const name = (sign > 0 ? 'insert' : 'delete') + (axis === 'row' ? 'Rows' : 'Cols');
+    this.history.begin();
+    // 下から消せば、上の番号はずれない
+    for (const part of sign > 0 ? [{ at, count }] : parts.toReversed()) this.history.run({ name, sheet: this.sheet.id, ...part });
+    this.history.end();
+    this.selection.select(parts.length > 1 ? bandOf(axis, at, 1) : bandOf(axis, at, count));
+    this.leaveFiltered();
     this.refresh();
   }
 
   // ---- 書式 ----
 
-  /** @param {Partial<Style>} style 変える項目だけ */
+  /** フィルターで隠れた行は変えない。列のまるごとは、列の書式なので、隠れた行も変わる @param {Partial<Style>} style 変える項目だけ */
   setStyle(style) {
-    this.history.run({ name: 'setStyle', sheet: this.sheet.id, range: this.selection.range(), style });
+    const range = this.selection.range();
+    this.history.begin();
+    for (const part of isWholeCols(range) ? [range] : shownRanges(this.sheet, range)) this.history.run({ name: 'setStyle', sheet: this.sheet.id, range: part, style });
+    this.history.end();
     this.refresh();
   }
 
@@ -1154,6 +1181,7 @@ class Input {
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
     else if (tool === 'sort') this.openSort(x, y);
+    else if (tool === 'filter') this.openFilter(col, x, y);
     else if (tool === 'rules') this.openRules(x, y);
     else if (tool === 'freeze') this.openFreeze(x, y);
     else if (tool === 'hide') this.openHide(x, y);
@@ -1264,6 +1292,91 @@ class Input {
       { label: `${place} を、${key}の昇順（小さい順）`, run: sort(false) },
       { label: `${place} を、${key}の降順（大きい順）`, run: sort(true) },
       { label: `${range.top + 1}行目は見出し（動かさない）`, checked: keeps, run: () => this.openSort(x, y, !keeps) },
+      { label: 'フィルター（見出しの印から絞る）', checked: sheet.filter !== null, run: () => this.toggleFilter() },
+    ], x, y, 0);
+  }
+
+  // ---- フィルター ----
+
+  /** 付けるか、なくす。なくすと、絞って隠れた行も出る */
+  toggleFilter() {
+    const { sheet } = this;
+    if (sheet.filter) return this.setFilter(null);
+    const range = filterPlan(sheet, this.selection.range(), this.selection.active);
+    const problem = filterProblem(sheet, range);
+    if (problem) {
+      alert(problem);
+      return;
+    }
+    this.setFilter({ range, columns: [] });
+  }
+
+  /** @param {Filter|{ range: Range, columns: FilterColumn[] }|null} filter */
+  setFilter(filter) {
+    this.history.run({ name: 'setFilter', sheet: this.sheet.id, filter });
+    this.leaveFiltered();
+    this.refresh();
+  }
+
+  /** 入力するセルが絞って隠れたら、見出しへ移る。見えないセルに打たないように */
+  leaveFiltered() {
+    const { filter, rowInfo } = this.sheet;
+    const { row, col } = this.selection.active;
+    if (!rowInfo.filtered.has(row)) return;
+    const { top } = filter.range;
+    this.selection.moveTo(rowInfo.isHidden(top) ? rowInfo.nextShown(row, 1) ?? row : top, col);
+  }
+
+  /** 見出しの印を押したとき @param {number} col */
+  openMark(col) {
+    const { x, y, size } = this.view.filterMark(col);
+    this.selection.moveTo(this.sheet.filter.range.top, col);
+    this.refresh();
+    this.openTool = null;
+    this.openFilter(col, x, y + size + 3);
+  }
+
+  /** 列の絞り方のメニュー。まだフィルターがなければ、付ける。範囲の外の列なら、全体の項目だけ */
+  openFilter(col, x, y) {
+    const { sheet } = this;
+    const { filter } = sheet;
+    if (!filter) return this.toggleFilter();
+    const { columns, range } = filter;
+    const own = columns.find((column) => column.col === col);
+    const rest = columns.filter((column) => column !== own);
+    // 書き足した行も、絞る前に範囲へ入れる
+    const narrow = (next) => this.setFilter({ range: grownRange(sheet, range), columns: next });
+    const body = { ...range, top: range.top + 1 };
+    const sort = (descending) => () => {
+      const problem = sortProblem(sheet, body);
+      if (problem) {
+        alert(problem);
+        return;
+      }
+      this.history.run({ name: 'sortRows', sheet: sheet.id, range: body, col, descending });
+      this.refresh();
+    };
+    const title = shortText(sheet.textAt(range.top, col).trim(), 12) || `${colName(col)}列`;
+    const byValue = async () => {
+      const list = new ValueList(filterChoices(sheet, { range: grownRange(sheet, range), columns }, col));
+      if (await this.notice.pick(`「${title}」の、見せる値`, list, '絞る')) narrow(list.values ? [...rest, { col, values: list.values }] : rest);
+    };
+    const byTest = async () => {
+      const answer = await this.notice.form(`「${title}」の、見せる条件`, filterFields(sheet, filter, col), '絞る', (typed) => typedFilter(col, typed).problem);
+      if (answer) narrow([...rest, typedFilter(col, answer).column]);
+    };
+    const isInside = col >= range.left && col <= range.right;
+    this.menu.open('フィルター', [
+      ...(isInside ? [
+        { label: '値の一覧から選ぶ…', checked: Boolean(own?.values), run: byValue },
+        { label: '条件で絞る…', checked: Boolean(own?.tests), run: byTest },
+        { label: '昇順に並べ替える（小さい順）', run: sort(false) },
+        { label: '降順に並べ替える（大きい順）', run: sort(true) },
+        ...(own ? [{ label: `「${title}」の絞り込みをやめる`, run: () => narrow(rest) }] : []),
+      ] : []),
+      ...(columns.length ? [{ label: 'いまの値で、もう一度絞る', run: () => narrow(columns) }] : []),
+      ...(columns.length || filter.rows.length ? [{ label: '全部の行を見せる', run: () => narrow([]) }] : []),
+      { label: 'フィルターをなくす', run: () => this.setFilter(null) },
     ], x, y, 0);
   }
 
@@ -1327,7 +1440,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', freeze: '見出しの固定…', hide: '行と列を隠す…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', filter: this.sheet.filter ? '列の絞り込み…' : 'フィルターを付ける', freeze: '見出しの固定…', hide: '行と列を隠す…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

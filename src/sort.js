@@ -126,7 +126,7 @@ function compareForSort(a, b, sign) {
 
 /**
  * 並べ替えで変わるセル。setCells に渡す形。
- * 隠した行は、並びに入れず、動かさない（本家と同じ）。書式は値と一緒に動き、罫線は動かない（本家と同じ）。式の番地は、コピーしたときと同じようにずれる。ほかのシートの番地は、ずらさない
+ * 手で隠した行と、絞って隠れた行は、並びに入れず、動かさない（本家と同じ）。書式は値と一緒に動き、罫線は動かない（本家と同じ）。式の番地は、コピーしたときと同じようにずれる。ほかのシートの番地は、ずらさない
  * @param {Range} range 見出しを含まない @param {number} col 基準の列 @param {boolean} descending
  */
 function sortedCells(sheet, range, col, descending) {

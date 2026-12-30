@@ -14,6 +14,8 @@ class Lines extends Map {
     this.count = count;
     this.normal = normal;
     this.edges = null;
+    /** フィルターで隠れた番号。情報（LineInfo）には入れない @type {ReadonlySet<number>} */
+    this.filtered = new Set();
     /** 決めていないときの大きさ。中身で決まらなければ null @type {(n: number) => number|null} */
     this.autoOf = () => null;
     /** 番号の情報が変わったときに呼ぶ。全部なら null @type {(n: number|null) => void} */
@@ -43,8 +45,9 @@ class Lines extends Map {
     super.clear();
   }
 
+  /** 手で隠したか、フィルターで隠れたか */
   isHidden(n) {
-    return this.get(n)?.hidden === true;
+    return this.get(n)?.hidden === true || this.filtered.has(n);
   }
 
   /** n から step の向きに進んだ、最初の隠れていない番号。なければ null @param {1|-1} step */
@@ -54,18 +57,18 @@ class Lines extends Map {
     return to >= 0 && to < this.count ? to : null;
   }
 
-  /** 並びの中の、隠れた番号。すぐ前とすぐ後ろに続くものも入れる。端の行や列を隠しても、となりから出せるように @returns {number[]} */
+  /** 並びの中の、手で隠した番号。すぐ前とすぐ後ろに続くものも入れる。端の行や列を隠しても、となりから出せるように @returns {number[]} */
   hiddenNear(first, last) {
     let [from, to] = [first, last];
     while (from > 0 && this.isHidden(from - 1)) from--;
     while (to < this.count - 1 && this.isHidden(to + 1)) to++;
-    return Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((n) => this.isHidden(n));
+    return Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((n) => this.get(n)?.hidden);
   }
 
   /** 隠した行や列の大きさは 0 */
   sizeOf(n) {
     const info = this.get(n);
-    if (info?.hidden) return 0;
+    if (info?.hidden || this.filtered.has(n)) return 0;
     return info?.size ?? this.autoOf(n) ?? this.normal;
   }
 

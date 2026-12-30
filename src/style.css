@@ -240,6 +240,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #notice :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; font: var(--size)/1.5 var(--font); color: var(--ink); background: var(--paper); }
 #notice :is(input, select):focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 #notice label[hidden] { display: none; }
+#notice .values { box-sizing: border-box; height: 260px; margin-top: 8px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; padding: 4px 9px; background: var(--paper); }
+#notice .values label { display: flex; gap: 8px; margin: 0; padding: 2px 0; }
+#notice .values input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 #notice .look { margin: 12px 0 0 calc(9em * 13 / 14 + 10px); border: 1px solid var(--grid); padding: 5px 9px; background: var(--paper); }
 #notice input::placeholder { color: var(--ink-soft); opacity: 1; }
 #notice [role='alert'] { min-height: 1.7em; margin-top: 10px; font-size: var(--small); color: var(--error); }

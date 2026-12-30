@@ -145,6 +145,16 @@ const COMMANDS = {
     return { name: 'setFrozen', sheet: id, frozen: old };
   },
 
+  /** 見出しの行の下から、条件に合う行だけを見せる。null なら、フィルターをなくす。rows がなければ、いまの値で絞る。範囲は filterPlan と grownRange、できるかは filterProblem で、先に調べられる @param {{ sheet: number, filter: (Omit<Filter, 'rows'> & { rows?: readonly number[] })|null }} command */
+  setFilter(book, { sheet: id, filter }) {
+    const sheet = book.sheet(id);
+    const old = sheet.filter;
+    const next = filter && checkedFilter(sheet, filter);
+    if (JSON.stringify(next) === JSON.stringify(old)) return null;
+    sheet.setFilter(next);
+    return { name: 'setFilter', sheet: id, filter: old };
+  },
+
   // 浮かぶもの（グラフと図形）。番号（id）で指す。at は重なりの順で、0 が一番後ろ
 
   /** at は、入れる順。なければ一番手前。番号は自動で付く。float に id があるのは、元に戻すときだけ @param {{ sheet: number, float: Omit<Float, 'id'>, at?: number }} command */

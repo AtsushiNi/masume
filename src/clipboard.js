@@ -3,23 +3,32 @@
  * styled なら書式も持つ。セルの style は、行と列の書式も合わせた、見たままの番号。
  * 列をまるごとコピーしたときだけ cols を、行なら rows を持ち、そのときのセルの style は元のまま
  * merges は、四角に全部が入っていた結合。rules は、かかっていた条件付き書式（found）があるときだけ持つ。場所は、もとのシート（番号が home）の、もとの範囲（source）のまま
+ * from は、絞って隠れた行を除いて詰めたときだけ持つ、それぞれの行の、もとの範囲の上から数えた場所
  * styled でないとき、4つ目に、文字の書き方から分かる表示形式、5つ目に、もとの文字が入ることがある
- * @typedef {{ height: number, width: number, cells: [number, number, Cell, (string|null)?, string?][], styled: boolean, merges: Range[], rules?: { home: number, source: Range, found: { rule: Rule, seen: Range[] }[] }, rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
+ * @typedef {{ height: number, width: number, cells: [number, number, Cell, (string|null)?, string?][], styled: boolean, merges: Range[], rules?: { home: number, source: Range, found: { rule: Rule, seen: Range[] }[] }, from?: number[], rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
  */
 
 const isWholeCols = ({ top, bottom }) => top === 0 && bottom === MAX_ROWS - 1;
 const isWholeRows = ({ left, right }) => left === 0 && right === MAX_COLS - 1;
 
-/** @returns {Block} */
+/** フィルターで隠れた行は、入れずに詰める @returns {Block} */
 function copyBlock(sheet, range) {
   const { top, left, bottom, right } = range;
-  const block = { height: bottom - top + 1, width: right - left + 1, styled: true };
-  const found = copyRules(sheet, range);
-  if (found.length) block.rules = { home: sheet.id, source: range, found };
-  block.merges = sheet.merges.touching(range).filter((merge) => contains(range, merge)).map((merge) => slide(merge, -top, -left));
-  const infos = (lines, from, count) => Array.from({ length: count }, (_, i) => [i, lines.get(from + i) ?? null]);
-  if (isWholeCols(range)) block.cols = infos(sheet.colInfo, left, block.width);
-  if (isWholeRows(range)) block.rows = infos(sheet.rowInfo, top, block.height);
+  const rows = keptRows(sheet, range);
+  const block = { height: rows?.length ?? bottom - top + 1, width: right - left + 1, styled: true };
+  if (rows) block.from = rows.map((row) => row - top);
+  /** 詰めたあとの範囲。残らなければ、なし @param {Range} part @returns {Range[]} */
+  const packed = (part) => {
+    if (!rows) return [part];
+    const [first, last] = [firstFrom(rows, part.top), firstFrom(rows, part.bottom + 1) - 1];
+    return first > last ? [] : [{ ...part, top: top + first, bottom: top + last }];
+  };
+  const found = copyRules(sheet, range).map(({ rule, seen }) => ({ rule, seen: seen.flatMap(packed) })).filter(({ seen }) => seen.length);
+  if (found.length) block.rules = { home: sheet.id, source: { ...range, bottom: top + block.height - 1 }, found };
+  block.merges = sheet.merges.touching(range).filter((merge) => contains(range, merge)).flatMap(packed).filter((merge) => !isOneCell(merge)).map((merge) => slide(merge, -top, -left));
+  const infos = (lines, count, numberOf) => Array.from({ length: count }, (_, i) => [i, lines.get(numberOf(i)) ?? null]);
+  if (isWholeCols(range) && !rows) block.cols = infos(sheet.colInfo, block.width, (i) => left + i);
+  if (isWholeRows(range)) block.rows = infos(sheet.rowInfo, block.height, (i) => rows?.[i] ?? top + i);
   const whole = block.cols || block.rows;
   block.cells = Array.from(sheet.cellsIn(range), ([row, col, cell]) => [row - top, col - left, whole ? cell : withStyle(cell, sheet.styleId(row, col), 0)]).filter(([, , cell]) => cell);
   if (!whole) {
@@ -27,18 +36,23 @@ function copyBlock(sheet, range) {
       if (!sheet.getCell(row, col)) block.cells.push([row - top, col - left, makeCell(null, null, sheet.lineStyle(row, col))]);
     }
   }
+  if (rows) {
+    const places = new Map(block.from.map((from, i) => [from, i]));
+    block.cells = block.cells.filter(([row]) => places.has(row)).map(([row, ...rest]) => [places.get(row), ...rest]);
+  }
   return block;
 }
 
-/** 範囲を、タブ区切りの文字にする。式のセルは答えを、表示形式のとおりに書く。タブ、改行、引用符を含むセルは引用符で囲む */
+/** 範囲を、タブ区切りの文字にする。式のセルは答えを、表示形式のとおりに書く。タブ、改行、引用符を含むセルは引用符で囲む。フィルターで隠れた行は、入れない */
 function blockToText(sheet, range) {
   const { top, left, bottom, right } = range;
+  const rows = keptRows(sheet, range);
   const lines = Array.from({ length: bottom - top + 1 }, () => Array(right - left + 1).fill(''));
   for (const [row, col] of sheet.cellsIn(range)) {
     const s = sheet.textAt(row, col);
     lines[row - top][col - left] = /[\t\n\r"]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   }
-  return lines.map((line) => line.join('\t')).join('\n');
+  return (rows ? rows.map((row) => lines[row - top]) : lines).map((line) => line.join('\t')).join('\n');
 }
 
 const normalizeNewlines = (text) => text.replace(/\r\n?/g, '\n');
@@ -111,7 +125,7 @@ function placed(sheet, block, row, col, cell, format = null, text = null) {
 }
 
 /**
- * 貼り付けで変わるセル。setCells に渡す形
+ * 貼り付けで変わるセル。setCells に渡す形。1行だけの四角を何行にも繰り返すときは、フィルターで隠れた行には入れない。何行もある四角は、隠れた行にも続けて入る（どちらも本家と同じ）
  * @param {Range|null} [source] この表からコピーしたなら、元の範囲。式の番地を、動いた分だけずらす。ほかのソフトの文字なら、ずらさない
  */
 function pasteCells(sheet, block, range, source = null) {
@@ -123,7 +137,7 @@ function pasteCells(sheet, block, range, source = null) {
   for (let r = top; r <= bottom; r += block.height) {
     for (let c = left; c <= right; c += block.width) {
       for (const [row, col, cell, format, text] of block.cells) {
-        let pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r - source.top, c - source.left)) : cell;
+        let pasted = source && cell.formula ? withFormula(cell, shiftFormula(cell.formula, r + row - (block.from?.[row] ?? row) - source.top, c - source.left)) : cell;
         // 結合が残るのは、1つのセルか文字を貼るとき。隠れるセルには、書式だけを入れる
         if (keepsMerges(block) && sheet.merges.covers(r + row, c + col)) {
           if (!block.styled) continue;
@@ -133,16 +147,20 @@ function pasteCells(sheet, block, range, source = null) {
       }
     }
   }
-  return [...out.values()];
+  const { filtered } = sheet.rowInfo;
+  const skips = filtered.size > 0 && block.height === 1 && bottom > top && !block.merges.length;
+  return skips ? [...out.values()].filter(([row]) => !filtered.has(row)) : [...out.values()];
 }
 
 /** 貼り付ける先の結合を、そのまま残すか。1つのセルと、ほかのソフトの文字は、結合の中に入れるだけ */
 const keepsMerges = (block) => !block.styled || (block.height === 1 && block.width === 1);
 
 const CUT_PROBLEM = '結合したセルの一部だけを切り取ることはできません。結合の全体を選ぶか、先に結合を解除してください。';
+const CUT_FILTERED = 'フィルターで隠れた行が入っているので、切り取れません。先に絞り込みをやめるか、見えている行だけを選んでください。';
 
 /** 切り取れない理由。切り取れるなら null @param {Sheet} sheet @param {Range} range @returns {string|null} */
 function cutProblem(sheet, range) {
+  if (keptRows(sheet, range)) return CUT_FILTERED;
   return sheet.merges.touching(range).every((merge) => contains(range, merge)) ? null : CUT_PROBLEM;
 }
 
@@ -242,6 +260,12 @@ function runMove(history, sheet, source, { top, left }, to = sheet) {
     const cells = new Map([...leave.cells, ...arrive.cells].map((item) => [keyOf(item[0], item[1]), item]));
     const remove = [...new Set([...leave.remove, ...arrive.remove])];
     history.run({ name: 'changeMerges', sheet: sheet.id, remove, add: arrive.add, cells: [...cells.values()], rows: [...leave.rows, ...arrive.rows], cols: [...leave.cols, ...arrive.cols], rules: arrive.rules });
+  }
+  // 表をまるごと動かしたら、フィルターも一緒に動く。先に別のフィルターがあれば、なくなる
+  const { filter } = sheet;
+  if (filter && contains(source, filter.range)) {
+    history.run({ name: 'setFilter', sheet: sheet.id, filter: null });
+    if (!to.filter) history.run({ name: 'setFilter', sheet: to.id, filter: movedFilter(filter, rows, cols) });
   }
   history.end();
   return dest;

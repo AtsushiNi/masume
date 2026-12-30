@@ -25,7 +25,7 @@ const DAYS_1904 = 1462; // 1904年から数える日付と、1900年から数え
 
 /** シートの中の、読まないもの。要素の名前ごと */
 const SKIPPED = {
-  dataValidations: '入力の決まり（入力規則）', autoFilter: 'フィルター', hyperlinks: 'リンク', sheetProtection: 'シートの保護',
+  dataValidations: '入力の決まり（入力規則）', hyperlinks: 'リンク', sheetProtection: 'シートの保護',
 };
 /** シートや図から行ける部品の、読まないもの。部品の種類ごと */
 const SKIPPED_PARTS = {
@@ -147,6 +147,8 @@ class XlsxCells {
     this.losses = new Map();
     /** @type {Cut[]} */
     this.cuts = [];
+    /** 全部のシートを読んだあとで読む、フィルター @type {{ sheet: Sheet, node: Element }[]} */
+    this.filters = [];
     /** 共有の文字 @type {string[]} */
     this.strings = [];
     /** 一部だけに飾りのある、共有の文字の番号 @type {Set<number>} */
@@ -188,6 +190,7 @@ class XlsxCells {
     this.styleIds = this.styles.looks.map(({ style }) => book.styles.idOf(style));
     for (const [i, { path }] of xlsx.sheets.entries()) await this.readSheet(book.sheets[i], path);
     book.relink();
+    for (const { sheet, node } of this.filters) this.readFilter(sheet, node); // 日付の条件は、式の答えも読む
     const first = Math.max(0, xlsx.sheets.findIndex(({ isHidden }) => !isHidden));
     return { book, first, lost: this.lost, losses: [...this.losses.values()], cuts: this.cuts };
   }
@@ -208,6 +211,7 @@ class XlsxCells {
     this.readMerges(sheet, childNamed(doc.documentElement, 'mergeCells'));
     this.readRules(sheet, doc.documentElement);
     this.readFrozen(sheet, doc.documentElement);
+    for (const node of childrenNamed(doc.documentElement, 'autoFilter')) this.filters.push({ sheet, node });
     for (const thing of await this.skippedIn(doc.documentElement, path)) this.lost.push(`${thing}（シート「${sheet.name}」）`);
     const cut = { sheet: sheet.name, rows: Math.max(0, sieve.lastCut - MAX_ROWS), cols: Math.max(0, lastCol + 1 - MAX_COLS) };
     if (cut.rows || cut.cols) this.cuts.push(cut);
@@ -265,6 +269,52 @@ class XlsxCells {
     const [rows, cols] = [size('ySplit'), size('xSplit')];
     const frozen = { rows: rows && rows + Number(number) - 1, cols: cols && cols + colIndex(letters) };
     if (inTable(frozen.rows, frozen.cols)) sheet.frozen = checkedFrozen(frozen);
+  }
+
+  /** フィルター。隠れている行は、ファイルのとおりにする（本家と同じく、開いただけでは絞り直さない） @param {Sheet} sheet @param {Element} node */
+  readFilter(sheet, node) {
+    const range = rangeNamed(node.getAttribute('ref') ?? '');
+    const lose = (what) => this.lost.push(`${what}（シート「${sheet.name}」）`);
+    if (!range || !inTable(range.top, range.left) || range.top >= range.bottom || range.left > range.right) return lose('フィルター');
+    const columns = [];
+    const parts = childrenNamed(node, 'filterColumn').filter((part) => part.children.length);
+    for (const part of parts) {
+      const col = range.left + Number(part.getAttribute('colId'));
+      if (!(col <= range.right) || columns.some((column) => column.col === col)) continue;
+      const [list, custom] = ['filters', 'customFilters'].map((name) => childNamed(part, name));
+      const tests = childrenNamed(custom, 'customFilter').map((each) => {
+        const text = unescapeText(each.getAttribute('val') ?? '');
+        return (FILE_OPS[each.getAttribute('operator') ?? 'equal'] ?? '=') + (text.trim() ? text : '');
+      });
+      const values = list ? this.filterValues(sheet, range, col, list) : [];
+      if (values.length) columns.push({ col, values });
+      else if (tests.length) columns.push({ col, tests, ...(tests.length > 1 && !isOn(custom.getAttribute('and')) ? { any: true } : {}) });
+      else lose(`フィルターの条件「${{ top10: '上位と下位', dynamicFilter: '平均や期間', colorFilter: '色', iconFilter: 'アイコン' }[part.children[0].localName] ?? '読めない一覧'}」`);
+    }
+    // 手で隠した行との区別は、ファイルにはない
+    const rows = [];
+    for (let row = range.top + 1; parts.length && row <= range.bottom; row++) {
+      const info = sheet.rowInfo.get(row);
+      if (!info?.hidden) continue;
+      rows.push(row);
+      const rest = withInfo(info, { hidden: false });
+      if (rest) sheet.rowInfo.set(row, rest);
+      else sheet.rowInfo.delete(row);
+    }
+    sheet.setFilter(checkedFilter(sheet, { range, columns, rows }));
+  }
+
+  /** 値の一覧。日付は、年や月でまとめて書いてあるので、合うセルの文字に直す @param {Element} list @returns {string[]} */
+  filterValues(sheet, range, col, list) {
+    const values = new Set(childrenNamed(list, 'filter').map((each) => unescapeText(each.getAttribute('val') ?? '')));
+    if (isOn(list.getAttribute('blank'))) values.add('');
+    const days = childrenNamed(list, 'dateGroupItem').map((each) => ['year', 'month', 'day'].filter((unit) => each.getAttribute(unit) !== null).map((unit) => [unit, Number(each.getAttribute(unit))]));
+    for (let row = range.top + 1; days.length && row <= range.bottom; row++) {
+      const value = sheet.get(row, col);
+      const date = typeof value === 'number' ? dateOf(value) : null;
+      if (date && days.some((units) => units.length && units.every(([unit, n]) => date[unit] === n))) values.add(sheet.textAt(row, col));
+    }
+    return [...values];
   }
 
   /** シートにあるもののうち、読まないもの @param {Element} root @returns {Promise<Set<string>>} */

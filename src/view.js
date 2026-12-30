@@ -62,6 +62,8 @@ function numberIn(value, format, fits) {
 }
 
 const FREEZE_ROOM = 80; // 固定した所のほかに、最低でも空けておく幅と高さ
+const FILTER_MARK = 18; // フィルターの印の大きさ
+const MAX_VALUES = 500; // 値の一覧に一度に並べる数
 
 /**
  * 見出しを固定したときに、画面を分ける枠。固定しなければ1つ。中では、全部のセルが同じだけ送られている（by）
@@ -349,8 +351,9 @@ class View {
       this.drawTrails(passed);
       g.restore();
     }
-    this.inPanes(panes, (_, i) => {
+    this.inPanes(panes, ({ seen }, i) => {
       for (const item of shown[i]) this.drawValue(item);
+      this.drawFilterMarks(seen);
       if (this.copied) this.drawCopied(this.copied);
       if (this.filling) this.drawCopied(this.filling);
     });
@@ -401,6 +404,50 @@ class View {
     this.drawSelectionFill(range);
     for (const run of linesIn(sheet, seen)) this.drawLine(run);
     return shown;
+  }
+
+  /** フィルターの印。見出しのセルの、右下の角 @param {number} col @returns {{ x: number, y: number, size: number }|null} 隠れているか、細すぎれば null */
+  filterMark(col) {
+    const { top } = this.sheet.filter.range;
+    const merge = this.sheet.merges.at(top, col);
+    const { x, y, w, h } = merge && merge.left === merge.right ? this.area(top, col) : this.rect(top, col);
+    const size = Math.min(FILTER_MARK, w - 4, h - 4);
+    return size < 8 ? null : { x: x + w - size - 3, y: y + h - size - 3, size };
+  }
+
+  /** 画面の位置にある、フィルターの印の列。なければ null @returns {number|null} */
+  filterAt(x, y) {
+    const { filter, merges } = this.sheet;
+    if (!filter || !this.inBody(x, y)) return null;
+    const { row, col } = this.cellAt(x, y);
+    const { top, left, right } = filter.range;
+    if (col < left || col > right || (merges.at(row, col)?.top ?? row) > top || (merges.at(row, col)?.bottom ?? row) < top) return null;
+    const mark = this.filterMark(col);
+    return mark && x >= mark.x && x < mark.x + mark.size && y >= mark.y && y < mark.y + mark.size ? col : null;
+  }
+
+  /** 条件のある列の印は、塗って見分ける @param {Range} seen */
+  drawFilterMarks(seen) {
+    const { g, sheet: { filter } } = this;
+    if (!filter) return;
+    for (let col = Math.max(seen.left, filter.range.left); col <= Math.min(seen.right, filter.range.right); col++) {
+      const mark = this.filterMark(col);
+      if (!mark) continue;
+      const { x, y, size } = mark;
+      const isOn = filter.columns.some((column) => column.col === col);
+      g.fillStyle = isOn ? THEME.accent : THEME.line;
+      g.fillRect(x, y, size, size);
+      g.fillStyle = isOn ? THEME.accent : THEME.paper;
+      g.fillRect(x + 1, y + 1, size - 2, size - 2);
+      // 条件があれば、漏斗。なければ、下向きの三角
+      const at = (points) => {
+        g.beginPath();
+        for (const [px, py] of points) g.lineTo(x + px * size, y + py * size);
+        g.fill();
+      };
+      g.fillStyle = isOn ? THEME.paper : THEME.inkSoft;
+      at(isOn ? [[0.2, 0.24], [0.8, 0.24], [0.57, 0.52], [0.57, 0.8], [0.43, 0.7], [0.43, 0.52]] : [[0.25, 0.38], [0.75, 0.38], [0.5, 0.68]]);
+    }
   }
 
   /** 固定した所の終わりの線。見出しにも通す */
@@ -863,6 +910,8 @@ class View {
   drawHeads(panes, range, width) {
     const { g, top, bodyTop } = this;
     const height = this.bottom - top;
+    const { filter } = this.sheet;
+    const narrowed = filter?.rows.length ? filter.range : null; // 絞っている間は、行の番号の色を変える（本家と同じ）
     g.fillStyle = THEME.head;
     g.fillRect(0, top, width, HEAD_H);
     g.fillRect(0, top, HEAD_W, height);
@@ -888,9 +937,9 @@ class View {
       g.clip();
       for (let r = seen.top; r <= seen.bottom; r++) {
         const { y, h } = this.rect(r, 0);
-        if (h) this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
+        if (h) this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom, narrowed && r > narrowed.top && r <= narrowed.bottom);
       }
-      for (let r = seen.top; r <= seen.bottom + 1; r++) if (this.sheet.rowInfo.isHidden(r - 1)) this.drawGap(0, this.rect(r, 0).y, HEAD_W, 1);
+      for (let r = seen.top; r <= seen.bottom + 1; r++) if (this.sheet.rowInfo.get(r - 1)?.hidden) this.drawGap(0, this.rect(r, 0).y, HEAD_W, 1);
       g.restore();
     }
 
@@ -899,7 +948,7 @@ class View {
     g.fillRect(0, bodyTop - 1, width, 1);
   }
 
-  /** 隠した行や列のある所の印。見出しの間の、二重の線 */
+  /** 手で隠した行や列のある所の印。見出しの間の、二重の線 */
   drawGap(x, y, w, h) {
     const { g } = this;
     const [across, down] = w > h ? [0, 1] : [1, 0];
@@ -909,7 +958,7 @@ class View {
     for (const by of [-2, 1]) g.fillRect(x + across * by, y + down * by, w, h);
   }
 
-  drawHead(text, x, y, w, h, selected) {
+  drawHead(text, x, y, w, h, selected, isMarked = false) {
     const { g } = this;
     if (selected) {
       g.fillStyle = THEME.accentSoft;
@@ -918,7 +967,7 @@ class View {
     g.fillStyle = THEME.headLine;
     g.fillRect(x + w - 1, y, 1, h);
     g.fillRect(x, y + h - 1, w, 1);
-    g.fillStyle = selected ? THEME.accent : THEME.inkSoft;
+    g.fillStyle = selected || isMarked ? THEME.accent : THEME.inkSoft;
     g.save();
     g.beginPath();
     g.rect(x, y, w, h);
@@ -1630,6 +1679,59 @@ class Notice {
       mayClose: () => !(reason.textContent = check(valuesNow()) ?? ''),
     });
     return isDone ? valuesNow() : null;
+  }
+
+  /**
+   * 一覧から、いくつでも選んでもらう。Enter で決める
+   * @param {ValueList} list @returns {Promise<boolean>} 決めたか。選んだものは list に残る
+   */
+  pick(title, list, yes) {
+    const word = Object.assign(document.createElement('input'), { placeholder: '文字で探す', autocomplete: 'off', spellcheck: false });
+    word.setAttribute('aria-label', '文字で探す');
+    const box = document.createElement('div');
+    box.className = 'values';
+    const reason = textElement('p', '');
+    reason.setAttribute('role', 'alert');
+    const line = (label, isPicked, press) => {
+      const check = Object.assign(document.createElement('input'), { type: 'checkbox', checked: isPicked });
+      const element = textElement('label', '');
+      element.append(check, label);
+      check.addEventListener('change', () => {
+        press();
+        update();
+      });
+      return { element, check };
+    };
+    let update = () => {};
+    const draw = () => {
+      const all = line(list.word ? '見つかったもの全部' : '全部', false, () => list.toggleAll());
+      const lines = list.found.slice(0, MAX_VALUES).map((item) => ({ item, ...line(item.label, false, () => list.toggle(item)) }));
+      const more = list.found.length - lines.length;
+      const note = !list.found.length ? '見つかりません。' : more > 0 ? `ほかに${more.toLocaleString('ja-JP')}個あります。文字で探すと出ます。` : '';
+      box.replaceChildren(...(lines.length ? [all.element] : []), ...lines.map(({ element }) => element), ...(note ? [textElement('p', note)] : []));
+      update = () => {
+        const count = list.found.filter((item) => list.picked.has(item)).length;
+        Object.assign(all.check, { checked: list.hasAll, indeterminate: count > 0 && !list.hasAll });
+        for (const { item, check } of lines) check.checked = list.picked.has(item);
+        reason.textContent = '';
+      };
+      update();
+    };
+    draw();
+    word.addEventListener('input', () => {
+      list.search(word.value);
+      draw();
+    });
+    const byEnter = (e) => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 変換中の Enter は、確定に使う
+      e.preventDefault();
+      this.foot.lastChild.click();
+    };
+    for (const element of [word, box]) element.addEventListener('keydown', byEnter);
+    return this.open(title, [word, box, reason], [['やめる', false], [yes, true]], {
+      first: word,
+      mayClose: () => !(reason.textContent = list.values?.length === 0 ? '1つは選んでください。' : ''),
+    });
   }
 
   /** 最初のボタンを、Enter で押せるようにしておく @param {{ first?: HTMLElement, mayClose?: () => boolean }} [more] first は、はじめに選んでおくもの。mayClose は、yes を押したときに閉じてよいか @returns {Promise<boolean>} 押したボタンの値。Esc で閉じたら false */

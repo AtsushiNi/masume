@@ -145,32 +145,39 @@ function fillProblem(sheet, source, range) {
 }
 
 /**
- * 引っ張って変わるセル。setCells に渡す形。書式は、もとのセルのものを写す。式の番地は、コピーと同じようにずらす
+ * 引っ張って変わるセル。setCells に渡す形。フィルターで隠れた行は、ないものとして続ける。書式は、もとのセルのものを写す。式の番地は、コピーと同じようにずらす
  * @param {Range} source @param {Range} range @param {boolean} series 並びを続けるか。偽なら、写すだけ
  */
 function filledCells(sheet, source, range, series) {
   const isDown = source.left === range.left && source.right === range.right;
   const [low, high, side, end] = isDown ? ['top', 'bottom', 'left', 'right'] : ['left', 'right', 'top', 'bottom'];
   const place = (n, line) => (isDown ? [n, line] : [line, n]);
-  const count = source[high] - source[low] + 1;
+  const { filtered } = sheet.rowInfo;
+  const numbers = Array.from({ length: range[high] - range[low] + 1 }, (_, i) => range[low] + i).filter((n) => !isDown || !filtered.has(n));
+  const isSource = (n) => n >= source[low] && n <= source[high];
+  const origins = numbers.filter(isSource);
+  const count = origins.length;
+  if (!count) return [];
+  const first = numbers.indexOf(origins[0]);
   const cells = [];
   for (let line = source[side]; line <= source[end]; line++) {
-    const from = Array.from({ length: count }, (_, i) => {
-      const at = place(source[low] + i, line);
+    if (!isDown && filtered.has(line)) continue;
+    const from = origins.map((n) => {
+      const at = place(n, line);
       const style = sheet.styleId(...at);
       return { cell: sheet.getCell(...at), style, format: sheet.styles.list[style].format };
     });
     const valueAt = series ? continued(from) : () => undefined;
-    for (let n = range[low]; n <= range[high]; n++) {
-      if (n >= source[low] && n <= source[high]) continue;
-      const k = n - source[low];
+    for (const [at, n] of numbers.entries()) {
+      if (isSource(n)) continue;
+      const k = at - first;
       const i = wrap(k, count);
       const { cell, style } = from[i];
       const [row, col] = place(n, line);
       const under = sheet.lineStyle(row, col);
       if (!cell && !sheet.getCell(row, col) && style === under) continue;
       const value = valueAt(k);
-      const by = k - i;
+      const by = n - origins[i];
       let next = cell;
       if (value !== undefined) next = makeCell(value, null, 0);
       else if (cell?.formula) next = withFormula(cell, shiftFormula(cell.formula, isDown ? by : 0, isDown ? 0 : by));

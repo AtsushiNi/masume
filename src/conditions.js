@@ -43,6 +43,11 @@ function checkedRule(rule) {
   return Object.freeze({ ...rule, ranges: Object.freeze(ranges.map((range) => Object.freeze({ ...range }))), style: Object.freeze({ ...style }), ...(values ? { values: Object.freeze([...values]) } : {}) });
 }
 
+/** @param {Sheet} sheet @param {readonly Rule[]} rules @returns {Rule[]} */
+function checkedRules(sheet, rules) {
+  return rules.map((rule) => (sheet.rules.includes(rule) ? rule : checkedRule(rule)));
+}
+
 /** ずらした式の木。何度も見るので、覚えておく @type {WeakMap<Rule, Map<string, Node>>} */
 const ruleTrees = new WeakMap();
 

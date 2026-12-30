@@ -43,13 +43,7 @@ const areaText = (text) => (text === null ? '' : text.slice(1));
  */
 function typedArea(sheet, text) {
   const typed = text.trim().replace(/^[=＝]/, '');
-  let ref = null;
-  try {
-    const tokens = tokenize(typed);
-    if (tokens.length === 1 && (tokens[0].type === 'cell' || tokens[0].type === 'range')) [ref] = tokens;
-  } catch (e) {
-    if (!(e instanceof ReadError)) throw e;
-  }
+  const ref = typedToken(typed);
   if (!ref) return { problem: `「${typed}」は、番地として読めません。D2:D7 のように打ってください。` };
   const home = ref.sheet === null ? sheet : sheet.book.named(ref.sheet);
   if (!home) return { problem: `「${ref.sheet}」というシートはありません。` };

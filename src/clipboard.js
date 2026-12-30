@@ -2,9 +2,9 @@
  * コピーした四角。行と列は、左上を0として数える。値も書式もないセルは入れない。
  * styled なら書式も持つ。セルの style は、行と列の書式も合わせた、見たままの番号。
  * 列をまるごとコピーしたときだけ cols を、行なら rows を持ち、そのときのセルの style は元のまま
- * merges は、四角に全部が入っていた結合
+ * merges は、四角に全部が入っていた結合。rules は、かかっていた条件付き書式（found）があるときだけ持つ。場所は、もとのシート（番号が home）の、もとの範囲（source）のまま
  * styled でないとき、4つ目に、文字の書き方から分かる表示形式、5つ目に、もとの文字が入ることがある
- * @typedef {{ height: number, width: number, cells: [number, number, Cell, (string|null)?, string?][], styled: boolean, merges: Range[], rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
+ * @typedef {{ height: number, width: number, cells: [number, number, Cell, (string|null)?, string?][], styled: boolean, merges: Range[], rules?: { home: number, source: Range, found: { rule: Rule, seen: Range[] }[] }, rows?: [number, LineInfo|null][], cols?: [number, LineInfo|null][] }} Block
  */
 
 const isWholeCols = ({ top, bottom }) => top === 0 && bottom === MAX_ROWS - 1;
@@ -14,6 +14,8 @@ const isWholeRows = ({ left, right }) => left === 0 && right === MAX_COLS - 1;
 function copyBlock(sheet, range) {
   const { top, left, bottom, right } = range;
   const block = { height: bottom - top + 1, width: right - left + 1, styled: true };
+  const found = copyRules(sheet, range);
+  if (found.length) block.rules = { home: sheet.id, source: range, found };
   block.merges = sheet.merges.touching(range).filter((merge) => contains(range, merge)).map((merge) => slide(merge, -top, -left));
   const infos = (lines, from, count) => Array.from({ length: count }, (_, i) => [i, lines.get(from + i) ?? null]);
   if (isWholeCols(range)) block.cols = infos(sheet.colInfo, left, block.width);
@@ -169,7 +171,8 @@ function pasteMerges(sheet, block, range) {
 
 /** 貼り付けで変わるもの全部。changeMerges に渡す形。先に pasteProblem で調べておく */
 function pasteChange(sheet, block, range, source = null) {
-  return { cells: pasteCells(sheet, block, range, source), ...pasteLines(block, range), ...pasteMerges(sheet, block, range) };
+  const rules = pastedRules(sheet, block, range);
+  return { cells: pasteCells(sheet, block, range, source), ...pasteLines(block, range), ...pasteMerges(sheet, block, range), ...(rules ? { rules } : {}) };
 }
 
 /** まるごとコピーした行や列の、貼り付け先での書式。setCells に渡す形 */
@@ -224,18 +227,21 @@ function runMove(history, sheet, source, { top, left }, to = sheet) {
   for (const [id, row, col, cell] of changes) followers.get(id).push([row, col, cell]);
   const charts = history.book.changedFloats((float, home) => rewriteFloat(float, (text) => follow(text, home, false)));
 
+  const looks = movedRules(history.book, { source, rows, cols, from: sheet, to });
+  arrive.rules = looks.get(to.id);
   const leave = { remove: sheet.merges.touching(source), add: [], cells: vacant, rows: vacated(sheet.rowInfo, block.rows, source.top), cols: vacated(sheet.colInfo, block.cols, source.left) };
   history.begin();
   for (const [id, cells] of followers) if (cells.length) history.run({ name: 'setCells', sheet: id, cells, follow: true });
   for (const [id, floats] of charts) for (const { id: chart, refs } of floats) history.run({ name: 'setFloat', sheet: id, id: chart, change: { refs }, follow: true });
+  for (const [id, rules] of looks) if (id !== sheet.id && id !== to.id) history.run({ name: 'setRules', sheet: id, rules, follow: true });
   if (isAway) {
-    history.run({ name: 'changeMerges', sheet: sheet.id, ...leave });
+    history.run({ name: 'changeMerges', sheet: sheet.id, ...leave, rules: looks.get(sheet.id) });
     history.run({ name: 'changeMerges', sheet: to.id, ...arrive });
   } else {
     // 元と先が重なることがあるので、あとから書くほうだけを残す
     const cells = new Map([...leave.cells, ...arrive.cells].map((item) => [keyOf(item[0], item[1]), item]));
     const remove = [...new Set([...leave.remove, ...arrive.remove])];
-    history.run({ name: 'changeMerges', sheet: sheet.id, remove, add: arrive.add, cells: [...cells.values()], rows: [...leave.rows, ...arrive.rows], cols: [...leave.cols, ...arrive.cols] });
+    history.run({ name: 'changeMerges', sheet: sheet.id, remove, add: arrive.add, cells: [...cells.values()], rows: [...leave.rows, ...arrive.rows], cols: [...leave.cols, ...arrive.cols], rules: arrive.rules });
   }
   history.end();
   return dest;

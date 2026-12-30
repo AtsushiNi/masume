@@ -5,6 +5,17 @@ function refText({ row, col, absRow, absCol }) {
   return `${absCol ? '$' : ''}${colName(col)}${absRow ? '$' : ''}${row + 1}`;
 }
 
+/** 打たれた文字が、番地か範囲1つだけなら、その字句。違えば null @param {string} text @returns {CellToken|RangeToken|null} */
+function typedToken(text) {
+  try {
+    const tokens = tokenize(text);
+    return tokens.length === 1 && (tokens[0].type === 'cell' || tokens[0].type === 'range') ? tokens[0] : null;
+  } catch (e) {
+    if (!(e instanceof ReadError)) throw e;
+    return null;
+  }
+}
+
 /** 式の中での、シートの名前の書き方。「!」まで。そのままでは番地や数と紛れる名前は「'」で囲む */
 function sheetPrefix(name) {
   const isPlain = /^[\p{L}_][\p{L}\p{M}\p{N}_.]*$/u.test(name) && !/^(ー|[A-Z]{1,3}\d+$|R\d*(C\d*)?$|C\d*$|(TRUE|FALSE)$)/i.test(toHalf(name));

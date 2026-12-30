@@ -1425,13 +1425,21 @@ class Notice {
 
   /**
    * いくつかの欄に打ってもらう。Enter で決める
-   * @param {{ name: string, label: string, value: string, hint?: string }[]} fields hint は、空のときに薄く出す文
+   * @param {{ name: string, label: string, value: string, hint?: string, choices?: { value: string, label: string }[], when?: (values: Record<string, string>) => boolean }[]} fields hint は、空のときに薄く出す文。choices があれば、選ぶ欄。when は、その欄を出すか
    * @param {(values: Record<string, string>) => string|null} check 使えない理由。あれば閉じずに、欄の下に出す
+   * @param {(values: Record<string, string>) => Partial<Style>} [lookOf] あれば、その見た目の見本を出す
    * @returns {Promise<Record<string, string>|null>} やめたら null
    */
-  async form(title, fields, yes, check) {
-    const inputs = fields.map(({ name, label, value, hint = '' }) => {
+  async form(title, fields, yes, check, lookOf) {
+    const inputs = fields.map(({ name, label, value, hint = '', choices, when }) => {
       const line = textElement('label', label);
+      if (choices) {
+        const input = Object.assign(document.createElement('select'), { name });
+        input.append(...choices.map((choice) => Object.assign(textElement('option', choice.label), { value: choice.value })));
+        input.value = value;
+        line.append(input);
+        return { line, input, when };
+      }
       const input = Object.assign(document.createElement('input'), { name, value, placeholder: hint, autocomplete: 'off', spellcheck: false });
       input.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 変換中の Enter は、確定に使う
@@ -1439,12 +1447,21 @@ class Notice {
         this.foot.lastChild.click();
       });
       line.append(input);
-      return { line, input };
+      return { line, input, when };
     });
     const reason = textElement('p', '');
     reason.setAttribute('role', 'alert');
     const valuesNow = () => Object.fromEntries(inputs.map(({ input }) => [input.name, input.value]));
-    const isDone = await this.open(title, [...inputs.map(({ line }) => line), reason], [['やめる', false], [yes, true]], {
+    const sample = textElement('p', '見本 あいう 123');
+    sample.className = 'sample';
+    const update = () => {
+      const values = valuesNow();
+      for (const { line, when } of inputs) line.hidden = Boolean(when && !when(values));
+      if (lookOf) Object.assign(sample.style, sampleLook(lookOf(values)));
+    };
+    for (const { input } of inputs) input.addEventListener('input', update);
+    update();
+    const isDone = await this.open(title, [...inputs.map(({ line }) => line), ...(lookOf ? [sample] : []), reason], [['やめる', false], [yes, true]], {
       first: inputs[0].input,
       mayClose: () => !(reason.textContent = check(valuesNow()) ?? ''),
     });
@@ -1474,6 +1491,11 @@ class Notice {
       this.body.scrollTop = 0;
     });
   }
+}
+
+/** 書式の見本の、CSSでの書き方 @param {Partial<Style>} look */
+function sampleLook({ fill, color, bold, italic, underline }) {
+  return { background: fill ?? '', color: color ?? '', fontWeight: bold ? 'bold' : '', fontStyle: italic ? 'italic' : '', textDecoration: underline ? 'underline' : '' };
 }
 
 function textElement(name, text) {

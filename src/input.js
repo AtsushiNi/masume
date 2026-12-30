@@ -44,6 +44,9 @@ function sheetKey(e) {
   return step ?? (e.altKey ? { ArrowDown: 1, ArrowUp: -1 }[e.key] : 0) ?? 0;
 }
 
+const MAX_RULE_ITEMS = 8; // メニューに並べる条件の数。強いものから
+const shortText = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
 // 図形の色の選択肢。null は、デザインの色
 const shapeInks = () => [{ label: '自動', color: null }, ...THEME.inks];
 const shapeFills = () => [{ label: '自動', color: null }, { label: 'なし', color: 'none' }, ...THEME.fills];
@@ -1066,8 +1069,9 @@ class Input {
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
     else if (tool === 'sort') this.openSort(x, y);
+    else if (tool === 'rules') this.openRules(x, y);
     else {
-      const { name, items } = this.styleChoices(tool, style);
+      const { name, items } = this.styleChoices(tool, style, { x, y });
       this.openTool = tool;
       this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
     }
@@ -1163,7 +1167,7 @@ class Input {
     const body = { ...range, top: range.top + (keeps ? 1 : 0) };
     const place = `${placeText([body.top, body.left])}:${placeText([body.bottom, body.right])}`;
     const title = keeps ? sheet.textAt(range.top, col).trim() : '';
-    const key = title ? `「${title.length > 12 ? `${title.slice(0, 12)}…` : title}」` : `${colName(col)}列`;
+    const key = title ? `「${shortText(title, 12)}」` : `${colName(col)}列`;
     const sort = (descending) => () => {
       this.history.run({ name: 'sortRows', sheet: sheet.id, range: body, col, descending });
       this.refresh();
@@ -1176,21 +1180,67 @@ class Input {
     ], x, y, 0);
   }
 
-  /** 文字の色（color）、塗り（fill）、表示形式（format）の選択肢 */
-  styleChoices(tool, style) {
+  // ---- 条件付き書式 ----
+
+  /** 選んだ範囲にかかる条件と、新しく付ける条件のメニュー */
+  openRules(x, y) {
+    const { sheet } = this;
+    const range = this.selection.range();
+    const found = copyRules(sheet, range).map(({ rule }) => rule);
+    const own = found.slice(0, MAX_RULE_ITEMS).map((rule) => ({ label: `${shortText(ruleText(sheet, rule), 24)}（${shortText(rangesText(rule.ranges), 20)}）…`, color: rule.style.fill ?? rule.style.color ?? null, run: () => this.openRule(rule, found, x, y) }));
+    this.menu.open('条件付き書式', [
+      ...own,
+      ...(found.length ? [{ label: `選んだ範囲から、${found.length}個の条件を外す`, run: () => this.setRules(clearedRules(sheet, range)) }] : []),
+      ...NEW_RULES.map(({ label, start }) => ({ label: `${found.length ? '足す：' : ''}${label}…`, run: () => this.editRule(label, start) })),
+    ], x, y, 0);
+  }
+
+  /** 1つの条件を、直す、消す、強さを変える @param {Rule} rule @param {Rule[]} found 選んだ範囲にかかる条件。強い順 */
+  openRule(rule, found, x, y) {
+    const { rules } = this.sheet;
+    const rest = rules.filter((each) => each !== rule);
+    const at = found.indexOf(rule);
+    const put = (n) => () => this.setRules(rest.toSpliced(n, 0, rule));
+    this.menu.open('条件', [
+      { label: '直す…', run: () => this.editRule('条件を直す', rule, rule) },
+      { label: '消す', run: () => this.setRules(rest) },
+      ...(at > 0 ? [{ label: '1つ強くする（先に見る）', run: put(rest.indexOf(found[at - 1])) }] : []),
+      ...(at < found.length - 1 ? [{ label: '1つ弱くする（あとに見る）', run: put(rest.indexOf(found[at + 1]) + 1) }] : []),
+    ], x, y, 0);
+  }
+
+  /** 条件を打ってもらう。新しいものは、一番強くなる（本家と同じ） @param {Partial<Rule>} start はじめに入れておくもの @param {Rule|null} [old] 直す条件 */
+  async editRule(title, start, old = null) {
+    const { sheet } = this;
+    const fields = ruleFields(sheet, start, old?.ranges ?? [this.selection.range()], THEME);
+    const answer = await this.notice.form(title, fields, '決める', (typed) => typedRule(start, typed).problem, (typed) => typedLook(start.style, typed));
+    if (!answer) return;
+    const { rule } = typedRule(start, answer);
+    this.setRules(old ? sheet.rules.map((each) => (each === old ? rule : each)) : [rule, ...sheet.rules]);
+  }
+
+  /** @param {readonly Rule[]} rules シートの条件の全部。強い順 */
+  setRules(rules) {
+    this.history.run({ name: 'setRules', sheet: this.sheet.id, rules });
+    this.refresh();
+  }
+
+  /** 文字の色（color）、塗り（fill）、表示形式（format）の選択肢 @param {{ x?: number, y?: number }} [at] 次のメニューを出す場所 */
+  styleChoices(tool, style, at = {}) {
     if (tool === 'format') {
       const now = formatChoice(style.format);
       const items = FORMAT_CHOICES.map((choice) => ({ label: choice.name, checked: choice === now, run: () => this.setStyle({ format: choice.code }) }));
       return { name: '表示形式', items };
     }
     const [name, none, colors] = tool === 'color' ? ['文字の色', '自動', THEME.inks] : ['塗り', 'なし', THEME.fills];
+    const { x = 0, y = 0 } = at;
     const items = [{ label: none, color: null }, ...colors].map(({ label, color }) => ({ label, color, checked: color === style[tool], run: () => this.setStyle({ [tool]: color }) }));
-    return { name, items };
+    return { name, items: [...items, { label: '条件で色を変える…', run: () => this.openRules(x, y) }] };
   }
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

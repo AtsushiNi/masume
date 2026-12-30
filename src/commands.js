@@ -78,9 +78,10 @@ const COMMANDS = {
     return remove.length ? COMMANDS.changeMerges(book, { sheet: id, remove, add: [], cells: [] }) : null;
   },
 
-  /** 結合の一覧とセルを、一緒に変える。上の2つと、貼り付けと、元に戻すときに使う。cells、rows、cols は setCells と同じ形。add に入るセルの中身は、先に空けておくか、cells で空ける */
-  changeMerges(book, { sheet: id, remove: before, add: after, cells, rows, cols }) {
+  /** 結合の一覧とセルを、一緒に変える。上の2つと、貼り付けと、元に戻すときに使う。cells、rows、cols は setCells と同じ形。add に入るセルの中身は、先に空けておくか、cells で空ける。rules があれば、条件付き書式の並びも替える */
+  changeMerges(book, { sheet: id, remove: before, add: after, cells, rows, cols, rules }) {
     const { merges } = book.sheet(id);
+    const looks = rules && checkedRules(book.sheet(id), rules);
     // 外してすぐ同じ形に戻すものは、触らない
     const remove = withoutSame(before, after);
     const add = withoutSame(after, before);
@@ -89,9 +90,11 @@ const COMMANDS = {
     // 結合を外している間に書く。中身のあるセルを隠したり、隠れたセルに書いたりしないため
     const old = COMMANDS.setCells(book, { sheet: id, cells, rows, cols });
     for (const range of add) merges.add(range);
+    const oldLooks = looks ? COMMANDS.setRules(book, { sheet: id, rules: looks }) : null;
+    const isSame = !remove.length && !add.length;
     book.sheet(id).forgetHeight(null);
-    if (!remove.length && !add.length) return old;
-    return { ...(old ?? { cells: [] }), name: 'changeMerges', sheet: id, remove: add, add: remove, range: boundsOf([...remove, ...add]) };
+    if (isSame && (!old || !oldLooks)) return old ?? oldLooks;
+    return { ...(old ?? { cells: [] }), name: 'changeMerges', sheet: id, remove: add, add: remove, ...(isSame ? {} : { range: boundsOf([...remove, ...add]) }), ...(oldLooks ? { rules: oldLooks.rules } : {}) };
   },
 
   /** 範囲の行を、col の列の値の順に並べ替える。range に見出しは入れない。範囲と見出しは sortPlan、できるかは sortProblem で、先に調べられる */
@@ -109,18 +112,18 @@ const COMMANDS = {
     const sheet = book.sheet(id);
     const problem = fillProblem(sheet, source, range);
     if (problem) throw new RangeError(problem);
-    return COMMANDS.setCells(book, { sheet: id, cells: filledCells(sheet, source, range, series) });
+    return COMMANDS.changeMerges(book, { sheet: id, remove: [], add: [], cells: filledCells(sheet, source, range, series), rules: filledRules(sheet, source, range) });
   },
 
-  /** シートの条件付き書式を、並びごと差し替える。強いものから順 @param {{ sheet: number, rules: readonly Rule[] }} command */
-  setRules(book, { sheet: id, rules }) {
+  /** シートの条件付き書式を、並びごと差し替える。強いものから順 @param {{ sheet: number, rules: readonly Rule[], follow?: boolean }} command follow は、setCells と同じ印 */
+  setRules(book, { sheet: id, rules, follow = false }) {
     const sheet = book.sheet(id);
     const old = sheet.rules;
-    const next = rules.map((rule) => (old.includes(rule) ? rule : checkedRule(rule)));
+    const next = checkedRules(sheet, rules);
     if (JSON.stringify(next) === JSON.stringify(old)) return null;
     sheet.rules = Object.freeze(next);
     const changed = [...old.filter((rule) => !next.includes(rule)), ...next.filter((rule) => !old.includes(rule))];
-    return { name: 'setRules', sheet: id, rules: old, range: boundsOf((changed.length ? changed : next).flatMap(({ ranges }) => ranges)) };
+    return { name: 'setRules', sheet: id, rules: old, follow, range: boundsOf((changed.length ? changed : next).flatMap(({ ranges }) => ranges)) };
   },
 
   // 浮かぶもの（グラフと図形）。番号（id）で指す。at は重なりの順で、0 が一番後ろ

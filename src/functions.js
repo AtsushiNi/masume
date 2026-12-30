@@ -8,8 +8,6 @@
  *   fits?: (count: number) => boolean, alsoReads?: (args: Node[]) => RangeToken[] }} SheetFunction
  */
 
-const MAX_ARGS = 255; // 本家と同じ
-
 /** 渡された値を1つずつ見る。範囲は中のセルを順に見る。visit がエラーを返したら、そこでやめる
  * @param {(value: Value, inCell: boolean) => CellError|undefined} visit inCell は、番地か範囲で指したセルの値か
  */
@@ -83,8 +81,12 @@ function toMultiple(n, unit, round) {
   return round15(round(round15(n / unit)) * unit) || 0;
 }
 
-/** 決まった数の、数を受け取る関数 @param {string[]} parts 渡すものの名前 @param {(...numbers: number[]) => number|CellError} compute */
-function onNumbers(name, parts, compute) {
+/**
+ * 数だけを受け取る関数
+ * @param {string[]} parts 渡すものの名前 @param {(...numbers: number[]) => number|CellError} compute
+ * @param {{ optional?: number, why?: (...numbers: number[]) => [number, string] }} [more] optional は、後ろのいくつを省けるか。why は、compute がエラーを返したときの、直す所の番号と理由
+ */
+function onNumbers(name, parts, compute, { optional = 0, why } = {}) {
   const run = (args, read, note) => {
     const values = [];
     for (const arg of args) {
@@ -92,10 +94,18 @@ function onNumbers(name, parts, compute) {
       if (value instanceof CellError) return value;
       values.push(value);
     }
-    return withNumbers(compute, ...values);
+    return withNumbers((...numbers) => {
+      const answer = compute(...numbers);
+      if (!(answer instanceof CellError) || !why) return answer;
+      const [at, message] = why(...numbers);
+      return fail(note, args[at], answer, message);
+    }, ...values);
   };
-  return { min: parts.length, max: parts.length, usage: `${name}(${parts.join(', ')})`, run };
+  return { min: parts.length - optional, max: parts.length, usage: `${name}(${parts.join(', ')})`, run };
 }
+
+const DIVIDED_BY_0 = [1, '0で割っています。割る数を、0でない数にしてください'];
+const WRONG_SIGN = [1, 'プラスの数を、マイナスの基準で丸めることはできません。基準もプラスにしてください'];
 
 /** 条件が正しいか。空は違うとみなす @returns {boolean|CellError} */
 function toCondition(value) {
@@ -186,13 +196,13 @@ const FUNCTIONS = {
     if (Number.isInteger(times) && Math.abs(times) < 1e12) return 0; // 0.3 ÷ 0.1 のような、誤差で割り切れないもの
     const rest = n % by;
     return rest && rest < 0 !== by < 0 ? rest + by : rest; // 割る数と同じ符号にする
-  }),
-  CEILING: onNumbers('CEILING', ['数', '基準'], (n, unit) => (n > 0 && unit < 0 ? ERRORS.NUM : n && unit ? toMultiple(n, unit, Math.ceil) : 0)),
+  }, { why: () => DIVIDED_BY_0 }),
+  CEILING: onNumbers('CEILING', ['数', '基準'], (n, unit) => (n > 0 && unit < 0 ? ERRORS.NUM : n && unit ? toMultiple(n, unit, Math.ceil) : 0), { why: () => WRONG_SIGN }),
   FLOOR: onNumbers('FLOOR', ['数', '基準'], (n, unit) => {
     if (n > 0 && unit < 0) return ERRORS.NUM;
     if (n && !unit) return ERRORS.DIV;
     return n ? toMultiple(n, unit, Math.floor) : 0;
-  }),
+  }, { why: (n, unit) => (unit ? WRONG_SIGN : DIVIDED_BY_0) }),
   IFERROR: {
     min: 2,
     max: 2,
@@ -240,6 +250,7 @@ const FUNCTIONS = {
     run: ([arg], read, note) => countMatches([arg, { type: 'string', value: '' }], read, note), // 条件の "" は、空と、空の文字に合う
   },
   ...LOOKUPS,
+  ...TEXTS,
   ISNUMBER: checker('ISNUMBER', (value) => typeof value === 'number'),
   ISBLANK: checker('ISBLANK', (value) => value === null),
 };

@@ -71,11 +71,11 @@ test('文字、寄せと、ますめにない書式の名前', () => {
 test('表示形式を、ますめの書き方に直す', () => {
   for (const [code, want] of [
     ['General', null], ['0.00', '0.00'], ['"¥"#,##0;"¥"-#,##0', '"¥"#,##0'], ['"¥"#,##0;\\-"¥"#,##0', '"¥"#,##0'], ['[$¥-411]#,##0', '"¥"#,##0'], ['#,##0_);\\-#,##0_)', '#,##0'], ['#,##0"円"', '#,##0"円"'], ['#,##0円', '#,##0"円"'],
-    ['$#,##0.00', '$#,##0.00'], ['yyyy\\-mm\\-dd', 'yyyy-mm-dd'], ['[$-411]yyyy"年"m"月"d"日";@', 'yyyy"年"m"月"d"日"'], ['yyyy年m月d日', 'yyyy"年"m"月"d"日"'], ['YYYY/MM/DD', 'yyyy/mm/dd'],
+    ['$#,##0.00', '$#,##0.00'], ['yyyy\\-mm\\-dd', 'yyyy-mm-dd'], ['[$-411]yyyy"年"m"月"d"日";@', 'yyyy"年"m"月"d"日"'], ['yyyy年m月d日', 'yyyy"年"m"月"d"日"'], ['YYYY/MM/DD', 'yyyy/mm/dd'], ['#,###', '#,###'], ['000', '000'], ['m/d(aaa)', 'm/d(aaa)'],
   ]) assert.deepEqual(toFormat(code), { format: want, isSame: true }, code);
   for (const [code, want] of [
-    ['#,##0;[Red]-#,##0', '#,##0'], ['#,##0;"▲"#,##0', '#,##0'], ['#,##0;#,##0', '#,##0'], ['0;-0;;@', '0'], ['[Blue]0', '0'], ['#,###', '#,##0'], ['0.00E+00', null], ['# ?/?', null], ['@', null], ['h:mm', null], ['[h]:mm', null], ['[>100]0;0.0', null],
-    ['yyyy/m/d h:mm', 'yyyy/m/d'], ['yyyy\\-mm\\-dd\\ h:mm:ss', 'yyyy-mm-dd'], ['ge.m.d', 'yyyy/m/d'], ['d-mmm-yy', 'yyyy/m/d'], ['m/d(aaa)', 'yyyy/m/d'], ['[Red]m/d', 'm/d'],
+    ['#,##0;[Red]-#,##0', '#,##0'], ['#,##0;"▲"#,##0', '#,##0'], ['#,##0;#,##0', '#,##0'], ['0;-0;;@', '0'], ['[Blue]0', '0'], ['0.00E+00', null], ['# ?/?', null], ['@', null], ['h:mm', null], ['[h]:mm', null], ['[>100]0;0.0', null],
+    ['yyyy/m/d h:mm', 'yyyy/m/d'], ['yyyy\\-mm\\-dd\\ h:mm:ss', 'yyyy-mm-dd'], ['ge.m.d', 'yyyy/m/d'], ['d-mmm-yy', 'yyyy/m/d'], ['[Red]m/d', 'm/d'],
   ]) assert.deepEqual(toFormat(code), { format: want, isSame: false }, code);
   for (const code of Object.values(BUILTIN_FORMATS)) assert.ok(toFormat(code).format === null || readFormat(toFormat(code).format), code);
   assert.deepEqual([3, 5, 9, 14, 31, 41].map((id) => formatChoice(toFormat(BUILTIN_FORMATS[id]).format)?.name), ['桁区切り', '円', 'パーセント', '日付', '日付（2027年1月4日）', '桁区切り']);

@@ -63,6 +63,7 @@ class Sheet {
     this.read = Object.assign((row, col) => this.get(row, col), {
       of: (name) => book.named(name)?.read ?? null,
       memo: (key, make) => this.answers.memo(`${this.id} ${key}`, make),
+      today: () => this.answers.today,
     });
     /** @type {Map<number, Map<number, Cell>>} */
     this.rows = new Map();

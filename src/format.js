@@ -27,15 +27,16 @@ const MAX_DIGITS = 30;
 const LAST_DAY = 2958465; // 9999/12/31
 const DAY_MS = 86400000;
 const LITERAL = String.raw`(?:"[^"]*"|[¥$ ()\-])*`;
-const NUMBER_FORMAT = new RegExp(String.raw`^(${LITERAL})(#,##)?0(?:\.(0{1,30}))?(%?)(${LITERAL})$`);
-const DATE_FORMAT = /^(?:yyyy|yy|mm?|dd?|"[^"]*"|[/\-. 年月日])+$/;
-const DATE_PART = /yyyy|yy|mm?|dd?|"[^"]*"|./g;
+const NUMBER_FORMAT = new RegExp(String.raw`^(${LITERAL})(#,##[0#]|0,000|#|0{1,30})(?:\.(0{1,30}))?(%?)(${LITERAL})$`);
+const DATE_FORMAT = /^(?:yyyy|yy|mm?|dd?|aaaa?|"[^"]*"|[/\-. ()年月日])+$/;
+const DATE_PART = /yyyy|yy|mm?|dd?|aaaa?|"[^"]*"|./g;
 const unquote = (text) => text.replaceAll('"', '');
 
 const knownFormats = new Map();
 
 /**
- * @typedef {{ kind: 'number', before: string, comma: boolean, digits: number, percent: boolean, after: string } | { kind: 'date', parts: string[] }} Format
+ * @typedef {{ kind: 'number', before: string, comma: boolean, least: number, digits: number, percent: boolean, after: string } | { kind: 'date', parts: string[] }} Format
+ * least は、整数の部分を少なくとも何桁書くか（0005 のように）
  * @param {string|null} code @returns {Format|null} 読めない書き方なら null
  */
 function readFormat(code) {
@@ -46,10 +47,10 @@ function readFormat(code) {
 
 function parseFormat(code) {
   const m = NUMBER_FORMAT.exec(code);
-  if (m) return { kind: 'number', before: unquote(m[1]), comma: !!m[2], digits: m[3]?.length ?? 0, percent: !!m[4], after: unquote(m[5]) };
+  if (m) return { kind: 'number', before: unquote(m[1]), comma: m[2].includes(','), least: m[2].replace(/[#,]/g, '').length, digits: m[3]?.length ?? 0, percent: !!m[4], after: unquote(m[5]) };
   const letters = code.replace(/"[^"]*"/g, '|');
   // mmm（Jan）や ddd（Mon）は、まだ読めない
-  if (DATE_FORMAT.test(code) && /[ymd]/.test(letters) && !/m{3}|d{3}|y{5}/.test(letters)) return { kind: 'date', parts: code.match(DATE_PART) };
+  if (DATE_FORMAT.test(code) && /[ymda]/.test(letters) && !/m{3}|d{3}|y{5}/.test(letters)) return { kind: 'date', parts: code.match(DATE_PART) };
   return null;
 }
 
@@ -60,6 +61,7 @@ function formatValue(value, code) {
   if (format.kind === 'date') return dateText(value, format.parts);
   let text = fixedText(Math.abs(value), format.digits, format.percent ? 2 : 0);
   const minus = value < 0 && /[1-9]/.test(text) ? '-' : ''; // 丸めて0になったら、マイナスは付けない
+  text = text.replace(/^\d+/, (whole) => (whole === '0' ? '' : whole).padStart(format.least, '0'));
   if (format.comma) text = text.replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ','));
   return `${minus}${format.before}${text}${format.percent ? '%' : ''}${format.after}`;
 }
@@ -77,9 +79,9 @@ function fixedText(n, digits, shift) {
 
 /** 小数の桁だけを差し替えた書き方 @param {(digits: number) => number} change */
 function withDigits(code, change) {
-  return code.replace(NUMBER_FORMAT, (_, before, comma = '', zeros = '', percent, after) => {
+  return code.replace(NUMBER_FORMAT, (_, before, whole, zeros = '', percent, after) => {
     const digits = change(zeros.length);
-    return `${before}${comma}0${digits ? `.${'0'.repeat(digits)}` : ''}${percent}${after}`;
+    return `${before}${whole}${digits ? `.${'0'.repeat(digits)}` : ''}${percent}${after}`;
   });
 }
 
@@ -125,6 +127,7 @@ function dateText(n, parts) {
   if (!date) return null;
   const two = (v) => String(v).padStart(2, '0');
   const words = {
+    aaa: '日月火水木金土'[weekdayOf(n)], aaaa: `${'日月火水木金土'[weekdayOf(n)]}曜日`,
     yyyy: String(date.year), yy: two(date.year % 100), m: String(date.month), mm: two(date.month), d: String(date.day), dd: two(date.day),
   };
   return parts.map((part) => words[part] ?? unquote(part)).join('');
@@ -181,10 +184,11 @@ function chooseFormat(current, typed) {
   return isDate(typed) && !isDate(current) ? typed : current; // 日付が大きな数に見えないように
 }
 
-/** 日付を読む式の表示形式。日付そのもの、日付に足し引きしたものは日付。日付どうしの引き算は日数なので、ふつうの数 */
+/** 日付を読む式の表示形式。日付そのもの、日付を作る関数、日付に足し引きしたものは日付。日付どうしの引き算は日数なので、ふつうの数 */
 function formulaFormat(sheet, tree) {
   const formatOf = (wrapped) => {
     const node = ungroup(wrapped);
+    if (node.type === 'call') return DATE_MAKERS.has(node.name) ? FORMATS.date : null;
     if (node.type === 'cell' && inTable(node.row, node.col)) {
       const target = node.sheet === null ? sheet : sheet.book.named(node.sheet);
       const format = target?.styleAt(node.row, node.col).format ?? null;

@@ -76,7 +76,6 @@ function explainError({ text, value, values, cause, from, loop, noSheet, reasons
   if (value === ERRORS.REF) return at(cause, `「${source}」は表の外です。使えるのは A1 から ${colName(MAX_COLS - 1)}${MAX_ROWS} までです`);
   if (cause.type === 'range') return at(cause, '範囲は、SUM(A1:B3) のように、まとめて計算する関数の括弧の中に、そのまま書きます');
   if (value === ERRORS.DIV) {
-    if (cause.name === 'MOD' || cause.name === 'FLOOR') return at(cause.args[1], '0で割っています。割る数を、0でない数にしてください');
     if (cause.name === 'AVERAGEIF') return at(cause, '条件に合う所に、平均する数がありません。条件と範囲を確かめてください');
     if (cause.type === 'call') return at(cause, '平均する数がありません。空のセルと、セルの中の文字は数えません');
     const divisor = ungroup(cause.right);
@@ -95,14 +94,39 @@ function explainError({ text, value, values, cause, from, loop, noSheet, reasons
     return at(bad, `${shown}数として読めないので、計算できません`);
   }
   if (value === ERRORS.NUM) {
-    if (cause.name === 'CEILING' || cause.name === 'FLOOR') return at(cause.args[1], 'プラスの数を、マイナスの基準で丸めることはできません。基準もプラスにしてください');
     const [a, b] = cause.op === '^' ? [cause.left, cause.right].map((part) => toNumber(values.get(part))) : [];
     if (a === 0 && b === 0) return at(cause, '0の0乗は、答えが決まっていません');
     if (a < 0 && !Number.isInteger(b)) return at(cause, 'マイナスの数を、小数で累乗しています。答えが、ふつうの数になりません');
     return at(cause, '答えが大きすぎます。扱えるのは、およそ 1.8E+308 までです');
   }
-  if (cause.type === 'call' && value === ERRORS.NAME) return at(cause, `「${cause.name}」という関数は、まだありません。使えるのは ${Object.keys(FUNCTIONS).join('、')} です`);
+  if (cause.type === 'call' && value === ERRORS.NAME) {
+    const near = similarFunctions(cause.name);
+    return at(cause, `「${shorten(cause.name)}」という関数は、まだありません。${near.length ? `近い名前には、${near.join('、')} があります` : 'つづりを確かめてください'}`);
+  }
   return at(cause, `「${source}」という名前はありません。文字として使うなら、"${source}" のように「"」で囲みます`);
+}
+
+/** つづりの近い関数。近い順に3つまで @param {string} name 大文字にそろえた名前 */
+function similarFunctions(name) {
+  const limit = Math.floor(name.length / 3);
+  return Object.keys(FUNCTIONS)
+    .filter((other) => Math.abs(other.length - name.length) <= limit)
+    .map((other) => ({ other, steps: spellingSteps(name, other) }))
+    .filter(({ steps }) => steps <= limit)
+    .sort((a, b) => a.steps - b.steps)
+    .slice(0, 3)
+    .map(({ other }) => other);
+}
+
+/** 1文字ずつ足す、消す、替えるを、何回すれば同じつづりになるか */
+function spellingSteps(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length];
 }
 
 /** $ を除いた番地。ほかのシートなら、名前を付ける */

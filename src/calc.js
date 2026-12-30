@@ -34,8 +34,8 @@ function ungroup(node) {
 }
 
 /**
- * 表の中のセルの値を読む。of は、名前で選んだほかのシートを読むもの。なければ、ほかのシートは読めない。memo は、表が変わるまで、作ったものを覚えておくもの
- * @typedef {((row: number, col: number) => Value) & { of?: (name: string) => ReadValue|null, memo?: (key: string, make: () => any) => any }} ReadValue
+ * 表の中のセルの値を読む。of は、名前で選んだほかのシートを読むもの。なければ、ほかのシートは読めない。memo は、表が変わるまで、作ったものを覚えておくもの。today は、今日の日付の番号
+ * @typedef {((row: number, col: number) => Value) & { of?: (name: string) => ReadValue|null, memo?: (key: string, make: () => any) => any, today?: () => number }} ReadValue
  */
 
 /** 番地か範囲が指すシートを読むもの @param {CellToken|RangeToken} ref @param {ReadValue} read @returns {ReadValue|null} シートがなければ null */

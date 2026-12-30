@@ -81,6 +81,10 @@ class Answers {
     this.changed = new Set();
     /** 探す関数が作った索引など。表が変わったら、全部捨てる @type {Map<string, any>} */
     this.memos = new Map();
+    /** TODAY の答え。計算の途中で日付が変わっても、どの式も同じ日になるように、ここに持つ */
+    this.today = todaySerial();
+    /** TODAY を使う式 @type {Set<number>} */
+    this.daily = new Set();
     for (const sheet of book.sheets) for (const [row, cells] of sheet.rows) for (const [col, cell] of cells) if (cell.formula) this.mark(sheet.keyOf(row, col), cell);
   }
 
@@ -93,6 +97,11 @@ class Answers {
   /** セルが変わったと知らせる。計算は、次に読まれるときにまとめてする @param {Cell|null} cell */
   mark(key, cell) {
     if (this.memos.size) this.memos.clear();
+    const today = this.daily.size ? todaySerial() : this.today;
+    if (today !== this.today) {
+      this.today = today;
+      for (const user of this.daily) this.changed.add(user);
+    }
     if (cell?.formula || this.formulas.size) this.changed.add(key);
   }
 
@@ -129,6 +138,7 @@ class Answers {
     const tree = parseFormula(formula, Infinity);
     const { cells, ranges } = readsOf(tree, sheet);
     this.formulas.set(key, { tree, cells, ranges });
+    for (const node of nodesIn(tree)) if (node.name === 'TODAY' && node.type === 'call') this.daily.add(key);
     this.formulaCols.set(key % MAX_COLS, (this.formulaCols.get(key % MAX_COLS) ?? 0) + 1);
     for (const cell of cells) {
       if (!this.users.has(cell)) this.users.set(cell, new Set());
@@ -148,6 +158,7 @@ class Answers {
     const old = this.formulas.get(key);
     if (!old) return;
     this.formulas.delete(key);
+    this.daily.delete(key);
     const left = this.formulaCols.get(key % MAX_COLS) - 1;
     if (left) this.formulaCols.set(key % MAX_COLS, left);
     else this.formulaCols.delete(key % MAX_COLS);

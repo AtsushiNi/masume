@@ -55,15 +55,14 @@ function toFormat(code) {
   if (showsDay(code)) {
     const date = main.text.replace(/"[^"]*"|[ymd]+/gi, (part) => (part.startsWith('"') ? part : part.toLowerCase()));
     if (readFormat(date)) return { format: date, isSame: !main.hasColor };
-    // 時刻はまだ出せないので、日付だけにする。元号や曜日は、ふつうの日付にする
+    // 時刻はまだ出せないので、日付だけにする。元号は、ふつうの日付にする
     const day = date.replace(/ *h.*$/i, '');
     return { format: readFormat(day)?.kind === 'date' ? day : FORMATS.date, isSame: false };
   }
   const sameMinus = !minus || (!minus.hasColor && minus.text.includes('-') && minus.text.replace('-', '') === main.text);
   const isSame = !main.hasColor && sameMinus && (!zero || (!zero.hasColor && zero.text === main.text)) && (!text || text.text.trim() === '@');
   if (readFormat(main.text)) return { format: main.text, isSame };
-  const near = main.text.replace('#,###', '#,##0'); // 0 のときに何も出さない形
-  return { format: readFormat(near) ? near : null, isSame: false };
+  return { format: null, isSame: false };
 }
 
 const HLS = 240; // 本家は、色合い、明るさ、鮮やかさを、240きざみの整数で数える

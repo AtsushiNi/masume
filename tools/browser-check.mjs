@@ -10,6 +10,7 @@ import { makeZip } from '../test/zip.mjs';
 // 本物のChromeを画面なしで動かし、キー操作と描画を確かめる（開発専用。完成品には入らない）
 // 使い方：node tools/browser-check.mjs　Chromeの場所が違うときは CHROME=/path/to/chrome を付ける
 // 本物のクリップボードには書かない。日本語変換は模擬なので、最後は人が確かめる
+const part=process.argv[2]; // 1 か 2 なら、その半分だけ。同時に動かすと、半分の時間で済む。なければ全部
 const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
@@ -132,6 +133,7 @@ const amounts=()=>ev(`Array.from({length:7},(_,i)=>__b.sheets[0].get(i+1,3))`);
 ok('場面：金額と合計',await amounts(),[57600,70000,30800,120000,42000,26000,346400]);await click(7,3);await shot('scene18-before');
 await click(1,1);await type('500');await key('Enter');ok('場面：単価を変えると、金額と合計が変わる',await amounts(),[60000,70000,30800,120000,42000,26000,348800]);await click(7,3);await shot('scene18-after');
 await key('z',4);ok('場面：取り消すと戻る',(await amounts()).at(-1),346400);
+if(part!=='2'){
 // 書式。道具の並びは 24-8 なので、命令で付ける
 {const style=(top,left,bottom,right,style)=>ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:${top},left:${left},bottom:${bottom},right:${right}},style:${JSON.stringify(style)}});__i.refresh()})()`);
 const at=(r,c)=>ev(`JSON.stringify(__b.sheets[0].styleAt(${r},${c}))`).then(JSON.parse);
@@ -389,6 +391,8 @@ await click(1,3);await pressAt('formula',300);await send('Input.imeSetCompositio
 await click(13,6);await send('Input.imeSetComposition',{text:'にし',selectionStart:2,selectionEnd:2});ok('セルの変換中も、バーにそろう',await both(),['にし','にし','editor']);await send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});ok('変換の取りやめ',[JSON.parse(await st()).mode,await bar()],[null,['G14','']]);
 await click(6,1);await pressAt('address');ok('番地を押しても、何も起きない',[await both(),JSON.parse(await st()).mode],[['','650','editor'],null]);
 while(JSON.parse(await st()).n>n0)await key('z',4)}
+}
+if(part!=='1'){
 // シートの見出し
 const tabs=()=>ev(`Array.from(document.querySelectorAll('#sheets [role=tab]'),t=>(t.getAttribute('aria-selected')==='true'?'*':'')+t.textContent)`);
 const at=async i=>JSON.parse(await ev(`JSON.stringify((({left,top,width,height})=>({x:left+width/2,y:top+height/2,w:width}))(document.querySelectorAll('#sheets [role=tab],#sheets>button')[${i}].getBoundingClientRect()))`));
@@ -636,4 +640,5 @@ const go=()=>__i.editor.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDow
 // 警告を出すと、画面なしのChromeは描画を止める。必ず最後に試す
 await key('ArrowRight',4);const u=JSON.parse(await st()).n;await clip('paste','1\t2');ok('はみ出す貼り付けは断る',JSON.parse(await st()).n,u);
 await ev(`(()=>{__s.selectLines('row',5);__i.spliceByKey(1)})()`);ok('はみ出す追加は断る',JSON.parse(await st()).n,u);
+}
 console.log('写真',D);console.log(bad?`NG ${bad}`:'ALL OK');p.kill();process.exit(bad?1:0);

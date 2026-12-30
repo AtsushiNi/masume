@@ -103,6 +103,14 @@ const COMMANDS = {
     return COMMANDS.setCells(book, { sheet: id, cells: sortedCells(sheet, range, col, descending) });
   },
 
+  /** もとの範囲（source）の続きで、range の残りを埋める。series が偽なら、写すだけ。できるかは fillProblem で、先に調べられる */
+  fill(book, { sheet: id, source, range, series = true }) {
+    const sheet = book.sheet(id);
+    const problem = fillProblem(sheet, source, range);
+    if (problem) throw new RangeError(problem);
+    return COMMANDS.setCells(book, { sheet: id, cells: filledCells(sheet, source, range, series) });
+  },
+
   // at は、足す所か消す所の最初の番号。restore は、元に戻すときだけ付く
   insertRows: (book, command) => splice(book, command, 'row', 1, 'deleteRows'),
   deleteRows: (book, command) => splice(book, command, 'row', -1, 'insertRows'),

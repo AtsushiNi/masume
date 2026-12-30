@@ -53,17 +53,18 @@
 - 37-7 済。道具の「並」で並べ替えができる。命令は `sortRows`（`range` は見出しを含まない）。範囲、見出し、合計の行の見つけ方は `sortPlan`、断る理由は `sortProblem`、ひとかたまりの表は `regionAt`（どれも `sort.js`、画面に触らない）。`regionAt` と `looksLikeHeader` は、フィルターとグラフでも使える
 - 37-8 済。命令 `fill`（`source` がもとの範囲、`range` は引っ張ったあとの全体、`series: false` なら写すだけ）で、続きの中身が入る。中身は `filledCells`、断る理由は `fillProblem`（`fill.js`、画面に触らない）。続く文字の一覧は `WORD_LISTS`
 - 37-9 済。選択枠の右下の角（`View.cornerOf`、`isCornerAt`）を引くと、中身が続く。引いている間は `Input.drag.source` がもとの範囲、`View.filling` が入る範囲で、放すと `Input.fill`。ダブルクリックの終わりの行は `fillEnd`（`fill.js`）。Ctrl/Cmd + D と R は `Input.fillByKey`。ドラッグを始めるのは `Input.startDrag` で、端での送りも付いてくる
-- 37-10 済。グラフと図形の土台。並びは `sheet.floats`（後ろから順。書き換えず、差し替える）で、命令は `addFloat`、`setFloat`（`change` は変える項目だけ）、`deleteFloat`、`orderFloat`。場所と大きさの計算は `floats.js`（画面に触らない）、描くのは `View.drawFloats`、操作は `Input` の「浮かぶもの」。種類を足すときは `FLOAT_KINDS` に、名前、一番小さい大きさ、描き方を書き、`Input.addFloat({ kind, w, h, … })` で置く。四角（`rect`）は、試験用の飾りのないもので、ボタンはまだない。保存では「入らないもの」として知らせる
-- 37-11 済。道具の「グラフ」でグラフができる。読む所は `float.refs` に、式と同じ文字（`=D2:D7`）で持つ。行と列、シートの操作、切り取りで直すのは `rewriteFloat`（`floats.js`）と `Book.changedFloats`。選んだ所から読む所を決めるのは `chartPlan`、数と題は `chartData`、目盛りは `chartScale`（`chart.js`、画面に触らない）。描くのは `paintChart`（`chart-paint.js`）で、目盛りは `paintAxes`、棒は `paintBars` と `paintBar`。動きは `View.chartLook` が、前の形といまの形の間を作る。マウスを乗せる所は、描いたときに返る `marks`。
-- 37-12 済。グラフの種類は `float.type`（`bar`、`line`、`pie`。名前は `CHART_TYPES`）。道具の「グラフ」は、グラフを選んでいれば種類を替え、いなければ新しく作る（`Input.openCharts`）。右クリックでも替えられる。円の切り方は `pieSlices`、できない理由は `pieProblem`（`chart.js`）、描くのは `paintLines` と `paintPie`。楕円に沿う筆は `paintBrushArc`（`scenery.js`）で、丸い図形にも使える
+- 37-10 済。グラフと図形の土台。並びは `sheet.floats`（後ろから順。書き換えず、差し替える）で、命令は `addFloat`、`setFloat`（`change` は変える項目だけ）、`deleteFloat`、`orderFloat`。場所と大きさの計算は `floats.js`（画面に触らない）、描くのは `View.drawFloats`、操作は `Input` の「浮かぶもの」。種類を足すときは `FLOAT_KINDS` に、名前、一番小さい大きさ、描き方を書き、`Input.addFloat({ kind, w, h, … })` で置く。保存では「入らないもの」として知らせる
+- 37-11 済。道具の「図」でグラフができる。読む所は `float.refs` に、式と同じ文字（`=D2:D7`）で持つ。行と列、シートの操作、切り取りで直すのは `rewriteFloat`（`floats.js`）と `Book.changedFloats`。選んだ所から読む所を決めるのは `chartPlan`、数と題は `chartData`、目盛りは `chartScale`（`chart.js`、画面に触らない）。描くのは `paintChart`（`chart-paint.js`）で、目盛りは `paintAxes`、棒は `paintBars` と `paintBar`。動きは `View.chartLook` が、前の形といまの形の間を作る。マウスを乗せる所は、描いたときに返る `marks`。
+- 37-12 済。グラフの種類は `float.type`（`bar`、`line`、`pie`。名前は `CHART_TYPES`）。道具の「図」は、グラフを選んでいれば設定、いなければ新しく作る（`Input.openFigures`）。右クリックでも替えられる。円の切り方は `pieSlices`、できない理由は `pieProblem`（`chart.js`）、描くのは `paintLines` と `paintPie`。楕円に沿う筆は `paintBrushArc`（`scenery.js`）で、丸い図形にも使える
 - 37-13 済。デザインは `float.design`（`fude`、`sumi`、`chiyo`、`plain`、`night`。名前は `DESIGNS`、読むのは `designOf`。なければ筆）。色は `designTheme(THEME, design)` で替え（夜だけが違う。色は `style.css` の `--night-…`）、棒は `paintBar`、柄は `paintPattern`、選ぶときの絵は `paintSample`（どれも `designs.js`、画面に触らない）。選ぶメニューは `Input.openDesigns(float, x, y)` で、図形にもそのまま使える。題は `float.title`（なければ自動）。題と範囲を打つ箱は `Input.editChart` と `Notice.form`、打った番地を読むのは `typedRefs`（`chart.js`）
+- 37-14 済。図形は `shapes.js`（画面に触らない）。種類は `SHAPES`（`rect`、`oval`、`line`、`arrow`、`balloon`）で、`FLOAT_KINDS` にも同じ名前で入る。設定は `text`、`stroke`、`fill`（`'none'` なら塗らない）、`design`、線の向きの `flipX` と `flipY`。線は `w` か `h` が 0 になることがある。端を引いた形は `stretchedLine`、つかむ角は `handleOf`、押せる所は種類ごとの `isHit`。足すのも設定も、道具の「図」（`data-tool="chart"`、`Input.openFigures`）。文字を打つ欄は `Note`（`view.js`、`#note`）で、`Input.commit` が一緒に終える。幅で折り返す `wrapText` は、セルの折り返し（37-16）にも使える
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-14 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-15 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -133,8 +134,8 @@
 - 人が確かめること（37日目）：選択枠の角が、つかみやすい大きさか。Ctrl/Cmd + D と R が、ブラウザのブックマークや読み直しに取られないか
 - 人が確かめること（37日目）：オートフィルで、数の文字、月末の日付、差のそろわない数の続きが、本家と同じになるか
 - 人が確かめること（37日目）：グラフ（棒、折れ線、円）の見た目と動きが、5つのデザインとも見本と合うか。いろいろな表で、選んだ所から思ったとおりのグラフになるか
-- 道具の並びは、幅1000ピクセルの窓でほぼいっぱい。あと1つか2つしか増やせない。37-14 からあとのボタンは、まとめるか、2段にするかを決める必要がある
-- 線と矢印（37-14）は、左上から右下でない向きも要る。`w` と `h` はいつも正の数なので、向きは別の設定で持つ。押せる所も、いまは四角の全体
+- 道具の並びは、幅1000ピクセルの窓でほぼいっぱい（空きは約27ピクセル）。足せるのは、短いボタンがあと1つ。37-15 からのボタンは、まとめるか、2段にするかを決める必要がある
+- 人が確かめること（37日目）：図形の文字を、日本語変換で打てるか。Mac の Option + Enter と、Windows の Alt + Enter で改行できるか
 - 人が確かめること（37日目）：並べ替えで、式の番地と罫線が、本家と同じになるか
 - 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか。ますめで保存したファイルを本物のExcelで開いて、直す案内が出ず、答え、色、列幅が合うか（XLOOKUP や LET の式も）
 - 画面なしのChromeは、警告（alert）を出したあと描画を止める。アプリの不具合ではない

@@ -22,6 +22,7 @@
   --night-ink: #f2f2f4;
   --night-ink-soft: #bcc3cf;
   --night-grid: #3b4454;
+  --night-pen: #56647c; /* 白い表の上に引く、線と矢印 */
   --night-hues: #4a8fd0, #c4902a, #c04f80, #4fb47e, #d9702f, #8d7bdc;
   --font: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", sans-serif;
   --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
@@ -139,6 +140,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 }
 
 #editor.editing { color: var(--ink); caret-color: var(--ink); background: var(--paper); pointer-events: auto; box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* 図形の文字を打つ欄 */
+#note { position: fixed; box-sizing: border-box; margin: 0; border: 0; border-radius: 0; padding: 6px 10px; outline: 0; resize: none; font: var(--size)/20px var(--font); text-align: center; color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* 一番下の、シートの見出し */
 #sheets {

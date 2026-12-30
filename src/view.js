@@ -11,7 +11,7 @@ function readTheme() {
     accent: read('accent'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
     wash: read('wash'), veil: read('veil'), season: document.documentElement.dataset.season,
     sceneFull: parseFloat(read('scene-full')), sceneSlim: parseFloat(read('scene-slim')),
-    inks: colors('inks'), fills: colors('fills'), hues: read('hues').split(/\s*,\s*/), night: { paper: read('night-paper'), ink: read('night-ink'), inkSoft: read('night-ink-soft'), grid: read('night-grid'), line: read('night-paper'), accent: read('night-accent'), hues: read('night-hues').split(/\s*,\s*/) }, mincho: read('mincho'),
+    inks: colors('inks'), fills: colors('fills'), hues: read('hues').split(/\s*,\s*/), night: { paper: read('night-paper'), ink: read('night-ink'), inkSoft: read('night-ink-soft'), grid: read('night-grid'), line: read('night-paper'), pen: read('night-pen'), accent: read('night-accent'), hues: read('night-hues').split(/\s*,\s*/) }, mincho: read('mincho'),
     font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
     pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
   };
@@ -510,8 +510,8 @@ class View {
     if (!this.inBody(x, y)) return null;
     const picked = this.pickedFloat;
     if (picked) {
-      const { x: left, y: top, w, h } = this.floatArea(picked);
-      if (Math.abs(x - left - w) <= HANDLE && Math.abs(y - top - h) <= HANDLE) return { float: picked, isCorner: true };
+      const handle = handleOf(this.floatArea(picked), picked);
+      if (Math.abs(x - handle.x) <= HANDLE && Math.abs(y - handle.y) <= HANDLE) return { float: picked, isCorner: true };
     }
     const at = this.sheetPoint(x, y);
     const float = floatAt(this.sheet, at.x, at.y);
@@ -532,8 +532,9 @@ class View {
     for (const saved of sheet.floats) {
       const float = floating?.id === saved.id ? { ...saved, ...floating } : saved;
       const box = this.floatArea(float);
-      if (float.id === picked) frame = box;
-      if (box.x >= right || box.y >= bottom || box.x + box.w <= HEAD_W || box.y + box.h <= bodyTop) {
+      if (float.id === picked) frame = { ...box, handle: handleOf(box, float), float };
+      const over = 24; // 吹き出しのしっぽや、筆のはみ出し
+      if (box.x - over >= right || box.y - over >= bottom || box.x + box.w + over <= HEAD_W || box.y + box.h + over <= bodyTop) {
         this.charts.delete(float.id); // 次に見えたときは、いまの数から
         continue;
       }
@@ -545,13 +546,13 @@ class View {
     }
     // 選んだ印は、ほかのものに隠れていても見える
     if (frame) {
-      const { x, y, w, h } = frame;
+      const { x, y, w, h, handle, float: { flipX, flipY } } = frame;
       g.strokeStyle = g.fillStyle = THEME.accent;
       g.lineWidth = 1;
       g.setLineDash([4, 3]);
       g.strokeRect(x - 3.5, y - 3.5, w + 7, h + 7);
       g.setLineDash([]);
-      g.fillRect(x + w - 1, y + h - 1, 10, 10);
+      g.fillRect(handle.x - (flipX ? 9 : 1), handle.y - (flipY ? 9 : 1), 10, 10);
     }
     g.restore();
   }
@@ -617,7 +618,14 @@ class View {
     const { x, y } = fits
       ? this.sheetPoint(cell.x + cell.w + 20, cell.y)
       : this.sheetPoint(Math.max(HEAD_W + 12, (HEAD_W + endX - w) / 2), Math.max(this.bodyTop + 12, (this.bodyTop + endY - h) / 2));
-    return floatPlace(this.sheet, { x, y, w, h });
+    // 前に置いたものと、ぴったり重ねない
+    const isTaken = (by) => this.sheet.floats.some((float) => {
+      const box = floatBox(this.sheet, float);
+      return Math.abs(box.x - x - by) < 2 && Math.abs(box.y - y - by) < 2;
+    });
+    let by = 0;
+    while (isTaken(by)) by += 20;
+    return floatPlace(this.sheet, { x: x + by, y: y + by, w, h });
   }
 
   /** 範囲を、破線で囲む。コピー中と、引っ張っている間 */
@@ -718,15 +726,15 @@ class View {
   }
 }
 
-/** グラフのデザインの、小さな絵 */
-function designPicture(design) {
+/** グラフと図形の、小さな絵 @param {Float} float */
+function designPicture(design, float) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sample';
   const scale = Math.max(2, devicePixelRatio);
   [canvas.width, canvas.height] = SAMPLE.map((n) => n * scale);
   const g = canvas.getContext('2d');
   g.scale(scale, scale);
-  paintSample(g, design, THEME);
+  paintSample(g, design, THEME, float);
   return canvas;
 }
 
@@ -794,6 +802,55 @@ class Toolbar {
     buttons.fill.firstChild.style.background = fill ?? '';
     buttons.lines.firstChild.style.background = readLine(pen).color ?? THEME.ink;
     buttons.format.textContent = formatChoice(format)?.name ?? 'そのほか';
+  }
+}
+
+/** 図形の文字を打つ欄。図形の上に重ねる。Enter で決め、Alt/Option か Shift と Enter で改行する */
+class Note {
+  /** @param {HTMLTextAreaElement} element */
+  constructor(element) {
+    this.element = element;
+    /** @type {Shape|null} 打っている図形 */
+    this.shape = null;
+    element.maxLength = MAX_SHAPE_TEXT;
+    element.addEventListener('blur', () => document.hasFocus() && this.done());
+    element.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 変換中の Enter は、確定に使う
+      if (e.key === 'Escape') this.done(false);
+      else if (e.key === 'Enter' && e.altKey) element.setRangeText('\n', element.selectionStart, element.selectionEnd, 'end'); // Alt では、改行が入らない
+      else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') this.done();
+      else return;
+      e.preventDefault();
+    });
+  }
+
+  /** 打っている間だけ、その欄 */
+  get field() {
+    return this.shape && this.element;
+  }
+
+  /** @param {Shape} shape @param {(text: string) => void} written 終えたとき。やめたら、元の文字を渡す */
+  open(shape, written) {
+    this.shape = shape;
+    this.written = written;
+    this.element.value = shape.text ?? '';
+    this.element.hidden = false;
+    this.element.focus({ preventScroll: true });
+    this.element.select();
+  }
+
+  /** 図形と一緒に動く。表の外の分は切る @param {Box} box @param {{ left: number, top: number, right: number, bottom: number }} room */
+  place({ x, y, w, h }, room) {
+    const inset = [room.top - y, x + w - room.right, y + h - room.bottom, room.left - x].map((n) => `${Math.max(0, n)}px`);
+    Object.assign(this.element.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, clipPath: `inset(${inset.join(' ')})` });
+  }
+
+  done(keeps = true) {
+    const { shape, element } = this;
+    if (!shape) return;
+    this.shape = null; // 欄を隠すと blur が届くので、先に終える
+    element.hidden = true;
+    this.written(keeps ? element.value : shape.text ?? '');
   }
 }
 

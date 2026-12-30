@@ -83,10 +83,18 @@ function paintBar(g, x, width, from, to, { design, color, seed, pattern = 0 }) {
 
 const SAMPLE = [54, 32]; // メニューに出す絵の、幅と高さ
 
-/** デザインを選ぶときの、小さな絵。棒を3本 */
-function paintSample(g, design, theme) {
+/** デザインか図形を選ぶときの、小さな絵。グラフなら棒を3本、図形ならその形 @param {Float} float */
+function paintSample(g, design, theme, float) {
   const { paper, accent } = designTheme(theme, design);
   const [w, h] = SAMPLE;
+  if (float.kind !== 'chart') {
+    const tall = isLineShape(float) ? 0 : 20;
+    const place = { x: 7, y: (h - tall) / 2 - (float.kind === 'balloon' ? 4 : 0), w: w - 14, h: tall };
+    g.scale(0.8, 0.8); // 線と、吹き出しのしっぽも収まるように
+    g.translate(w * 0.125, h * 0.125);
+    paintShape(g, place, { id: 1, kind: float.kind, design, stroke: float.stroke, fill: float.fill }, theme);
+    return;
+  }
   g.fillStyle = paper;
   g.fillRect(0, 0, w, h);
   [15, 23, 11].forEach((tall, i) => paintBar(g, 12 + i * 15, 11, h - 4, h - 4 - tall, { design, color: accent, seed: i + 3 }));

@@ -37,6 +37,10 @@ function sheetKey(e) {
   return step ?? (e.altKey ? { ArrowDown: 1, ArrowUp: -1 }[e.key] : 0) ?? 0;
 }
 
+// 図形の色の選択肢。null は、デザインの色
+const shapeInks = () => [{ label: '自動', color: null }, ...THEME.inks];
+const shapeFills = () => [{ label: '自動', color: null }, { label: 'なし', color: 'none' }, ...THEME.fills];
+
 /**
  * キー操作、マウス、文字の入力。
  * 入力欄は常に選んだセルの上にあり、打ち始めたときだけ見える。
@@ -44,8 +48,8 @@ function sheetKey(e) {
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection });
+  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -74,7 +78,7 @@ class Input {
         other.value = field.value;
       });
       field.addEventListener('blur', (e) => {
-        if (e.relatedTarget === other) return; // もう一方の欄で、編集を続ける
+        if (e.relatedTarget === other || e.relatedTarget === note.element) return; // もう一方の欄か、図形の文字の欄で続ける
         this.commit();
         setTimeout(() => document.hasFocus() && this.refocus());
       });
@@ -160,7 +164,7 @@ class Input {
 
   /** 打つ所へフォーカスを戻す。シートの名前を打っている間は、その欄 */
   refocus() {
-    (this.tabs.naming?.field ?? this.field).focus({ preventScroll: true });
+    (this.tabs.naming?.field ?? this.note.field ?? this.field).focus({ preventScroll: true });
   }
 
   // ---- 文字の入力 ----
@@ -205,6 +209,7 @@ class Input {
 
   /** @returns {boolean} 式が読めず、編集を続けるときは false */
   commit() {
+    this.note.done();
     if (!this.mode) return true;
     const text = this.field.value;
     // 開いて閉じただけなら変えない（文字の "480" が数値になるのを防ぐ）
@@ -546,7 +551,9 @@ class Input {
   }
 
   onDouble(e) {
-    if (this.view.floatAt(e.clientX, e.clientY)) return;
+    const held = this.view.floatAt(e.clientX, e.clientY);
+    if (held && held.float.kind !== 'chart' && !isLineShape(held.float) && !held.isCorner) return this.writeShape(held.float);
+    if (held) return;
     if (!this.mode && this.view.isCornerAt(e.clientX, e.clientY)) return this.fillDown();
     if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
     const grip = this.view.gripAt(e.clientX, e.clientY);
@@ -625,13 +632,68 @@ class Input {
     this.pick(this.sheet.floats.at(-1).id);
   }
 
-  /** 種類を選ぶ。グラフを選んでいればその種類を替え、いなければ、選んだ数のグラフを作る */
-  openCharts(x, y) {
+  /** 選んでいるものの設定。何も選んでいなければ、選んだ数のグラフか、図形を足す */
+  openFigures(x, y) {
     const { pickedFloat } = this.view;
-    const chart = pickedFloat?.kind === 'chart' ? pickedFloat : null;
-    if (!chart) this.pick(null);
     this.openTool = 'chart';
-    this.menu.open('グラフ', this.chartItems(chart, x, y), x, y, Math.max(0, Object.keys(CHART_TYPES).indexOf(chart?.type)));
+    if (!pickedFloat) return this.openAdding(x, y);
+    const items = [...this.floatItems(pickedFloat, x, y), { label: 'グラフか図形を足す…', run: () => this.openAdding(x, y) }];
+    this.menu.open('グラフと図形', items, x, y, Math.max(0, items.findIndex(({ checked }) => checked)));
+  }
+
+  /** 足すものを選ぶ */
+  openAdding(x, y) {
+    this.pick(null);
+    const shapes = Object.entries(SHAPES).map(([kind, { label }]) => ({ label, picture: designPicture('fude', { kind }), run: () => this.addShape(kind) }));
+    this.menu.open('グラフと図形を足す', [...this.chartItems(null, x, y), ...shapes], x, y, 0);
+  }
+
+  /** 種類ごとの設定の項目 @param {Float} float */
+  floatItems(float, x, y) {
+    return float.kind === 'chart' ? this.chartItems(float, x, y) : this.shapeItems(float, x, y);
+  }
+
+  /** @param {keyof SHAPES} kind */
+  addShape(kind) {
+    const { w, h } = SHAPES[kind];
+    this.addFloat({ kind, w, h });
+  }
+
+  /** @param {Shape} shape */
+  shapeItems(shape, x, y) {
+    const colorName = (colors, color) => colors.find((each) => each.color === color)?.label ?? 'そのほか';
+    const { stroke = null, fill = null } = shape;
+    const design = { label: `デザイン：${DESIGNS[designOf(shape)]}…`, run: () => this.openDesigns(shape, x, y) };
+    const line = { label: `線の色：${colorName(shapeInks(), stroke)}…`, color: stroke, run: () => this.openShapeColors(shape, 'stroke', x, y) };
+    if (isLineShape(shape)) return [design, line];
+    return [
+      { label: shape.text ? '文字を直す' : '文字を書く', run: () => this.writeShape(shape) },
+      design,
+      line,
+      { label: `塗り：${colorName(shapeFills(), fill)}…`, color: fill === 'none' ? null : fill, run: () => this.openShapeColors(shape, 'fill', x, y) },
+    ];
+  }
+
+  /** @param {Shape} shape @param {'stroke'|'fill'} part */
+  openShapeColors(shape, part, x, y) {
+    const now = shape[part] ?? null;
+    const items = (part === 'stroke' ? shapeInks() : shapeFills()).map(({ label, color }) => ({
+      label, color: color === 'none' ? null : color, checked: color === now, run: () => this.changeFloat({ id: shape.id, [part]: color ?? undefined }),
+    }));
+    this.menu.open(part === 'stroke' ? '線の色' : '塗り', items, x, y, items.findIndex(({ checked }) => checked));
+  }
+
+  /** 図形の上で、文字を打つ @param {Shape} shape */
+  writeShape(shape) {
+    this.view.picked = shape.id;
+    this.view.revealFloat(shape);
+    this.refresh();
+    this.note.open(shape, (text) => {
+      if (text !== (shape.text ?? '')) this.changeFloat({ id: shape.id, text: text.trim() ? text : undefined });
+      else this.refresh();
+      this.refocus();
+    });
+    this.place();
   }
 
   /** @param {Chart|null} chart なければ、新しく作る。x と y は、次のメニューを出す場所 */
@@ -651,10 +713,10 @@ class Input {
     const names = Object.keys(DESIGNS);
     const choose = (design) => {
       if (design === now) return;
-      this.view.introduce(float.id);
+      if (float.kind === 'chart') this.view.introduce(float.id);
       this.changeFloat({ id: float.id, design });
     };
-    this.menu.open('デザイン', names.map((name) => ({ label: DESIGNS[name], picture: designPicture(name), checked: name === now, run: () => choose(name) })), x, y, names.indexOf(now));
+    this.menu.open('デザイン', names.map((name) => ({ label: DESIGNS[name], picture: designPicture(name, float), checked: name === now, run: () => choose(name) })), x, y, names.indexOf(now));
   }
 
   /** 題と、読む所を直す。題を空にすると、見出しから作る題に戻る @param {Chart} chart */
@@ -730,7 +792,8 @@ class Input {
   holdFloat({ float, isCorner }, e) {
     const { x, y, w, h } = floatBox(this.sheet, float);
     const at = this.view.sheetPoint(e.clientX, e.clientY);
-    const slip = isCorner ? { x: x + w - at.x, y: y + h - at.y } : { x: x - at.x, y: y - at.y };
+    const handle = handleOf({ x, y, w, h }, float);
+    const slip = isCorner ? { x: handle.x - at.x, y: handle.y - at.y } : { x: x - at.x, y: y - at.y };
     this.startDrag({ x: e.clientX, y: e.clientY, head: null, float, isCorner, slip });
   }
 
@@ -746,6 +809,11 @@ class Input {
     const at = view.sheetPoint(x, y);
     const [left, top] = [at.x + slip.x, at.y + slip.y];
     const box = floatBox(sheet, float);
+    if (isCorner && isLineShape(float)) {
+      const line = stretchedLine(sheet, float, left, top);
+      if (line) view.floating = { id, ...line };
+      return this.refresh();
+    }
     view.floating = isCorner
       ? { id, place, ...floatSize(sheet, float, left - box.x, top - box.y) }
       : { id, place: floatPlace(sheet, { x: left, y: top, w, h }), w, h };
@@ -757,6 +825,10 @@ class Input {
     if (e.key === 'Delete' || e.key === 'Backspace') {
       this.endDrag();
       this.deleteFloat(this.view.picked);
+      return true;
+    }
+    if (e.key === 'F2' && this.view.pickedFloat.kind !== 'chart' && !isLineShape(this.view.pickedFloat)) {
+      this.writeShape(this.view.pickedFloat);
       return true;
     }
     if (e.key === 'Escape') {
@@ -782,7 +854,7 @@ class Input {
     this.refresh();
     this.openTool = null;
     this.menu.open('グラフと図形', [
-      ...(float.kind === 'chart' ? this.chartItems(float, x, y) : []),
+      ...this.floatItems(float, x, y),
       ...(at < last ? [{ label: '一番前へ', run: order(last) }, { label: '1つ前へ', run: order(at + 1) }] : []),
       ...(at > 0 ? [{ label: '1つ後ろへ', run: order(at - 1) }, { label: '一番後ろへ', run: order(0) }] : []),
       { label: '削除', run: () => this.deleteFloat(id) },
@@ -951,7 +1023,12 @@ class Input {
   /** 書式の道具を使う。いまの状態は、入力するセルで決める。x と y は、メニューを出す場所 */
   useTool(tool, x, y) {
     if (!this.commit()) return;
-    if (tool === 'chart') return this.openCharts(x, y);
+    if (tool === 'chart') return this.openFigures(x, y);
+    const { pickedFloat } = this.view;
+    if (pickedFloat && pickedFloat.kind !== 'chart' && (tool === 'lines' || (tool === 'fill' && !isLineShape(pickedFloat)))) {
+      this.openTool = tool;
+      return this.openShapeColors(pickedFloat, tool === 'fill' ? 'fill' : 'stroke', x, y);
+    }
     this.view.picked = null; // 変わるのはセルの書式
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
@@ -1063,7 +1140,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフ…' };
+    const labels = { bold: '太字', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 
@@ -1188,6 +1265,7 @@ class Input {
     Object.assign(this.editor.style, {
       left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
+    if (this.note.shape) this.note.place(this.view.floatArea(this.note.shape), { left: HEAD_W, top: bodyTop, right: clientWidth, bottom });
     this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${this.sheet.textAt(row, col)}`);
     this.tree.avoid(x + w / 2, clientWidth);
     if (!this.message.hidden) {

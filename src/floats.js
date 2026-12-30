@@ -8,25 +8,12 @@
  * @typedef {{ id: number, kind: string, place: FloatPlace, w: number, h: number, design?: string }} Float
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  *
- * 種類ごとの決まり。least は、一番小さいときの幅と高さ。check は、種類ごとの設定を確かめる。paint は、画面の四角に描く（look は、View が用意するもの）
- * @typedef {{ name: string, least: [number, number], check?: (float: Float) => void, paint: (g: CanvasRenderingContext2D, box: Box, float: Float, theme: object, look?: any) => any }} FloatKind
+ * 種類ごとの決まり。least は、一番小さいときの幅と高さ。check は、種類ごとの設定を確かめる。paint は、画面の四角に描く（look は、View が用意するもの）。isHit は、押した所がその上か。なければ、四角の中の全部
+ * @typedef {{ name: string, least: [number, number], check?: (float: Float) => void, paint: (g: CanvasRenderingContext2D, box: Box, float: Float, theme: object, look?: any) => any, isHit?: (box: Box, float: Float, x: number, y: number) => boolean }} FloatKind
  */
 
 /** @type {Record<string, FloatKind>} */
-const FLOAT_KINDS = {
-  // 図形の、いちばん簡単なもの。筆などの見た目は 37-14 で付ける
-  rect: {
-    name: '図形',
-    least: [70, 36],
-    paint(g, { x, y, w, h }, float, theme) {
-      g.fillStyle = theme.paper;
-      g.fillRect(x, y, w, h);
-      g.strokeStyle = theme.accent;
-      g.lineWidth = 2;
-      g.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    },
-  },
-};
+const FLOAT_KINDS = {}; // 中身は、chart-paint.js と shapes.js が足す
 
 const MAX_FLOAT = 4000; // 一番大きいときの、幅と高さ
 
@@ -61,6 +48,8 @@ function floatSize(sheet, float, w, h) {
 function floatAt(sheet, x, y) {
   return sheet.floats.findLast((float) => {
     const box = floatBox(sheet, float);
+    const { isHit } = FLOAT_KINDS[float.kind];
+    if (isHit) return isHit(box, float, x, y);
     return x >= box.x && y >= box.y && x < box.x + box.w && y < box.y + box.h;
   }) ?? null;
 }

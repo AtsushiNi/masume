@@ -207,6 +207,7 @@ class XlsxCells {
     const lastCol = this.readCells(sheet, childNamed(doc.documentElement, 'sheetData'));
     this.readMerges(sheet, childNamed(doc.documentElement, 'mergeCells'));
     this.readRules(sheet, doc.documentElement);
+    this.readFrozen(sheet, doc.documentElement);
     for (const thing of await this.skippedIn(doc.documentElement, path)) this.lost.push(`${thing}（シート「${sheet.name}」）`);
     const cut = { sheet: sheet.name, rows: Math.max(0, sieve.lastCut - MAX_ROWS), cols: Math.max(0, lastCol + 1 - MAX_COLS) };
     if (cut.rows || cut.cols) this.cuts.push(cut);
@@ -254,12 +255,23 @@ class XlsxCells {
     sheet.rules = Object.freeze(found.sort(([a], [b]) => a - b).map(([, rule]) => checkedRule(rule)));
   }
 
+  /** 見出しの固定。固定したときに下へ送ってあった表では、隠れていた上の行も、固定した所に入れる @param {Sheet} sheet @param {Element} root */
+  readFrozen(sheet, root) {
+    const view = elements(root, 'sheetView')[0];
+    const pane = view && childNamed(view, 'pane');
+    if (!/^frozen/.test(pane?.getAttribute('state') ?? '')) return;
+    const [, letters = 'A', number = '1'] = /^([A-Z]+)(\d+)$/.exec(view.getAttribute('topLeftCell') ?? '') ?? [];
+    const size = (name) => Math.trunc(Number(pane.getAttribute(name)) || 0);
+    const [rows, cols] = [size('ySplit'), size('xSplit')];
+    const frozen = { rows: rows && rows + Number(number) - 1, cols: cols && cols + colIndex(letters) };
+    if (inTable(frozen.rows, frozen.cols)) sheet.frozen = checkedFrozen(frozen);
+  }
+
   /** シートにあるもののうち、読まないもの @param {Element} root @returns {Promise<Set<string>>} */
   async skippedIn(root, path) {
     const { xlsx } = this;
     const found = new Set();
     for (const { localName } of root.children) if (SKIPPED[localName]) found.add(SKIPPED[localName]);
-    if (elements(root, 'pane').some((pane) => /^frozen/.test(pane.getAttribute('state') ?? ''))) found.add('ウィンドウ枠の固定');
     if (elements(root, 'sparklineGroup').length) found.add('スパークライン');
     for (const { type, path: part } of (await xlsx.links(path)).values()) {
       if (SKIPPED_PARTS[type]) found.add(SKIPPED_PARTS[type]);

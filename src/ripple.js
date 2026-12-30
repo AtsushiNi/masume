@@ -9,27 +9,29 @@ const MAX_STEP = 3; // これより先は、3段目と同時に動かす
  * @typedef {{ step: number, from: number|null, was: Look }} Moving
  */
 
-/** 範囲の中の、いまの値と書式。変える前に取っておく @param {Range} range @returns {Map<number, Look>} */
-function looksIn(sheet, range) {
+/** 範囲の中の、いまの値と書式。変える前に取っておく @param {Range|Range[]} ranges 重ならないこと @returns {Map<number, Look>} */
+function looksIn(sheet, ranges) {
   const looks = new Map();
-  for (const [row, col] of sheet.cellsIn(range)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: lookAt(sheet, row, col) });
+  for (const range of [ranges].flat()) for (const [row, col] of sheet.cellsIn(range)) looks.set(keyOf(row, col), { value: sheet.get(row, col), style: lookAt(sheet, row, col) });
   return looks;
 }
 
 /**
  * 変わったセルが動く順番。読んでいるセルが全部動いたあとに、自分が動く
- * @param {Range} range 見えている範囲 @param {Map<number, Look>} before 変える前の looksIn @param {Iterable<number>} typed じかに変えたセル
+ * @param {Range|Range[]} ranges 見えている範囲 @param {Map<number, Look>} before 変える前の looksIn @param {Iterable<number>} typed じかに変えたセル
  * @returns {Map<number, Moving>|null} 変わったセルがないか、多すぎれば null
  */
-function rippleOf(sheet, range, before, typed) {
+function rippleOf(sheet, ranges, before, typed) {
   const changed = new Map();
   const compare = (key, was, value) => {
     if (was.value !== value) changed.set(key, was);
     return changed.size <= MAX_MOVING;
   };
-  for (const [row, col] of sheet.cellsIn(range)) {
-    const key = keyOf(row, col);
-    if (!compare(key, before.get(key) ?? { value: null, style: lookAt(sheet, row, col) }, sheet.get(row, col))) return null;
+  for (const range of [ranges].flat()) {
+    for (const [row, col] of sheet.cellsIn(range)) {
+      const key = keyOf(row, col);
+      if (!compare(key, before.get(key) ?? { value: null, style: lookAt(sheet, row, col) }, sheet.get(row, col))) return null;
+    }
   }
   for (const [key, was] of before) {
     const [row, col] = [Math.floor(key / MAX_COLS), key % MAX_COLS];

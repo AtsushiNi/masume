@@ -61,6 +61,13 @@ function numberIn(value, format, fits) {
   return look && fits(look.text) ? look : null;
 }
 
+const FREEZE_ROOM = 80; // 固定した所のほかに、最低でも空けておく幅と高さ
+
+/**
+ * 見出しを固定したときに、画面を分ける枠。固定しなければ1つ。中では、全部のセルが同じだけ送られている（by）
+ * @typedef {{ left: number, top: number, right: number, bottom: number, by: { left: number, top: number }, seen: Range }} Pane 位置は、画面の左上から数える。seen は、見えているセル
+ */
+
 /** 表をCanvasに描く。見えているセルだけを描く */
 class View {
   constructor({ scroller, space, canvas }, sheet, selection, motion) {
@@ -78,6 +85,8 @@ class View {
     this.charts = new Map();
     this.isCharting = false; // まだ動いているグラフがあるか
     this.space = space;
+    this.pane = null; // 描いている途中の枠。描いていなければ null @type {Pane|null}
+    this.fullTop = 0; // 風景が一番高いときの、表の始まり
     this.framed = null; // 筆で囲んだ範囲
     this.framedAt = -Infinity; // 囲みを変えた時刻
     this.strokeFrom = -Infinity; // 筆を引き始めた時刻
@@ -112,11 +121,60 @@ class View {
   /** スクロールできる広さを、表の大きさに合わせる */
   layout() {
     this.top = this.scroller.offsetTop; // 上に、風景、道具、数式バーがある
+    this.fullTop = Math.max(this.fullTop, this.top);
+    this.layoutFrozen();
     const width = HEAD_W + this.sheet.colInfo.total;
     const height = HEAD_H + this.sheet.rowInfo.total;
     if (this.width === width && this.height === height) return;
     Object.assign(this, { width, height });
     Object.assign(this.space.style, { width: `${width}px`, height: `${height}px` });
+  }
+
+  /** いま効いている固定と、その大きさ。窓が小さくて入りきらない向きは、送れなくなるので固定しない */
+  layoutFrozen() {
+    const { rows, cols } = this.sheet.frozen;
+    const { w, h } = this.frozenSize(this.sheet.frozen);
+    const fits = this.frozenFits(this.sheet.frozen);
+    this.frozen = { rows: fits.rows ? rows : 0, cols: fits.cols ? cols : 0, w: fits.cols ? w : 0, h: fits.rows ? h : 0 };
+  }
+
+  frozenSize({ rows, cols }) {
+    return { w: this.sheet.colInfo.startOf(cols), h: this.sheet.rowInfo.startOf(rows) };
+  }
+
+  /** 画面に入りきるか。風景の高さで変わらないように、一番高いときで決める @param {Frozen} frozen */
+  frozenFits(frozen) {
+    const { w, h } = this.frozenSize(frozen);
+    return { rows: !frozen.rows || h + FREEZE_ROOM <= this.bottom - this.fullTop - HEAD_H, cols: !frozen.cols || w + FREEZE_ROOM <= this.scroller.clientWidth - HEAD_W };
+  }
+
+  /** 画面の枠 @returns {Pane[]} */
+  panes() {
+    const { frozen, bodyTop, bottom } = this;
+    const { scrollLeft, scrollTop, clientWidth } = this.scroller;
+    const split = (lines, start, end, count, size, by) => {
+      const last = (at) => Math.min(lines.at(at - start + by), lines.count - 1);
+      const rest = { from: start + size, to: end, by, first: lines.at(size + by), last: last(end) };
+      return count ? [{ from: start, to: start + size, by: 0, first: 0, last: count - 1 }, rest] : [rest];
+    };
+    const cols = split(this.sheet.colInfo, HEAD_W, clientWidth, frozen.cols, frozen.w, scrollLeft);
+    const rows = split(this.sheet.rowInfo, bodyTop, bottom, frozen.rows, frozen.h, scrollTop);
+    return rows.flatMap((y) => cols.map((x) => ({
+      left: x.from, right: x.to, top: y.from, bottom: y.to, by: { left: x.by, top: y.by }, seen: { top: y.first, left: x.first, bottom: y.last, right: x.last },
+    })));
+  }
+
+  /** そのセルが、どれだけ送られているか。枠を描いている間は、その枠の分 */
+  scrolled(row, col) {
+    if (this.pane) return this.pane.by;
+    const { frozen, scroller } = this;
+    return { left: col < frozen.cols ? 0 : scroller.scrollLeft, top: row < frozen.rows ? 0 : scroller.scrollTop };
+  }
+
+  /** そのセルが見える所の四角。送られるセルは、固定した所の下には見えない */
+  roomOf(row, col) {
+    const { frozen, bodyTop, bottom } = this;
+    return { left: HEAD_W + (col < frozen.cols ? 0 : frozen.w), top: bodyTop + (row < frozen.rows ? 0 : frozen.h), right: this.scroller.clientWidth, bottom };
   }
 
   /** 列の見出しの下。ここからセルが始まる */
@@ -132,9 +190,10 @@ class View {
   /** セルの位置と大きさ。ほかの位置も全部、表ではなく画面の左上から数える */
   rect(row, col) {
     const { rowInfo, colInfo } = this.sheet;
+    const by = this.scrolled(row, col);
     return {
-      x: HEAD_W + colInfo.startOf(col) - this.scroller.scrollLeft,
-      y: this.bodyTop + rowInfo.startOf(row) - this.scroller.scrollTop,
+      x: HEAD_W + colInfo.startOf(col) - by.left,
+      y: this.bodyTop + rowInfo.startOf(row) - by.top,
       w: colInfo.sizeOf(col),
       h: rowInfo.sizeOf(row),
     };
@@ -144,17 +203,36 @@ class View {
   area(row, col) {
     const merge = this.sheet.merges.at(row, col);
     if (!merge) return this.rect(row, col);
-    const a = this.rect(merge.top, merge.left);
-    const b = this.rect(merge.bottom, merge.right);
-    return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y };
+    const { rowInfo, colInfo } = this.sheet;
+    const { x, y } = this.rect(merge.top, merge.left);
+    return { x, y, w: colInfo.startOf(merge.right + 1) - colInfo.startOf(merge.left), h: rowInfo.startOf(merge.bottom + 1) - rowInfo.startOf(merge.top) };
   }
 
-  /** 画面の位置にあるセル。表の外なら、はみ出した番号を返す */
-  cellAt(x, y) {
-    return {
-      row: this.sheet.rowInfo.at(y - this.bodyTop + this.scroller.scrollTop),
-      col: this.sheet.colInfo.at(x - HEAD_W + this.scroller.scrollLeft),
-    };
+  /** 画面の位置で、表がどれだけ送られているか。from は、ドラッグを始めたセル。送られる所から始めたら、固定した所の下に隠れたセルも選べるように、送り終わるまで同じに数える */
+  scrolledAt(x, y, from = null) {
+    const { frozen } = this;
+    const { scrollLeft, scrollTop } = this.scroller;
+    const isHeld = (at, start, count, size, n) => count > 0 && at < start + size && !(n >= count);
+    return { left: isHeld(x, HEAD_W, frozen.cols, frozen.w, from?.col) ? 0 : scrollLeft, top: isHeld(y, this.bodyTop, frozen.rows, frozen.h, from?.row) ? 0 : scrollTop };
+  }
+
+  /** 画面の位置にあるセル。表の外なら、はみ出した番号を返す @param {{ row: number, col: number }|null} [from] ドラッグを始めたセル */
+  cellAt(x, y, from = null) {
+    const by = this.scrolledAt(x, y, from);
+    return { row: this.sheet.rowInfo.at(y - this.bodyTop + by.top), col: this.sheet.colInfo.at(x - HEAD_W + by.left) };
+  }
+
+  /** 送られる所の、最初のセル */
+  get scrollStart() {
+    return { row: this.frozen.rows, col: this.frozen.cols };
+  }
+
+  /** ドラッグが、送りながら進む所に出たか @param {{ row: number, col: number }|null} from 始めたセル */
+  isBeyond(x, y, from) {
+    const { frozen, scroller } = this;
+    const left = HEAD_W + (from && from.col >= frozen.cols && scroller.scrollLeft ? frozen.w : 0);
+    const top = this.bodyTop + (from && from.row >= frozen.rows && scroller.scrollTop ? frozen.h : 0);
+    return { row: y < top || y >= this.bottom, col: x < left || x >= scroller.clientWidth };
   }
 
   /** 見出しとスクロールバーを除いた、セルの見える所か */
@@ -173,9 +251,11 @@ class View {
   gripAt(x, y) {
     const axis = this.headAt(x, y);
     if (axis !== 'row' && axis !== 'col') return null;
-    const n = axis === 'col'
-      ? this.sheet.colInfo.edgeNear(x - HEAD_W + this.scroller.scrollLeft, GRIP)
-      : this.sheet.rowInfo.edgeNear(y - this.bodyTop + this.scroller.scrollTop, GRIP);
+    const { frozen } = this;
+    const by = this.scrolledAt(x, y);
+    const [at, size, count, scroll] = axis === 'col' ? [x - HEAD_W, frozen.w, frozen.cols, by.left] : [y - this.bodyTop, frozen.h, frozen.rows, by.top];
+    // 固定した所の終わりの線は、どちらの側からもつかめる
+    const n = count && Math.abs(at - size) <= GRIP ? count - 1 : this.sheet.linesOf(axis).edgeNear(at + scroll, GRIP);
     return n === null ? null : { axis, n };
   }
 
@@ -202,20 +282,38 @@ class View {
   reveal({ row, col }, { rows = true, cols = true } = {}) {
     this.layout();
     const s = this.scroller;
+    const { frozen } = this;
     const { rowInfo, colInfo } = this.sheet;
     const area = this.sheet.merges.at(row, col) ?? { top: row, left: col, bottom: row, right: col };
     const x = colInfo.startOf(area.left);
     const y = rowInfo.startOf(area.top);
-    const left = cols ? Math.min(Math.max(s.scrollLeft, colInfo.startOf(area.right + 1) + HEAD_W - s.clientWidth), x) : s.scrollLeft;
-    const top = rows ? Math.min(Math.max(s.scrollTop, rowInfo.startOf(area.bottom + 1) + HEAD_H - s.clientHeight), y) : s.scrollTop;
+    // 固定した所のセルは、いつも見えている
+    const left = cols && area.left >= frozen.cols ? Math.min(Math.max(s.scrollLeft, colInfo.startOf(area.right + 1) + HEAD_W - s.clientWidth), x - frozen.w) : s.scrollLeft;
+    const top = rows && area.top >= frozen.rows ? Math.min(Math.max(s.scrollTop, rowInfo.startOf(area.bottom + 1) + HEAD_H - s.clientHeight), y - frozen.h) : s.scrollTop;
     if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
   }
 
-  /** 見えているセルの範囲 @returns {Range} */
+  /** 見えているセルの範囲。固定していれば、枠ごと @returns {Range[]} */
   seen() {
-    const first = this.cellAt(HEAD_W, this.bodyTop);
-    const end = this.cellAt(this.scroller.clientWidth, this.bottom);
-    return { top: first.row, left: first.col, bottom: Math.min(end.row, MAX_ROWS - 1), right: Math.min(end.col, MAX_COLS - 1) };
+    return this.panes().map(({ seen }) => seen);
+  }
+
+  /** 枠の1つずつで描く。描く位置は、枠の分だけ送られる @param {Pane[]} panes @param {(pane: Pane, i: number) => void} paint */
+  inPanes(panes, paint) {
+    const { g } = this;
+    panes.forEach((pane, i) => {
+      this.pane = pane;
+      g.save();
+      g.beginPath();
+      g.rect(pane.left, pane.top, pane.right - pane.left, pane.bottom - pane.top);
+      g.clip();
+      try {
+        paint(pane, i);
+      } finally {
+        g.restore();
+        this.pane = null;
+      }
+    });
   }
 
   draw() {
@@ -237,23 +335,49 @@ class View {
     g.font = FONT;
     g.textBaseline = 'middle';
 
-    const seen = this.seen();
-    const first = { row: seen.top, col: seen.left };
-    const last = { row: seen.bottom, col: seen.right };
+    const panes = this.panes();
     const range = selection.range();
     const now = performance.now();
     const passed = this.ripplePassed(now);
-    const merged = sheet.merges.touching(seen); // 画面の外から始まるものも入る
+    const shown = [];
+    this.inPanes(panes, ({ seen }, i) => (shown[i] = this.drawSheet(seen, range, passed)));
+    if (this.isRippling) {
+      g.save();
+      g.beginPath();
+      g.rect(HEAD_W, bodyTop, width - HEAD_W, bottom - bodyTop);
+      g.clip();
+      this.drawTrails(passed);
+      g.restore();
+    }
+    this.inPanes(panes, (_, i) => {
+      for (const item of shown[i]) this.drawValue(item);
+      if (this.copied) this.drawCopied(this.copied);
+      if (this.filling) this.drawCopied(this.filling);
+    });
 
-    g.save();
-    g.beginPath();
-    g.rect(HEAD_W, bodyTop, width - HEAD_W, bottom - bodyTop);
-    g.clip();
+    this.drawHeads(panes, range, width);
+    this.drawFreezeLines(width, height);
+    this.drawBrushFrame(panes, range, now);
+    if (!this.editing) this.drawCorner(range);
+    this.drawFloats(panes, now);
+    if (this.guide) {
+      g.fillStyle = THEME.accent;
+      if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
+      else g.fillRect(0, this.guide.at - 1, width, 1);
+    }
+  }
+
+  /** 枠の1つの、文字より奥にあるもの。線、塗り、選んだ印、罫線 @param {Range} seen @param {Range} range 選んだ範囲 @returns {Shown[]} あとで描く文字 */
+  drawSheet(seen, range, passed) {
+    const { g, sheet, pane } = this;
+    const first = { row: seen.top, col: seen.left };
+    const last = { row: seen.bottom, col: seen.right };
+    const merged = sheet.merges.touching(seen); // 画面の外から始まるものも入る
     g.fillStyle = THEME.grid;
     // 列を細くすると、表の外が見えることがある。そこには線を引かない
     const corner = this.rect(last.row, last.col);
-    for (let r = first.row; r <= last.row; r++) g.fillRect(HEAD_W, this.rect(r + 1, 0).y - 1, corner.x + corner.w - HEAD_W, 1);
-    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, bodyTop, 1, corner.y + corner.h - bodyTop);
+    for (let r = first.row; r <= last.row; r++) g.fillRect(pane.left, this.rect(r + 1, 0).y - 1, corner.x + corner.w - pane.left, 1);
+    for (let c = first.col; c <= last.col; c++) g.fillRect(this.rect(0, c + 1).x - 1, pane.top, 1, corner.y + corner.h - pane.top);
     for (let r = first.row; r <= last.row; r++) {
       for (let c = first.col; c <= last.col; c++) {
         const { fill } = lookAt(sheet, r, c);
@@ -274,21 +398,15 @@ class View {
     for (const { row, spread } of shown) if (spread) this.clearLines(row, spread);
     this.drawSelectionFill(range);
     for (const run of linesIn(sheet, seen)) this.drawLine(run);
-    if (this.isRippling) this.drawTrails(passed);
-    for (const item of shown) this.drawValue(item);
-    if (this.copied) this.drawCopied(this.copied);
-    if (this.filling) this.drawCopied(this.filling);
-    g.restore();
+    return shown;
+  }
 
-    this.drawHeads(first, last, range, width);
-    this.drawBrushFrame(range, now);
-    if (!this.editing) this.drawCorner(range);
-    this.drawFloats(now);
-    if (this.guide) {
-      g.fillStyle = THEME.accent;
-      if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
-      else g.fillRect(0, this.guide.at - 1, width, 1);
-    }
+  /** 固定した所の終わりの線。見出しにも通す */
+  drawFreezeLines(width, height) {
+    const { g, frozen, top, bodyTop } = this;
+    g.fillStyle = THEME.inkSoft;
+    if (frozen.cols) g.fillRect(HEAD_W + frozen.w - 1, top, 1, height);
+    if (frozen.rows) g.fillRect(0, bodyTop + frozen.h - 1, width, 1);
   }
 
   /**
@@ -366,7 +484,7 @@ class View {
       g.lineWidth = width;
       g.setLineDash(dash);
       // 模様を表に固定する。スクロールしても流れない
-      g.lineDashOffset = start + (isRow ? this.scroller.scrollLeft : this.scroller.scrollTop - this.bodyTop);
+      g.lineDashOffset = start + (isRow ? this.pane.by.left : this.pane.by.top - this.bodyTop);
       g.beginPath();
       g.moveTo(...(isRow ? [start, middle] : [middle, start]));
       g.lineTo(...(isRow ? [start + length, middle] : [middle, start + length]));
@@ -443,10 +561,8 @@ class View {
     }
   }
 
-  /** 選んだ範囲を、筆の線で囲む。数字にかからないよう、外側に引く */
-  drawBrushFrame(range, now) {
-    const { g, bodyTop, bottom } = this;
-    const right = this.scroller.clientWidth;
+  /** 選んだ範囲を、筆の線で囲む。数字にかからないよう、外側に引く @param {Pane[]} panes */
+  drawBrushFrame(panes, range, now) {
     const framed = this.frameKey(range);
     if (this.framed !== framed) {
       // 矢印キーの押し続けやドラッグのように、続けて変わる間は、引かずにすぐ囲む
@@ -458,14 +574,25 @@ class View {
     const passed = this.motion.isOn ? Math.min(1, Math.max(0, now - this.strokeFrom) / STROKE_TIME) : 1;
     this.isStroking = passed < 1;
     const drawn = (1 - (1 - passed) ** 2) * 4; // 4本を順に引く
+    for (const pane of panes) {
+      this.pane = pane;
+      this.drawFrameIn(pane, range, drawn);
+      this.pane = null;
+    }
+  }
 
+  /** 囲みの、枠の1つに見えている所 @param {Pane} pane @param {number} drawn 何本目まで引いたか */
+  drawFrameIn(pane, range, drawn) {
+    const { g } = this;
     const a = this.rect(range.top, range.left);
     const b = this.rect(range.bottom, range.right);
     const [x1, y1, x2, y2] = [a.x - 1, a.y - 1, b.x + b.w - 1, b.y + b.h - 1];
-    // 端のセルでは、線が見出しに少しかかる。見出しの下に隠れたセルでは、かけない
-    const clipX = a.x < HEAD_W ? HEAD_W : HEAD_W - 5;
-    const clipY = a.y < bodyTop ? bodyTop : bodyTop - 5;
-    if (x2 < clipX || y2 < clipY || x1 > right || y1 > bottom) return;
+    // 端のセルでは、線が見出しやとなりの枠に少しかかる。その下に隠れたセルでは、かけない
+    const clipX = a.x < pane.left ? pane.left : pane.left - 5;
+    const clipY = a.y < pane.top ? pane.top : pane.top - 5;
+    const right = x2 < pane.right ? pane.right + 5 : pane.right;
+    const bottom = y2 < pane.bottom ? pane.bottom + 5 : pane.bottom;
+    if (x2 < pane.left || y2 < pane.top || x1 > pane.right - 2 || y1 > pane.bottom - 2) return;
     g.save();
     g.beginPath();
     g.rect(clipX, clipY, right - clipX, bottom - clipY);
@@ -491,18 +618,21 @@ class View {
   /** 画面の位置が、引っ張れる角か */
   isCornerAt(x, y) {
     const corner = this.cornerOf(this.selection.range());
-    return this.inBody(x, y) && Math.abs(x - corner.x) <= CORNER && Math.abs(y - corner.y) <= CORNER;
+    const { bottom, right } = this.selection.range();
+    const room = this.roomOf(bottom, right); // 固定した所の下に隠れていれば、つかめない
+    return x >= room.left && y >= room.top && this.inBody(x, y) && Math.abs(x - corner.x) <= CORNER && Math.abs(y - corner.y) <= CORNER;
   }
 
   /** 引っ張ると中身が続く、角の四角。白いふちで、枠と分ける */
   drawCorner(range) {
-    const { g, bodyTop } = this;
+    const { g } = this;
     const { x, y } = this.cornerOf(range);
-    if (x < HEAD_W || y < bodyTop) return;
+    const room = this.roomOf(range.bottom, range.right);
+    if (x < room.left || y < room.top) return;
     const from = CORNER / 2;
     g.save();
     g.beginPath();
-    g.rect(HEAD_W, bodyTop, this.scroller.clientWidth - HEAD_W, this.bottom - bodyTop);
+    g.rect(room.left, room.top, room.right - room.left, room.bottom - room.top);
     g.clip();
     g.fillStyle = THEME.paper;
     g.fillRect(x - from - 1, y - from - 1, CORNER + 2, CORNER + 2);
@@ -518,55 +648,63 @@ class View {
     return this.sheet.floats.find(({ id }) => id === this.picked) ?? null;
   }
 
-  /** 画面の位置を、A1 の左上から数えた位置にする */
-  sheetPoint(x, y) {
-    return { x: x - HEAD_W + this.scroller.scrollLeft, y: y - this.bodyTop + this.scroller.scrollTop };
+  /** 画面の位置を、A1 の左上から数えた位置にする @param {{ row: number, col: number }|null} [from] ドラッグを始めたセル。あれば、そのセルと同じ枠の続きとして数える */
+  sheetPoint(x, y, from = null) {
+    const by = from ? this.scrolled(from.row, from.col) : this.scrolledAt(x, y);
+    return { x: x - HEAD_W + by.left, y: y - this.bodyTop + by.top };
   }
 
-  /** 画面での四角 @param {Float} float @returns {Box} */
+  /** 画面での四角。枠をまたぐものは、左上の角のある枠での位置 @param {Float} float @returns {Box} */
   floatArea(float) {
     const { x, y, w, h } = floatBox(this.sheet, float);
-    return { x: x + HEAD_W - this.scroller.scrollLeft, y: y + this.bodyTop - this.scroller.scrollTop, w, h };
+    const by = this.scrolled(float.place.row, float.place.col);
+    return { x: x + HEAD_W - by.left, y: y + this.bodyTop - by.top, w, h };
   }
 
   /** 画面の位置にある、浮かぶもの。大きさを変える角なら、isCorner が真。なければ null @returns {{ float: Float, isCorner: boolean }|null} */
   floatAt(x, y) {
     if (!this.inBody(x, y)) return null;
     const picked = this.pickedFloat;
-    if (picked) {
-      const handle = handleOf(this.floatArea(picked), picked);
-      if (Math.abs(x - handle.x) <= HANDLE && Math.abs(y - handle.y) <= HANDLE) return { float: picked, isCorner: true };
-    }
     const at = this.sheetPoint(x, y);
+    if (picked) {
+      const handle = handleOf(floatBox(this.sheet, picked), picked);
+      if (Math.abs(at.x - handle.x) <= HANDLE && Math.abs(at.y - handle.y) <= HANDLE) return { float: picked, isCorner: true };
+    }
     const float = floatAt(this.sheet, at.x, at.y);
     return float && { float, isCorner: false };
   }
 
-  /** 浮かぶものを、後ろから順に描く。セルと選択枠より手前で、見出しより奥 */
-  drawFloats(now) {
+  /** 浮かぶものを、後ろから順に描く。セルと選択枠より手前で、見出しより奥。枠をまたぐものは、枠ごとに分かれて見える（本家と同じ） @param {Pane[]} panes */
+  drawFloats(panes, now) {
     this.isCharting = false;
-    const { g, sheet, bodyTop, bottom, floating, picked } = this;
+    const { floating, sheet } = this;
     if (!sheet.floats.length) return;
-    const right = this.scroller.clientWidth;
-    g.save();
-    g.beginPath();
-    g.rect(HEAD_W, bodyTop, right - HEAD_W, bottom - bodyTop);
-    g.clip();
+    const floats = sheet.floats.map((saved) => (floating?.id === saved.id ? { ...saved, ...floating } : saved));
+    /** 見えたグラフの、数の説明を出す所 @type {Map<number, Mark[]>} */
+    const marks = new Map();
+    this.inPanes(panes, (pane) => this.drawFloatsIn(pane, floats, now, marks));
+    for (const { id } of floats) {
+      if (marks.has(id)) this.charts.get(id).marks = marks.get(id);
+      else this.charts.delete(id); // 次に見えたときは、いまの数から
+    }
+  }
+
+  /** @param {Pane} pane @param {Float[]} floats @param {Map<number, Mark[]>} marks 描いたグラフの分を足す */
+  drawFloatsIn({ left, top, right, bottom }, floats, now, marks) {
+    const { g, picked } = this;
     let frame = null;
-    for (const saved of sheet.floats) {
-      const float = floating?.id === saved.id ? { ...saved, ...floating } : saved;
+    for (const float of floats) {
       const box = this.floatArea(float);
       if (float.id === picked) frame = { ...box, handle: handleOf(box, float), float };
       const over = 24; // 吹き出しのしっぽや、筆のはみ出し
-      if (box.x - over >= right || box.y - over >= bottom || box.x + box.w + over <= HEAD_W || box.y + box.h + over <= bodyTop) {
-        this.charts.delete(float.id); // 次に見えたときは、いまの数から
-        continue;
-      }
+      if (box.x - over >= right || box.y - over >= bottom || box.x + box.w + over <= left || box.y + box.h + over <= top) continue;
       const look = float.kind === 'chart' ? this.chartLook(float, now) : null;
       g.save();
-      const marks = FLOAT_KINDS[float.kind].paint(g, box, float, THEME, look);
+      const drawn = FLOAT_KINDS[float.kind].paint(g, box, float, THEME, look);
       g.restore();
-      if (look) this.charts.get(float.id).marks = marks;
+      if (!look) continue;
+      const own = drawn.map((mark) => ({ ...mark, isAt: (x, y) => x >= left && x < right && y >= top && y < bottom && mark.isAt(x, y) }));
+      marks.set(float.id, [...(marks.get(float.id) ?? []), ...own]);
     }
     // 選んだ印は、ほかのものに隠れていても見える
     if (frame) {
@@ -578,7 +716,6 @@ class View {
       g.setLineDash([]);
       g.fillRect(handle.x - (flipX ? 9 : 1), handle.y - (flipY ? 9 : 1), 10, 10);
     }
-    g.restore();
   }
 
   /** 作ったグラフを、描き始める所から見せる */
@@ -627,10 +764,12 @@ class View {
     this.layout();
     const s = this.scroller;
     const { x, y, w, h } = floatBox(this.sheet, float);
+    const { frozen } = this;
     const near = 12;
-    const fit = (now, from, to, room) => Math.min(Math.max(now, to + near - room), Math.max(0, from - near));
-    const left = fit(s.scrollLeft, x, x + w, s.clientWidth - HEAD_W);
-    const top = fit(s.scrollTop, y, y + h, s.clientHeight - HEAD_H);
+    // 固定した所から始まるものは、もう見えている
+    const fit = (now, from, to, room, held) => (from < held ? now : Math.min(Math.max(now, to + near - room), Math.max(0, from - near - held)));
+    const left = fit(s.scrollLeft, x, x + w, s.clientWidth - HEAD_W, frozen.w);
+    const top = fit(s.scrollTop, y, y + h, s.clientHeight - HEAD_H, frozen.h);
     if (left !== s.scrollLeft || top !== s.scrollTop) s.scrollTo(left, top);
   }
 
@@ -638,10 +777,13 @@ class View {
   freePlace(w, h, { top, right } = this.selection.range()) {
     const cell = this.rect(top, right);
     const [endX, endY] = [this.scroller.clientWidth, this.bottom];
-    const fits = cell.x + cell.w >= HEAD_W && cell.x + cell.w + 20 + w <= endX && cell.y >= this.bodyTop && cell.y + h <= endY;
+    // 固定した所にかかると、送ったときに切れるので、よける
+    const [startX, startY] = [HEAD_W + this.frozen.w, this.bodyTop + this.frozen.h];
+    const [besideX, besideY] = [Math.max(startX, cell.x + cell.w + 20), top < this.frozen.rows ? startY : cell.y];
+    const fits = cell.x + cell.w >= HEAD_W && besideX + w <= endX && besideY >= startY && besideY + h <= endY;
     const { x, y } = fits
-      ? this.sheetPoint(cell.x + cell.w + 20, cell.y)
-      : this.sheetPoint(Math.max(HEAD_W + 12, (HEAD_W + endX - w) / 2), Math.max(this.bodyTop + 12, (this.bodyTop + endY - h) / 2));
+      ? this.sheetPoint(besideX, besideY)
+      : this.sheetPoint(Math.max(startX + 12, (HEAD_W + endX - w) / 2), Math.max(startY + 12, (this.bodyTop + endY - h) / 2));
     // 前に置いたものと、ぴったり重ねない
     const isTaken = (by) => this.sheet.floats.some((float) => {
       const box = floatBox(this.sheet, float);
@@ -712,7 +854,8 @@ class View {
     g.restore();
   }
 
-  drawHeads(first, last, range, width) {
+  /** @param {Pane[]} panes */
+  drawHeads(panes, range, width) {
     const { g, top, bodyTop } = this;
     const height = this.bottom - top;
     g.fillStyle = THEME.head;
@@ -721,25 +864,28 @@ class View {
     g.font = THEME.headFont;
     g.textAlign = 'center';
 
-    g.save();
-    g.beginPath();
-    g.rect(HEAD_W, top, width, HEAD_H);
-    g.clip();
-    for (let c = first.col; c <= last.col; c++) {
-      const { x, w } = this.rect(0, c);
-      this.drawHead(colName(c), x, top, w, HEAD_H, c >= range.left && c <= range.right);
+    for (const { left, right, seen } of panes.filter((pane) => pane.top === bodyTop)) {
+      g.save();
+      g.beginPath();
+      g.rect(left, top, right - left, HEAD_H);
+      g.clip();
+      for (let c = seen.left; c <= seen.right; c++) {
+        const { x, w } = this.rect(0, c);
+        this.drawHead(colName(c), x, top, w, HEAD_H, c >= range.left && c <= range.right);
+      }
+      g.restore();
     }
-    g.restore();
-
-    g.save();
-    g.beginPath();
-    g.rect(0, bodyTop, HEAD_W, height);
-    g.clip();
-    for (let r = first.row; r <= last.row; r++) {
-      const { y, h } = this.rect(r, 0);
-      this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
+    for (const { top: from, bottom, seen } of panes.filter((pane) => pane.left === HEAD_W)) {
+      g.save();
+      g.beginPath();
+      g.rect(0, from, HEAD_W, bottom - from);
+      g.clip();
+      for (let r = seen.top; r <= seen.bottom; r++) {
+        const { y, h } = this.rect(r, 0);
+        this.drawHead(String(r + 1), 0, y, HEAD_W, h, r >= range.top && r <= range.bottom);
+      }
+      g.restore();
     }
-    g.restore();
 
     g.fillStyle = THEME.line;
     g.fillRect(HEAD_W - 1, top, 1, height);

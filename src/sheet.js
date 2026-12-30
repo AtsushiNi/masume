@@ -84,6 +84,8 @@ class Sheet {
     this.floats = [];
     /** 条件付き書式。強いものから順。変えるときは、並びごと差し替える @type {readonly Rule[]} */
     this.rules = [];
+    /** 見出しの固定。書き換えず、差し替える @type {Frozen} */
+    this.frozen = NOT_FROZEN;
   }
 
   get styles() {

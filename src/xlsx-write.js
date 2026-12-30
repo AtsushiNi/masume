@@ -216,7 +216,7 @@ class XlsxWriter {
     const rows = [...new Set([...sheet.rows.keys(), ...sheet.rowInfo.keys()])].sort((a, b) => a - b).map((row) => this.rowXml(sheet, row));
     for (const { kind, place } of sheet.floats) this.lose(FLOAT_KINDS[kind].name, sheet, place.row, place.col); // 本家の図の形では書かない
     const merges = Array.from(sheet.merges.list, ({ top, left, bottom, right }) => `<mergeCell ref="${colName(left)}${top + 1}:${colName(right)}${bottom + 1}"/>`);
-    return `<worksheet xmlns="${MAIN_NS}"><sheetViews><sheetView${isShown ? ' tabSelected="1"' : ''} workbookViewId="0"/></sheetViews>`
+    return `<worksheet xmlns="${MAIN_NS}"><sheetViews><sheetView${isShown ? ' tabSelected="1"' : ''} workbookViewId="0">${paneXml(sheet.frozen)}</sheetView></sheetViews>`
       + `<sheetFormatPr defaultColWidth="${COL_W / FILE_DIGIT}" defaultRowHeight="${ROW_H / POINT}" customHeight="1"/>`
       + `${cols.length ? `<cols>${cols.join('')}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}${this.rulesXml(sheet)}</worksheet>`;
   }
@@ -289,6 +289,13 @@ function answerXml(value, formula, hasName = false) {
   if (typeof value === 'string') return ` t="str">${formula}<v>${fileText(value)}</v></c>`;
   if (typeof value === 'boolean') return ` t="b">${formula}<v>${value ? 1 : 0}</v></c>`;
   return `>${formula}${value === null ? '' : `<v>${value}</v>`}</c>`;
+}
+
+/** 見出しの固定 @param {Frozen} frozen */
+function paneXml({ rows, cols }) {
+  if (!rows && !cols) return '';
+  const active = rows && cols ? 'bottomRight' : rows ? 'bottomLeft' : 'topRight';
+  return `<pane${cols ? ` xSplit="${cols}"` : ''}${rows ? ` ySplit="${rows}"` : ''} topLeftCell="${colName(cols)}${rows + 1}" activePane="${active}" state="frozen"/><selection pane="${active}"/>`;
 }
 
 /**

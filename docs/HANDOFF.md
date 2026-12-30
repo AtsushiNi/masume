@@ -64,13 +64,14 @@
 - `Menu` は、動いていないマウスの知らせで選び直さない（止まっているマウスの下に開くと、キーで選んだ項目が変わっていた）
 - 37-18 済。条件付き書式は `sheet.rules`（強い順。書き換えず、並びごと差し替える）で、命令は `setRules`。形と判定は `conditions.js`（画面に触らない）の `Rule` と `meetsRule`。番地は `anchorOf(範囲)` のセルから見て書く。画面での見た目は `lookAt(sheet, 行, 列)` で、答えは表が変わるまで `Answers.memos` に覚える。見た目を描くときは `styleAt` ではなく `lookAt` を使い、書式を変えるときは `styleAt` を使う。行と列、シートの操作では `spliceRule`、`rewriteRule`、`Book.changedRules` が直す。xlsxで読むのは `XlsxCells.readRules`、`readRule`、`readDxf`、書くのは `rulesXml` と `dxfOf`。判定と保存したものは LibreOffice と比べた。
 - 37-19 済。条件付き書式を画面で付け、直し、消せる。入り口は `Input.openRules`、打つ欄は `ruleFields` と `typedRule`（`conditions-form.js`、画面に触らない）。`Notice.form` に、選ぶ欄（`choices`）、欄を隠す `when`、見本（`lookOf`）を足した。コピー、オートフィル、切り取りの動きは `conditions-move.js` の `pastedRules`、`filledRules`、`movedRules`。セルと一緒に変えるときは、命令 `changeMerges` の `rules` に並びの全部を渡す。条件がある四角（Block）は `rules` を持つ。同じ条件は1つにまとめ、まとめると番地が表の外へ出るときは分ける
+- 37-20 済。見出しの固定は `sheet.frozen`（`{ rows, cols }`。`freeze.js`）で、命令は `setFrozen`。画面は `View.panes()` が最大4つの枠（`Pane`）に分け、`inPanes` の中では `rect` が、その枠の送り（`by`）で位置を返す。だから、またぐものも枠ごとに同じ描き方でよい。いま効いている固定は `view.frozen`（窓が小さいと 0）。表の上に描くものを足すときは、`draw` の `inPanes` の中に入れる。`view.seen()` は範囲の並びになった
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-20 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-21 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -105,7 +106,7 @@
 - 画面やほかのソフトに出す文字は `textAt`。`toText` は、式の中で文字につなぐときの形（日付は通し番号）
 - 書式の項目を足すときは、`styles.js` の `STYLE_ITEMS` に1行足す
 - 行と列の情報（`LineInfo`）は `sheet.rowInfo` と `sheet.colInfo` にあり、`setCells` の `rows`、`cols` で変える。項目を足すときは `withInfo` と `sameInfo` も直す。`rowInfo` と `colInfo` は `Map` を広げた `Lines` で、書き換えると位置を数え直す
-- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--scene-h`、`--tools-h`、`--bar-h` の和。下は `--foot-h`。`#leaf` も同じ値）を変えれば、ほかはそろう。上の高さは動くので、位置を変数に取っておかない。メニューをセルの下に出すときは、先に `scenery.settle()` を呼ぶ。`getImageData` だけは、`view.top` を引く
+- 画面の位置は `view.rect`、`view.cellAt`、見出しは `view.headAt`、境目は `view.gripAt` で調べる。幅が一定だと思って計算しない。位置は全部、画面の左上から数える。表の始まりは `view.top`、セルの始まりは `view.bodyTop`（固定があるときに、そのセルが見える四角は `view.roomOf(行, 列)`）、下の端は `view.bottom`。表の上に道具を足すときは、`style.css` の `#scroller` の `inset`（いまは `--scene-h`、`--tools-h`、`--bar-h` の和。下は `--foot-h`。`#leaf` も同じ値）を変えれば、ほかはそろう。上の高さは動くので、位置を変数に取っておかない。メニューをセルの下に出すときは、先に `scenery.settle()` を呼ぶ。`getImageData` だけは、`view.top` を引く
 - 列や行をまるごとコピーした四角だけが `cols`、`rows` を持つ。貼るときは、結合も行と列も入る `pasteChange` を使う
 - 答えは全部のシートで1つ（`book.answers`。`sheet.answers` も同じもの）。シートを縦に積んだ1つの表とみなすので、場所は `sheet.keyOf(行, 列)` で数える。1枚の中だけの `keyOf` と混ぜない。行や列を足すか消す、シートを足す、消す、名前を変えると、新しいものに替わる（`book.relink`）。`answers` を変数に取っておかない
 - 範囲を持つ設定（条件付き書式、フィルター、グラフ）を足したら、`spliceLines` でも動かす

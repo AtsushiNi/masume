@@ -612,10 +612,17 @@ class Input {
     this.dragTo();
   }
 
+  /** ドラッグを始めたセル。浮かぶものを動かしているときは null @returns {{ row: number, col: number }|null} */
+  get dragFrom() {
+    const { source, float } = this.drag;
+    return float ? null : source ? { row: source.top, col: source.left } : this.selection.anchor;
+  }
+
   /** ドラッグが、セルの見える所の外に出たか。見出しのドラッグでは、その並びの向きだけを見る */
   isOutside() {
     const { x, y, head } = this.drag;
-    return !this.view.inBody(head === 'row' ? HEAD_W : x, head === 'col' ? this.view.bodyTop : y);
+    const { row, col } = this.view.isBeyond(x, y, this.dragFrom);
+    return head === 'row' ? row : head === 'col' ? col : row || col;
   }
 
   dragTo() {
@@ -623,7 +630,7 @@ class Input {
     if (this.drag.float) return this.moveFloat();
     const axis = this.drag.head;
     const { head } = this.selection;
-    const at = this.view.cellAt(this.drag.x, this.drag.y);
+    const at = this.view.cellAt(this.drag.x, this.drag.y, this.dragFrom);
     const row = axis === 'col' ? head.row : clamp(at.row, 0, MAX_ROWS - 1);
     const col = axis === 'row' ? head.col : clamp(at.col, 0, MAX_COLS - 1);
     if (row === head.row && col === head.col) return;
@@ -820,22 +827,24 @@ class Input {
   /** つかんだ所。動かしても、マウスと角のずれが変わらないように、A1 から数えた位置で覚える */
   holdFloat({ float, isCorner }, e) {
     const { x, y, w, h } = floatBox(this.sheet, float);
-    const at = this.view.sheetPoint(e.clientX, e.clientY);
+    // 大きさを変えるときは、となりの枠へ出ても、同じ枠の続きとして数える
+    const from = isCorner ? this.view.cellAt(e.clientX, e.clientY) : null;
+    const at = this.view.sheetPoint(e.clientX, e.clientY, from);
     const handle = handleOf({ x, y, w, h }, float);
     const slip = isCorner ? { x: handle.x - at.x, y: handle.y - at.y } : { x: x - at.x, y: y - at.y };
-    this.startDrag({ x: e.clientX, y: e.clientY, head: null, float, isCorner, slip });
+    this.startDrag({ x: e.clientX, y: e.clientY, head: null, float, isCorner, slip, from });
   }
 
   /** 動かすか、大きさを変えている間。命令は、放したときに1回だけ実行する */
   moveFloat() {
     const { view, sheet } = this;
-    const { x, y, float, isCorner, slip } = this.drag;
+    const { x, y, float, isCorner, slip, from } = this.drag;
     if (this.isOutside()) {
-      const { row, col } = view.cellAt(x, y);
+      const { row, col } = view.cellAt(x, y, view.scrollStart);
       view.reveal({ row: clamp(row, 0, MAX_ROWS - 1), col: clamp(col, 0, MAX_COLS - 1) });
     }
     const { id, place, w, h } = float;
-    const at = view.sheetPoint(x, y);
+    const at = view.sheetPoint(x, y, from);
     const [left, top] = [at.x + slip.x, at.y + slip.y];
     const box = floatBox(sheet, float);
     if (isCorner && isLineShape(float)) {
@@ -901,7 +910,7 @@ class Input {
     const beyond = (n, from, to) => (n < from ? n - from : Math.max(0, n - to));
     const across = beyond(x, first.x, last.x + last.w);
     const down = beyond(y, first.y, last.y + last.h);
-    const at = view.cellAt(x, y);
+    const at = view.cellAt(x, y, this.dragFrom);
     const row = clamp(at.row, 0, MAX_ROWS - 1);
     const col = clamp(at.col, 0, MAX_COLS - 1);
     const isDown = Math.abs(down) >= Math.abs(across);
@@ -998,14 +1007,42 @@ class Input {
     const head = this.view.headAt(e.clientX, e.clientY);
     if (!head) return;
     e.preventDefault();
-    if (head === 'all' || !this.commit()) return;
+    if (!this.commit()) return;
+    if (head === 'all') {
+      this.refresh();
+      return this.openFreeze(e.clientX, e.clientY);
+    }
     const n = this.view.cellAt(e.clientX, e.clientY)[head];
     if (n < 0 || n >= this.sheet.linesOf(head).count) return;
     const range = this.selection.range();
     const inside = head === 'row' ? isWholeRows(range) && n >= range.top && n <= range.bottom : isWholeCols(range) && n >= range.left && n <= range.right;
     if (!inside) this.selection.selectLines(head, n);
     this.refresh();
-    this.menu.open('行と列', [this.spliceItem(head, 1), this.spliceItem(head, -1)], e.clientX, e.clientY);
+    this.menu.open('行と列', [this.spliceItem(head, 1), this.spliceItem(head, -1), this.freezeItem(e.clientX, e.clientY)], e.clientX, e.clientY);
+  }
+
+  // ---- 見出しの固定 ----
+
+  freezeItem(x, y) {
+    return { label: '見出しの固定…', run: () => this.openFreeze(x, y) };
+  }
+
+  /** 固定する所を選ぶ */
+  openFreeze(x, y) {
+    const { sheet, view } = this;
+    const choices = freezeChoices(this.selection.range(), this.selection.active);
+    if (!choices.some((each) => sameFrozen(each, sheet.frozen))) choices.unshift(sheet.frozen);
+    const freeze = (frozen) => () => {
+      const { rows, cols } = view.frozenFits(frozen);
+      if (!rows || !cols) {
+        alert(`${frozenText(frozen)}すると、残りの表を送って見る所がなくなります。もっと${rows ? '左' : '上'}のセルを選んでください。`);
+        return;
+      }
+      this.history.run({ name: 'setFrozen', sheet: sheet.id, frozen });
+      this.refresh();
+    };
+    this.openTool = null;
+    this.menu.open('見出しの固定', choices.map((each) => ({ label: frozenText(each), checked: sameFrozen(each, sheet.frozen), run: freeze(each) })), x, y, 0);
   }
 
   /** @param {number} sign 足すなら 1、消すなら -1 */
@@ -1070,6 +1107,7 @@ class Input {
     else if (tool === 'lines') this.openLines(x, y);
     else if (tool === 'sort') this.openSort(x, y);
     else if (tool === 'rules') this.openRules(x, y);
+    else if (tool === 'freeze') this.openFreeze(x, y);
     else {
       const { name, items } = this.styleChoices(tool, style, { x, y });
       this.openTool = tool;
@@ -1240,7 +1278,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', freeze: '見出しの固定…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 
@@ -1361,6 +1399,7 @@ class Input {
     const style = this.sheet.styleAt(row, col);
     const { clientWidth } = this.view.scroller;
     const { bodyTop, bottom } = this.view;
+    const room = this.view.roomOf(row, col);
     const line = lineHeight(style.fontSize);
     Object.assign(this.editor.style, { font: fontOf(style), lineHeight: `${line}px`, whiteSpace: style.wrap ? 'pre-wrap' : 'pre', width: `${w - 1}px` });
     let { h } = cell;
@@ -1372,12 +1411,12 @@ class Input {
       h = Math.max(h, Math.min(total + LINE_PAD * 2, Math.max(least, bottom - y)));
       this.editor.style.paddingTop = `${Math.max(0, textTop(style.valign, h, total, line))}px`;
     }
-    const inset = [bodyTop - y, x + w - clientWidth, y + h - bottom, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
+    const inset = [room.top - y, x + w - clientWidth, y + h - bottom, room.left - x].map((n) => `${Math.max(0, n)}px`);
     Object.assign(this.editor.style, {
       textDecoration: style.underline ? 'underline' : '',
       left: `${x}px`, top: `${y}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
-    if (this.note.shape) this.note.place(this.view.floatArea(this.note.shape), { left: HEAD_W, top: bodyTop, right: clientWidth, bottom });
+    if (this.note.shape) this.note.place(this.view.floatArea(this.note.shape), this.view.roomOf(this.note.shape.place.row, this.note.shape.place.col));
     this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${this.sheet.textAt(row, col)}`);
     this.tree.avoid(x + w / 2, clientWidth);
     if (!this.message.hidden) {
@@ -1386,7 +1425,8 @@ class Input {
       const top = y + h + 4 + offsetHeight <= bottom ? y + h + 4 : Math.max(bodyTop + 4, y - 4 - offsetHeight); // 大きな結合なら、重ねて出す
       Object.assign(this.message.style, { left: `${Math.max(0, Math.min(x, clientWidth - offsetWidth))}px`, top: `${top}px` });
       // 選んだセルが画面の外なら、説明も出さない
-      this.message.style.visibility = this.mode || this.view.inBody(x + w / 2, y + h / 2) ? '' : 'hidden';
+      const [middleX, middleY] = [x + w / 2, y + h / 2];
+      this.message.style.visibility = this.mode || (middleX >= room.left && middleX < room.right && middleY >= room.top && middleY < room.bottom) ? '' : 'hidden';
     }
   }
 }

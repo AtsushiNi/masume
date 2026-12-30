@@ -126,6 +126,16 @@ const COMMANDS = {
     return { name: 'setRules', sheet: id, rules: old, follow, range: boundsOf((changed.length ? changed : next).flatMap(({ ranges }) => ranges)) };
   },
 
+  /** 上と左の見出しを、いつも見えるようにする。行も列も 0 なら、固定をやめる @param {{ sheet: number, frozen: Frozen }} command */
+  setFrozen(book, { sheet: id, frozen }) {
+    const sheet = book.sheet(id);
+    const old = sheet.frozen;
+    const next = checkedFrozen(frozen);
+    if (sameFrozen(old, next)) return null;
+    sheet.frozen = next;
+    return { name: 'setFrozen', sheet: id, frozen: old };
+  },
+
   // 浮かぶもの（グラフと図形）。番号（id）で指す。at は重なりの順で、0 が一番後ろ
 
   /** at は、入れる順。なければ一番手前。番号は自動で付く。float に id があるのは、元に戻すときだけ @param {{ sheet: number, float: Omit<Float, 'id'>, at?: number }} command */

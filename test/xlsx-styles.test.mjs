@@ -58,13 +58,13 @@ test('文字、寄せと、ますめにない書式の名前', () => {
     fills: '<fill><patternFill patternType="gray125"/></fill><fill><gradientFill/></fill>',
     borders: '<border><left/><right style="thin"><color auto="1"/></right></border><border diagonalUp="1"><start style="double"><color rgb="FFC00000"/></start><end style="hair"><color theme="1"/></end><top style="none"/><bottom style="変"/><diagonal style="thin"/></border>',
     xfs: '<xf/><xf fontId="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2"/><xf fontId="3"/><xf fillId="1"/><xf fillId="2" borderId="1"/>'
-      + '<xf><alignment horizontal="centerContinuous" vertical="top" wrapText="1" shrinkToFit="true" textRotation="90" indent="2"/></xf><xf><alignment horizontal="general" vertical="bottom" wrapText="false" textRotation="0" indent="0"/></xf><xf borderId="2"/>',
+      + '<xf><alignment horizontal="centerContinuous" vertical="top" wrapText="1" shrinkToFit="true" textRotation="90" indent="2"/></xf><xf><alignment horizontal="general" vertical="bottom" wrapText="false" textRotation="0" indent="0"/></xf><xf borderId="2"/><xf><alignment vertical="justify"/></xf>',
   });
-  const plain = { bold: false, color: null, fill: null, align: null, format: null, italic: false, underline: false, fontSize: null };
+  const plain = { bold: false, color: null, fill: null, align: null, format: null, italic: false, underline: false, fontSize: null, wrap: false, valign: null };
   const [thin, slanted] = [{ ...plain, lineRight: 'thin' }, { ...plain, lineLeft: 'double #c00000', lineRight: 'hair' }];
-  assert.deepEqual(looks.map(({ style }) => style), [plain, { ...plain, bold: true, color: '#c00000', align: 'center' }, { ...plain, italic: true, underline: true }, { ...plain, color: '#808080', fontSize: 14 }, plain, thin, plain, plain, slanted]);
+  assert.deepEqual(looks.map(({ style }) => style), [plain, { ...plain, bold: true, color: '#c00000', align: 'center', valign: 'middle' }, { ...plain, italic: true, underline: true }, { ...plain, color: '#808080', fontSize: 14 }, plain, thin, { ...plain, wrap: true, valign: 'top' }, plain, slanted, { ...plain, valign: 'top' }]);
   assert.deepEqual(looks.map(({ lost }) => lost.map((s) => s.slice(3, -1)).join(' ')), [
-    '', '', '取り消し線 上付きと下付き', '文字の種類', '模様の塗り', '模様の塗り', '左右の特別な寄せ 上下の寄せ 折り返し 縮めて表示 文字の向き 字下げ', '', '斜めの罫線',
+    '', '', '取り消し線 上付きと下付き', '文字の種類', '模様の塗り', '模様の塗り', '左右の特別な寄せ 縮めて表示 文字の向き 字下げ', '', '斜めの罫線', '上下の特別な寄せ',
   ]);
   assert.equal(digit, 8);
 });

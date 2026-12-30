@@ -135,6 +135,7 @@ await click(1,1);await type('500');await key('Enter');ok('場面：単価を変�
 await key('z',4);ok('場面：取り消すと戻る',(await amounts()).at(-1),346400);
 // 紙めくりが終わるのを待つ
 const landed=()=>raw(`(async()=>{for(let i=0;i<200&&!document.getElementById('leaf').hidden;i++)await new Promise(r=>setTimeout(r,10));return document.getElementById('leaf').hidden})()`);
+const pressAt=async(id,x=20)=>{const q=await box(id);await mouse('mousePressed',q[0]+x,q[1]+12);await mouse('mouseReleased',q[0]+x,q[1]+12)};
 if(!part||part==='1'){
 // 書式。道具の並びは 24-8 なので、命令で付ける
 {const style=(top,left,bottom,right,style)=>ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:${top},left:${left},bottom:${bottom},right:${right}},style:${JSON.stringify(style)}});__i.refresh()})()`);
@@ -241,7 +242,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',16,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',18,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',9,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}return n})()`),25);
@@ -260,7 +261,7 @@ for(const[name,label,accent]of[['spring','春','#a83c60'],['summer','夏','#1765
 ok('季節は、表の中身を変えない',JSON.parse(await st()).n,n);
 await click(9,1);await type('=1+');await press('autumn');ok('打っている途中で替えても、編集が続く',[JSON.parse(await st()).mode,await ev(`__i.editor.value`),(await season())[1]],['type','=1+','秋']);await key('Escape');
 ok('選んだ季節を覚える',await ev(`localStorage.getItem('masume-season')`),'autumn');
-ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','大文字の大きさ、斜体、下線','字文字の色','塗塗りつぶしの色','線罫線','並並べ替え','図グラフと図形']);
+ok('読み上げの名前',await ev(`[...document.querySelectorAll('#tools .kanji[data-tool]')].map(b=>b.textContent+b.getAttribute('aria-label'))`),['太太字','大文字の大きさ、斜体、下線、折り返し、上下の寄せ','字文字の色','塗塗りつぶしの色','線罫線','並並べ替え','図グラフと図形']);
 ok('道具が画面に収まる',await ev(`(()=>{const t=document.getElementById('tools');return t.scrollWidth<=t.clientWidth&&t.scrollHeight<=t.clientHeight})()`),true);
 // 継ぎ目：右端と左端、下端と上端の差が、中ほどの隣どうしの差と変わらない
 const seam=await ev(`(()=>{const N=640,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle='#f8f1f0';g.fillRect(0,0,N,N);const t=performance.now();paintWashiX(g,N);const d=g.getImageData(0,0,N,N).data,ms=performance.now()-t,p=(x,y)=>d[(y*N+x)*4+2],diff=(a,b,v)=>{let s=0;for(let i=0;i<N;i++)s+=Math.abs(v?p(a,i)-p(b,i):p(i,a)-p(i,b));return s/N};const inner=v=>{let s=0;for(let i=20;i<620;i+=20)s+=diff(i,i+1,v);return s/30};return{x:diff(N-1,0,true)/inner(true),y:diff(N-1,0,false)/inner(false),ms}})()`);
@@ -369,7 +370,6 @@ const ms=await raw(`(async()=>{const fs=[];let l=await new Promise(requestAnimat
 while(JSON.parse(await st()).n>n0)await key('z',4);await click(9,1)}
 // 数式バー
 {const n0=JSON.parse(await st()).n,bar=()=>ev(`[document.getElementById('address').textContent,document.getElementById('formula').value]`),both=()=>ev(`[__i.editor.value,__i.bar.value,document.activeElement.id]`);
-const pressAt=async(id,x=20)=>{const q=await box(id);await mouse('mousePressed',q[0]+x,q[1]+12);await mouse('mouseReleased',q[0]+x,q[1]+12)};
 await click(7,3);ok('番地と式が出る',await bar(),['D8','=SUM(D2:D7)']);await shot('bar');await click(1,1);ok('値が出る',await bar(),['B2','480']);await click(9,6);ok('空のセル',await bar(),['G10','']);
 await type('=1+');ok('セルに打つと、バーにも出る',await both(),['=1+','=1+','editor']);
 await pressAt('formula',200);ok('打ちかけのままバーへ移れる',[await both(),JSON.parse(await st()).mode,await get(9,6)],[['=1+','=1+','formula'],'edit',null]);
@@ -546,7 +546,7 @@ ok('XMLの壊れたファイルを断る',[await unbox(makeZip({'_rels/.rels':'<
 // xlsxの値と式。開く前の、いまの表は変わらない
 await raw(`window.openAt=async b=>{const o=await readXlsxX(await openXlsxX(Uint8Array.from(atob(b),c=>c.charCodeAt(0))));return{o,at:(s,r,c)=>toTextX(o.book.sheets[s].get(r,c))}}`);
 const b64=b=>Buffer.from(b).toString('base64');
-for(const n of ['cells.xlsx','mac.xlsx'])ok(`xlsxの値と式（${n}）`,await ev(`openAt('${b64(sample(n))}').then(({o,at})=>[at(0,1,0),at(0,7,3),at(1,0,1),at(1,4,1),at(1,14,0),at(1,15,0),at(1,8,0),o.losses.length,o.cuts])`),['あおば商店','346400','46391','一部だけ太字です','改行\nあり',' 空白 ','692800',9,[{sheet:'いろいろ',rows:3,cols:4}]]);
+for(const n of ['cells.xlsx','mac.xlsx'])ok(`xlsxの値と式（${n}）`,await ev(`openAt('${b64(sample(n))}').then(({o,at})=>[at(0,1,0),at(0,7,3),at(1,0,1),at(1,4,1),at(1,14,0),at(1,15,0),at(1,8,0),o.losses.length,o.cuts])`),['あおば商店','346400','46391','一部だけ太字です','改行\nあり',' 空白 ','692800',8,[{sheet:'いろいろ',rows:3,cols:4}]]);
 // 書式は、いまの画面のシートを一時だけ差し替えて、描いて写真に撮る
 ok('xlsxの書式と大きさ',await ev(`openAt('${b64(sample('styles.xlsx'))}').then(({o})=>{const s=o.book.sheets[0];window.__styled=s;return[s.styleAt(0,0).fill,s.styleAt(0,0).align,s.textAt(1,1),s.textAt(1,4),s.styleAt(7,50).fill,s.colInfo.sizeOf(0),s.rowInfo.sizeOf(0)]})`),['#4472c4','center','¥480','2027年1月4日','#fce4d6',140,40]);
 await ev(`(()=>{const v=__i.view;window.__was=v.sheet;v.scroller.scrollTo(0,0);v.sheet=__styled;v.draw()})()`);await raw(`new Promise(requestAnimationFrame)`);writeFileSync(D+'/xlsx-styles.png',Buffer.from((await send('Page.captureScreenshot')).data,'base64'));await ev(`(()=>{__i.view.sheet=__was;__i.refresh()})()`);
@@ -574,7 +574,7 @@ await key('ArrowUp');ok('矢印で入る',await where(),[1,1,1,1,3,3]);await key
 await click(2,0);await key('ArrowRight');await key('ArrowRight');ok('横に通り抜けると、同じ行へ出る',await where(),[2,4,2,4,2,4]);
 {const a=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,0))`)),q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(2,2))`));await mouse('mousePressed',a.x+40,a.y+12);await mouse('mouseMoved',q.x+40,q.y+12);await mouse('mouseReleased',q.x+40,q.y+12)}ok('少しでもかかると、範囲が広がる',await where(),[0,0,0,0,3,3]);await shot('merged-range');
 await raw(`__i.view.scroller.scrollTo(0,26*20)`);await raw(`new Promise(r=>setTimeout(r,400))`);
-const ink=await ev(`(()=>{__s.moveTo(25,8);__i.refresh();__i.paint();const v=__i.view,s=devicePixelRatio,a=v.area(1,5),d=v.g.getImageData((a.x+10)*s,(a.y+a.h/2-10-v.top)*s,(a.w-20)*s,20*s).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<120)n++;return n>5})()`);ok('左上が画面の外でも、結合の文字を描く',ink,true);await shot('merged-scrolled');
+const ink=await ev(`(()=>{__s.moveTo(25,8);__i.refresh();__i.paint();const v=__i.view,s=devicePixelRatio,a=v.area(1,5),d=v.g.getImageData((a.x+10)*s,(a.y+a.h-24-v.top)*s,(a.w-20)*s,20*s).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<120)n++;return n>5})()`);ok('左上が画面の外でも、結合の文字を描く',ink,true);await shot('merged-scrolled');
 await raw(`__i.view.scroller.scrollTo(0,0)`);ok('列幅の自動調整は、横の結合を数えない',await ev(`[__i.view.fitWidth(1),__i.view.fitWidth(5)>0]`),[null,true]);
 {const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(0,2))`));await mouse('mousePressed',q.x+50,await ev(`__i.view.top+12`));await mouse('mouseReleased',q.x+50,await ev(`__i.view.top+12`))}ok('列の見出しでは、その列だけ',await where(),[0,2,0,2,9999,2]);
 // 結合のボタン。中身が消えるときだけ、先に確かめる
@@ -631,13 +631,32 @@ await ev(`(__i.deleteSheet(),null)`);await landed()}
 // 文字の大きさ、斜体、下線：道具とキー、行の高さ、編集欄
 {await ev(`(__i.addSheet(),null)`);await landed();await raw(`(__h.undos.splice(0,50),__i.view.scroller.scrollTo(0,0),null)`);const undos=()=>raw(`__h.undos.length`),press=async()=>{const q=await ev(`(()=>{const q=document.querySelector('[data-tool=text]').getBoundingClientRect();return[q.left+10,q.top+10]})()`);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)},pick=async label=>{const q=await ev(`(()=>{const q=[...document.getElementById('menu').children].find(l=>l.textContent==='${label}').getBoundingClientRect();return[q.left+10,q.top+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)},tall=r=>raw(`__i.sheet.rowInfo.sizeOf(${r})`),style=()=>raw(`(({italic,underline,fontSize})=>[italic,underline,fontSize])(__i.sheet.styleAt(__s.active.row,__s.active.col))`);
 // 1行に描いてある、文字の点の高さ
-const inkTall=(r,c)=>ev(`(()=>{const v=__i.view,s=devicePixelRatio,q=v.rect(${r},${c});v.draw();const d=v.g.getImageData((q.x+4)*s,(q.y+4-v.top)*s,(q.w-8)*s,(q.h-10)*s);let a=1e9,b=-1;for(let y=0;y<d.height;y++)for(let x=0;x<d.width;x++)if(d.data[(y*d.width+x)*4]<200){a=Math.min(a,y);b=Math.max(b,y)}return(b-a+1)/s})()`);
+const inkTall=(r,c)=>ev(`(async()=>{for(let i=0;i<100&&__i.view.isRippling;i++)await new Promise(r=>setTimeout(r,10));const v=__i.view,s=devicePixelRatio,q=v.rect(${r},${c});v.draw();const d=v.g.getImageData((q.x+4)*s,(q.y+4-v.top)*s,(q.w-8)*s,(q.h-10)*s);let a=1e9,b=-1;for(let y=0;y<d.height;y++)for(let x=0;x<d.width;x++)if(d.data[(y*d.width+x)*4]<200){a=Math.min(a,y);b=Math.max(b,y)}return(b-a+1)/s})()`);
 await click(1,1);await type('見出し');await key('Enter');await click(1,1);await click(8,8);const small=await inkTall(1,1);await click(1,1);const n=await undos();await press();ok('大きさのメニュー',await raw(`[...document.getElementById('menu').children].filter(l=>l.getAttribute('aria-checked')==='true').map(l=>l.textContent).join()`),'大きさ 11');await shot('text-menu');await pick('大きさ 24');
 ok('行が高くなる',[await style(),await tall(1),await tall(2),await undos()-n],[[false,false,24],49,26,1]);await click(8,8);const large=await inkTall(1,1);ok('文字が大きく描かれる',large/small>1.8&&large/small<2.6||[small,large],true);
 await click(1,1);await key('i',2);await key('u',4);ok('Ctrl+I と Cmd+U',await style(),[true,true,24]);await key('u',2);ok('もう一度で消える',await style(),[true,false,24]);await key('u',2);
 await key('F2');ok('編集欄も同じ大きさと書体',await raw(`(()=>{const c=getComputedStyle(__i.editor);return[Math.round(parseFloat(c.fontSize)*10)/10,c.fontStyle,c.textDecorationLine,__i.editor.offsetHeight]})()`),[30.5,'italic','underline',48]);await shot('text-edit');const held=await raw(`(()=>{const e=new KeyboardEvent('keydown',{key:'u',ctrlKey:true,bubbles:true,cancelable:true});__i.editor.dispatchEvent(e);return e.defaultPrevented})()`);ok('打っている間も、ブラウザのCtrl+Uを止める',held,true);await key('Escape');
 await ev(`(__i.setSizes('row',[[1,30]]),__i.refresh(),null)`);await press();await pick('大きさ 36');ok('手で決めた高さは、変えない',await tall(1),30);{const q=await ev(`(()=>{const q=__i.view.rect(2,0);return[20,q.y]})()`);for(const c of[1,2]){await mouse('mousePressed',...q,{clickCount:c});await mouse('mouseReleased',...q,{clickCount:c})}}ok('境目のダブルクリックで、文字に合う',await tall(1),71);
 await click(1,1);await type('長い見出しの文字');await key('Enter');await shot('text');for(let i=0;i<9;i++)await key('z',4);ok('取り消すと、高さも戻る',[await tall(1)],[26]);
+await ev(`(__i.deleteSheet(),null)`);await landed()}
+// 折り返しと上下の寄せ：セルの中の改行、行の高さ、描く場所、編集欄、数式バー
+{await ev(`(__i.addSheet(),null)`);await landed();await raw(`(__h.undos.splice(0,50),__i.view.scroller.scrollTo(0,0),null)`);
+const tall=r=>raw(`__i.sheet.rowInfo.sizeOf(${r})`),cell=(r,c)=>raw(`__i.sheet.get(${r},${c})`),both=()=>raw(`[__i.editor.value,__i.bar.value,document.activeElement.id]`),pressBox=async find=>{const q=await ev(`(()=>{const q=(${find}).getBoundingClientRect();return[q.left+10,q.top+8]})()`);await mouse('mouseMoved',...q,{button:'none',buttons:0});await mouse('mousePressed',...q);await mouse('mouseReleased',...q)},press=()=>pressBox(`document.querySelector('[data-tool=text]')`),pick=label=>pressBox(`[...document.getElementById('menu').children].find(l=>l.textContent==='${label}')`);
+// 文字の点がある、上と下の位置。セルの上から数える
+const ink=(r,c)=>ev(`(async()=>{for(let i=0;i<100&&__i.view.isRippling;i++)await new Promise(r=>setTimeout(r,10));const v=__i.view,s=devicePixelRatio,q=v.rect(${r},${c});v.draw();const d=v.g.getImageData((q.x+4)*s,(q.y+2-v.top)*s,(q.w-8)*s,(q.h-5)*s);let a=1e9,b=-1;for(let y=0;y<d.height;y++)for(let x=0;x<d.width;x++)if(d.data[(y*d.width+x)*4]<200){a=Math.min(a,y);b=Math.max(b,y)}return[a/s+2,b/s+2]})()`);
+await click(1,1);await type('一行目');await key('Enter',1);ok('打っている途中のAlt+Enterで改行',[await both(),JSON.parse(await st()).mode,JSON.parse(await st()).a],[['一行目\n','一行目\n','editor'],'type',[1,1]]);await type('二行目');ok('編集欄が、下へ広がる',await raw(`[__i.editor.offsetHeight,__i.editor.scrollTop]`),[45,0]);await shot('wrap-edit');
+await key('Enter');ok('確定すると、行が高くなる',[await cell(1,1),await tall(1),await raw(`__i.sheet.styleAt(1,1).wrap`),JSON.parse(await st()).a],['一行目\n二行目',46,true,[2,1]]);
+await click(8,8);{const[a,b]=await ink(1,1);ok('2行に描く',b-a>28&&b-a<40||[a,b],true)}
+await click(1,1);await key('F2');await key('ArrowUp');ok('編集中の↑は、欄の中を動く',[JSON.parse(await st()).a,await raw(`__i.editor.selectionStart<4`)],[[1,1],true]);await key('Escape');
+await pressAt('formula',300);await key('ArrowDown');await key('End');await key('Enter',1);await type('三');ok('数式バーでも改行できる',await both(),['一行目\n二行目\n三','一行目\n二行目\n三','formula']);await shot('wrap-bar');ok('数式バーは、行の途中で止まらない',await raw(`Math.abs(__i.bar.scrollTop-__i.bar.clientHeight*2)<=1`),true);await key('Enter');ok('高さが合う',[await tall(1),await cell(1,1)],[66,'一行目\n二行目\n三']);
+await click(3,1);await type('折り返して見せる、少し長い文字です');await key('Enter');await click(3,1);const n=await raw(`__h.undos.length`);await press();ok('大きさのメニューに、折り返しがある',await raw(`[...document.getElementById('menu').children].slice(2,4).map(l=>l.textContent)`),['折り返す','上下の寄せ：下…']);await shot('wrap-menu');await pick('折り返す');ok('折り返すと、行が高くなる',[await tall(3),await raw(`__h.undos.length`)-n],[66,1]);await shot('wrap');
+await key('F2');ok('編集欄も、同じ所で折り返す',await raw(`[__i.editor.scrollHeight<=__i.editor.clientHeight,__i.editor.offsetHeight]`),[true,65]);await key('Escape');
+await ev(`(__i.setSizes('col',[[1,300]]),__i.refresh(),null)`);ok('列を広げると、低くなる',await tall(3),26);await key('z',4);ok('取り消すと戻る',await tall(3),66);
+// 上下の寄せ
+await click(5,1);await type('寄せ');await key('Enter');await ev(`(__i.setSizes('row',[[5,100]]),__i.refresh(),null)`);const seen={};for(const v of['下','上','中']){if(v!=='下'){await click(5,1);await press();await pick(v==='上'?'上下の寄せ：下…':'上下の寄せ：上…');await pick(v)}await click(8,8);seen[v]=await ink(5,1);await click(5,1);await key('F2');const at=await raw(`parseFloat(getComputedStyle(__i.editor).paddingTop)`);ok(`編集欄も${v}に寄せる`,at,{上:3,中:40,下:77}[v]);await key('Escape')}
+ok('上、中、下の順に描く',seen.上[1]<30&&seen.中[0]>35&&seen.中[1]<65&&seen.下[0]>70||seen,true);await shot('valign');
+// 画面の下の端では、欄の中で送る
+await ev(`(()=>{const r=Math.min(__i.view.seen().bottom-1,60);__s.moveTo(r,3);__i.view.reveal(__s.active);__i.refresh()})()`);await type('1');for(let i=0;i<12;i++){await key('Enter',1);await type('2')}ok('下の端より下へは、広がらない',await raw(`(()=>{const q=__i.editor.getBoundingClientRect();return[q.bottom<=__i.view.bottom+1,__i.editor.scrollTop>0]})()`),[true,true]);await shot('wrap-bottom');await key('Escape');
 await ev(`(__i.deleteSheet(),null)`);await landed()}
 // 罫線：描いた点の色で、線の場所と太さを調べる
 {const M=(name,more)=>ev(`(__h.run({name:'${name}',sheet:__i.sheet.id,...${JSON.stringify(more)}}),__i.refresh(),__i.paint(),null)`),R=(top,left,bottom,right)=>({top,left,bottom,right}),line=(range,style)=>M('setStyle',{range,style});

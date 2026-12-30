@@ -4,8 +4,9 @@
  * align が null なら、値の種類に合わせる（数は右、文字は左）
  * format は表示形式の書き方（format.js）。null なら値のまま
  * fontSize は文字の大きさ（ポイント）。null なら、ふつうの大きさ（NORMAL_POINT）
+ * wrap は、幅に合わせて折り返し、中の改行も見せるか。valign は上下の寄せで、null なら下（本家と同じ）
  * line… は上下左右の罫線（borders.js）
- * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, italic: boolean, underline: boolean, fontSize: number|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, italic: boolean, underline: boolean, fontSize: number|null, wrap: boolean, valign: 'top'|'middle'|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
  */
 
 const NORMAL_POINT = 11; // 本家の、ふつうの文字の大きさ
@@ -16,9 +17,6 @@ const FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
 /** 画面での文字の大きさ。ピクセル @param {number|null} fontSize */
 const fontPixel = (fontSize) => ((fontSize ?? NORMAL_POINT) * NORMAL_PIXEL) / NORMAL_POINT;
-
-/** その大きさの文字が、1行入る行の高さ。ふつうの高さより低くはしない @param {number|null} fontSize */
-const heightFor = (fontSize) => Math.min(MAX_SIZE, Math.max(ROW_H, Math.ceil(fontPixel(fontSize) * 1.4) + 6));
 
 const isColor = (v) => v === null || (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v));
 
@@ -32,6 +30,8 @@ const STYLE_ITEMS = {
   italic: { normal: false, allows: (v) => typeof v === 'boolean' },
   underline: { normal: false, allows: (v) => typeof v === 'boolean' },
   fontSize: { normal: null, allows: (v) => v === null || (Number.isFinite(v) && v >= 1 && v <= MAX_POINT) },
+  wrap: { normal: false, allows: (v) => typeof v === 'boolean' },
+  valign: { normal: null, allows: (v) => [null, 'top', 'middle'].includes(v) },
   ...Object.fromEntries(LINE_ITEMS.map((name) => [name, { normal: null, allows: isLine }])),
 };
 
@@ -42,7 +42,7 @@ class Styles {
     this.list = [];
     this.ids = new Map(); // 書式の中身から番号を引く
     this.hasLines = false; // 罫線のある書式が、1つでもあるか。なければ、描くときに探さない
-    this.hasTall = false; // 行を高くする文字が、1つでもあるか
+    this.hasTall = false; // 行を高くする書式（大きい文字か、折り返し）が、1つでもあるか
     this.idOf({});
   }
 
@@ -54,7 +54,7 @@ class Styles {
     if (!this.ids.has(key)) {
       this.ids.set(key, this.list.push(Object.freeze(whole)) - 1);
       this.hasLines ||= hasLines(whole);
-      this.hasTall ||= heightFor(whole.fontSize) > ROW_H;
+      this.hasTall ||= whole.wrap || heightFor(whole.fontSize) > ROW_H;
     }
     return this.ids.get(key);
   }

@@ -167,7 +167,7 @@ class XlsxStyles {
       const lost = names.map((name) => `書式「${name}」`);
       if (!isSame) lost.push(`表示形式「${code}」`);
       this.formats.push(code);
-      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, format, italic: font.italic, underline: font.underline, fontSize: scaledSize(font.size, usual.size), ...border.lines }, lost });
+      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, wrap: place.wrap, valign: place.valign, format, italic: font.italic, underline: font.underline, fontSize: scaledSize(font.size, usual.size), ...border.lines }, lost });
     }
   }
 
@@ -223,21 +223,20 @@ class XlsxStyles {
   }
 }
 
-/** @param {Element|null} node @returns {{ align: Style['align'], lost: string[] }} */
+/** @param {Element|null} node @returns {{ align: Style['align'], wrap: boolean, valign: Style['valign'], lost: string[] }} */
 function readAlignment(node) {
   const get = (name) => node?.getAttribute(name) ?? '';
   const across = get('horizontal');
   const align = ['left', 'center', 'right'].includes(across) ? across : null;
   const lost = [
     [across && across !== 'general' && !align, '左右の特別な寄せ'],
-    // 下に寄せるのは本家のふつうの形なので、数えない。ますめでは、いつも上下の真ん中に出る
-    [['top', 'justify', 'distributed'].includes(get('vertical')), '上下の寄せ'],
-    [isOn(get('wrapText')), '折り返し'],
+    [['justify', 'distributed'].includes(get('vertical')), '上下の特別な寄せ'],
     [isOn(get('shrinkToFit')), '縮めて表示'],
     [Number(get('textRotation')), '文字の向き'],
     [Number(get('indent')), '字下げ'],
   ].filter(([on]) => on).map(([, word]) => word);
-  return { align, lost };
+  const valign = { top: 'top', justify: 'top', center: 'middle', distributed: 'middle' }[get('vertical')] ?? null;
+  return { align, wrap: isOn(get('wrapText')), valign, lost };
 }
 
 const POINT = 96 / 72; // 1ポイントは何ピクセルか

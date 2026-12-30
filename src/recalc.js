@@ -85,6 +85,7 @@ class Answers {
     this.today = todaySerial();
     /** TODAY を使う式 @type {Set<number>} */
     this.daily = new Set();
+    for (const sheet of book.sheets) sheet.forgetAnswerHeights();
     for (const sheet of book.sheets) for (const [row, cells] of sheet.rows) for (const [col, cell] of cells) if (cell.formula) this.mark(sheet.keyOf(row, col), cell);
   }
 
@@ -97,6 +98,7 @@ class Answers {
   /** セルが変わったと知らせる。計算は、次に読まれるときにまとめてする @param {Cell|null} cell */
   mark(key, cell) {
     if (this.memos.size) this.memos.clear();
+    for (const sheet of this.book.sheets) sheet.forgetAnswerHeights();
     const today = this.daily.size ? todaySerial() : this.today;
     if (today !== this.today) {
       this.today = today;

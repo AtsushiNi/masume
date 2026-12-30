@@ -121,7 +121,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 
 #address { box-sizing: border-box; flex: none; width: 88px; border-right: 1px solid var(--line); line-height: calc(var(--bar-h) - 1px); font-weight: bold; text-align: center; }
 #bar span { flex: none; padding-left: 12px; font: bold 17px/calc(var(--bar-h) - 1px) var(--mincho); color: var(--accent); }
-#formula { flex: 1; min-width: 0; margin: 0; border: 0; border-radius: 0; padding: 0 10px; outline: 0; font: inherit; color: inherit; background: none; }
+#formula { flex: 1; min-width: 0; margin: 0; border: 0; border-radius: 0; padding: 0 10px; outline: 0; resize: none; overflow: hidden; font: inherit; line-height: calc(var(--bar-h) - 1px); white-space: pre; color: inherit; background: none; }
 #formula:focus { box-shadow: inset 0 0 0 1px var(--accent); }
 
 #editor {
@@ -132,6 +132,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
   border-radius: 0;
   padding: 0 var(--pad);
   outline: 0;
+  resize: none;
+  overflow: hidden;
   font: var(--size) var(--font);
   color: transparent;
   caret-color: transparent;

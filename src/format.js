@@ -212,11 +212,13 @@ function formulaFormat(sheet, tree) {
   return formatOf(tree);
 }
 
-/** 表示形式を差し替えたセル。いまの書式のほかの項目は残す */
+/** 表示形式を差し替えたセル。いまの書式のほかの項目は残す。改行のある文字が新しく入ったら、見えるように折り返す */
 function withFormat(sheet, row, col, cell, format) {
   const style = sheet.styleAt(row, col);
-  if (format === style.format) return withStyle(cell, sheet.getCell(row, col)?.style ?? null);
-  return withStyle(cell, sheet.styles.idOf({ ...style, format }), sheet.lineStyle(row, col));
+  const hasBreak = (value) => typeof value === 'string' && value.includes('\n');
+  const wrap = style.wrap || (hasBreak(cell?.value) && !hasBreak(sheet.getCell(row, col)?.value));
+  if (format === style.format && wrap === style.wrap) return withStyle(cell, sheet.getCell(row, col)?.style ?? null);
+  return withStyle(cell, sheet.styles.idOf({ ...style, format, wrap }), sheet.lineStyle(row, col));
 }
 
 /** セルに打ち込んだときの、新しいセル。書式は残し、日付などなら表示形式も決める @returns {Cell|null} @throws {ReadError} 式が読めないとき */

@@ -40,6 +40,15 @@ function fontOf({ bold, italic, fontSize }) {
   return `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${fontPixel(fontSize)}px ${THEME.family}`;
 }
 
+// 折り返しは、描くのと同じ書体で測る
+{
+  const g = document.createElement('canvas').getContext('2d');
+  textMeter.widthOf = (letter, style) => {
+    g.font = fontOf(style);
+    return g.measureText(letter).width;
+  };
+}
+
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
 
 /** 枠に入る、数の文字。入らないか、日付にできない数なら null */
@@ -175,8 +184,12 @@ class View {
     for (const [row] of sheet.cellsIn({ top: 0, left: col, bottom: MAX_ROWS - 1, right: col })) {
       const merge = sheet.merges.at(row, col);
       if (sheet.get(row, col) === null || (merge && merge.left !== merge.right)) continue;
-      g.font = fontOf(sheet.styleAt(row, col));
-      widest = Math.max(widest, g.measureText(oneLine(sheet.textAt(row, col))).width);
+      const style = sheet.styleAt(row, col);
+      const value = sheet.get(row, col);
+      g.font = fontOf(style);
+      // 折り返すセルは、いまの幅での一番長い行に合わせる。広げない
+      const lines = style.wrap && typeof value === 'string' ? wrappedLines(value, sheet.colInfo.sizeOf(col), style) : [oneLine(sheet.textAt(row, col))];
+      for (const line of lines) widest = Math.max(widest, g.measureText(line).width);
     }
     g.restore();
     return widest ? clamp(Math.ceil(widest) + PADDING, MIN_SIZE, MAX_SIZE) : null;
@@ -658,6 +671,9 @@ class View {
     const text = isNumber
       ? numberIn(value, style.format, fits) ?? '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width)))
       : oneLine(toText(value));
+    const lines = style.wrap && typeof value === 'string' ? wrappedLines(value, w, style) : [text];
+    const lineH = lineHeight(style.fontSize);
+    const top = y + textTop(style.valign, h, lines.length * lineH, lineH);
     const align = alignOf(value, style);
     const start = spread ? this.rect(row, spread.left).x : x;
     const room = spread ? this.rect(row, spread.right + 1).x - start : w;
@@ -668,18 +684,21 @@ class View {
     g.textAlign = align;
     const at = this.textAt(align, x, w);
     if (t < 1) {
-      const width = Math.min(g.measureText(text).width, room);
-      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], y + h / 2, t, { width, color: g.fillStyle, seed: keyOf(row, col) });
+      const width = Math.min(Math.max(...lines.map((line) => g.measureText(line).width)), room);
+      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], top + Math.min(lines.length * lineH, h) / 2, t, { width, color: g.fillStyle, seed: keyOf(row, col) });
       const clear = 1 - (1 - t) ** 2;
       g.shadowColor = g.fillStyle;
       g.shadowBlur = (1 - clear) * 12;
       g.globalAlpha = 0.3 + 0.7 * clear;
     }
-    g.fillText(text, at, y + h / 2 + 0.5);
-    if (style.underline) {
-      const { width } = g.measureText(text);
+    for (const [i, line] of lines.entries()) {
+      const middle = top + (i + 0.5) * lineH;
+      if (middle - lineH > y + h) break; // 高さを決めた行から、はみ出す分
+      g.fillText(line, at, middle + 0.5);
+      if (!style.underline) continue;
+      const { width } = g.measureText(line);
       const pixel = fontPixel(style.fontSize);
-      g.fillRect(at - { left: 0, center: width / 2, right: width }[align], Math.round(y + h / 2 + pixel * 0.5), width, Math.max(1, Math.round(pixel / 14)));
+      g.fillRect(at - { left: 0, center: width / 2, right: width }[align], Math.round(middle + pixel * 0.5), width, Math.max(1, Math.round(pixel / 14)));
     }
     g.restore();
   }

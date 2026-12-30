@@ -68,24 +68,6 @@ function checkShape(shape) {
   if (isLineShape(shape) ? Math.hypot(w, h) < 1 || text !== undefined || fill !== undefined : flipX || flipY) throw new RangeError('この図形には使えない設定です');
 }
 
-/** 幅に収まるように、行に分ける。英字の単語は、できるだけ途中で切らない @param {(text: string) => number} widthOf @returns {string[]} */
-function wrapText(text, width, widthOf) {
-  return text.split(/\r\n?|\n/).flatMap((paragraph) => {
-    const lines = [];
-    let line = '';
-    const add = (part) => {
-      if (widthOf(line + part) <= width) line += part;
-      else if ([...part].length > 1 && widthOf(part) > width) for (const letter of part) add(letter); // 1行に入らない単語
-      else {
-        if (line) lines.push(line.trimEnd());
-        line = part.trimStart();
-      }
-    };
-    for (const part of paragraph.match(/[\p{Script=Latin}\p{N}'’.,_-]+|[\s\S]/gu) ?? []) add(part);
-    return [...lines, line.trimEnd()];
-  });
-}
-
 /** 塗りの上で読める、文字の色。暗い塗りなら白 */
 function inkOn(fill, ink) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16));

@@ -18,7 +18,7 @@
 <button type="button" tabindex="-1" id="report" title="開いたときに、入らなかったもの" hidden>知らせ</button>
 <hr>
 <button type="button" tabindex="-1" data-tool="bold" title="太字（Ctrl / Cmd + B）" aria-label="太字" aria-pressed="false" class="kanji">太</button>
-<button type="button" tabindex="-1" data-tool="text" title="文字の大きさ、斜体（Ctrl / Cmd + I）、下線（Ctrl / Cmd + U）" aria-label="文字の大きさ、斜体、下線" aria-haspopup="menu" class="kanji">大</button>
+<button type="button" tabindex="-1" data-tool="text" title="文字の大きさ、斜体（Ctrl / Cmd + I）、下線（Ctrl / Cmd + U）、折り返し、上下の寄せ" aria-label="文字の大きさ、斜体、下線、折り返し、上下の寄せ" aria-haspopup="menu" class="kanji">大</button>
 <button type="button" tabindex="-1" data-tool="color" title="文字の色" aria-label="文字の色" aria-haspopup="menu" class="kanji"><span class="swatch"></span>字</button>
 <button type="button" tabindex="-1" data-tool="fill" title="塗りつぶしの色" aria-label="塗りつぶしの色" aria-haspopup="menu" class="kanji"><span class="swatch"></span>塗</button>
 <button type="button" tabindex="-1" data-tool="lines" title="罫線" aria-label="罫線" aria-haspopup="menu" class="kanji"><span class="swatch"></span>線</button>
@@ -42,11 +42,11 @@
 <button type="button" tabindex="-1" data-season="winter" title="冬の色" aria-pressed="false" class="kanji">冬</button>
 </div>
 </div>
-<div id="bar"><div id="address"></div><span aria-hidden="true">式</span><input id="formula" aria-label="数式バー" autocomplete="off" spellcheck="false"></div>
+<div id="bar"><div id="address"></div><span aria-hidden="true">式</span><textarea id="formula" rows="1" aria-label="数式バー" autocomplete="off" spellcheck="false"></textarea></div>
 <div id="scroller" tabindex="-1"><div id="space"><canvas id="grid" aria-hidden="true"></canvas></div></div>
 <div id="leaf" aria-hidden="true" hidden><canvas></canvas></div>
 <footer id="sheets"><div role="tablist" aria-label="シート"></div><button type="button" tabindex="-1" title="シートを追加（Shift + F11）" aria-label="シートを追加">＋</button><div role="alert" class="reason" hidden></div></footer>
-<input id="editor" aria-label="セル A1" autocomplete="off" spellcheck="false">
+<textarea id="editor" rows="1" aria-label="セル A1" autocomplete="off" spellcheck="false"></textarea>
 <textarea id="note" aria-label="図形の文字" autocomplete="off" spellcheck="false" hidden></textarea>
 <div id="message" role="alert" class="reason" hidden></div>
 <div id="tip" role="status" hidden></div>

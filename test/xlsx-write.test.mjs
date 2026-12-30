@@ -51,6 +51,9 @@ test('保存してもう一度開くと、値、式、書式、大きさ、シ�
   run({ name: 'setStyle', range: { top: 40, left: 0, bottom: 40, right: 99 }, style: { lineBottom: 'medium' } });
   run({ name: 'setStyle', range: { top: 42, left: 0, bottom: 42, right: 2 }, style: { italic: true, underline: true, bold: true, fontSize: 20, color: '#1f5a96' } });
   run({ name: 'setStyle', range: { top: 43, left: 0, bottom: 43, right: 99 }, style: { fontSize: 10.5 } });
+  run({ name: 'setCells', cells: [[45, 0, enterCell(book.sheet(1), 45, 0, '一\n二')]] });
+  run({ name: 'setStyle', range: { top: 46, left: 0, bottom: 46, right: 1 }, style: { wrap: true, valign: 'top', align: 'right' } });
+  run({ name: 'setStyle', range: { top: 0, left: 5, bottom: 9999, right: 5 }, style: { valign: 'middle' } });
 
   const before = whole(book);
   const { bytes, losses } = writeXlsx(book, book.sheets[1]);

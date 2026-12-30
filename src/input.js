@@ -1,5 +1,6 @@
 const IS_MAC = /Mac/.test(navigator.platform);
 const ALIGNS = ['left', 'center', 'right'];
+const VALIGNS = [{ name: '上', value: 'top' }, { name: '中', value: 'middle' }, { name: '下', value: null }];
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 /**
@@ -82,6 +83,7 @@ class Input {
         message.hidden = true;
         this.begin('type');
         other.value = field.value;
+        this.place(); // 行が増えたら、欄を下へ広げる
       });
       field.addEventListener('blur', (e) => {
         if (e.relatedTarget === other || e.relatedTarget === note.element) return; // もう一方の欄か、図形の文字の欄で続ける
@@ -95,6 +97,11 @@ class Input {
       this.field = bar;
       if (this.mode) this.toEdit();
       else this.editCurrent();
+    });
+    bar.addEventListener('scroll', () => {
+      const line = bar.clientHeight; // 見えるのは1行だけ。行の途中で止めない
+      const top = Math.round(bar.scrollTop / line) * line;
+      if (Math.abs(bar.scrollTop - top) > 1) bar.scrollTop = top;
     });
     bar.parentElement.addEventListener('mousedown', (e) => {
       menu.close();
@@ -213,6 +220,14 @@ class Input {
     this.mode = 'edit';
   }
 
+  /** セルの中で改行する。打ったのと同じ扱いにして、打つ所が見えるようにし、欄の中の取り消しも効くようにする */
+  breakLine() {
+    if (document.execCommand('insertText', false, '\n')) return;
+    const { field } = this;
+    field.setRangeText('\n', field.selectionStart, field.selectionEnd, 'end');
+    field.dispatchEvent(new Event('input'));
+  }
+
   /** @returns {boolean} 式が読めず、編集を続けるときは false */
   commit() {
     this.note.done();
@@ -298,6 +313,9 @@ class Input {
       this.stepSheet(sheetKey(e));
     } else if (e.key === 'F11' && e.shiftKey) {
       this.addSheet();
+    } else if (e.key === 'Enter' && e.altKey && this.mode) {
+      this.breakLine();
+      return e.preventDefault();
     } else if (e.key === 'Enter' || e.key === 'Tab') {
       if (!this.commit()) return e.preventDefault();
       const step = e.shiftKey ? -1 : 1;
@@ -1041,8 +1059,9 @@ class Input {
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
     if (tool === 'merge') this.toggleMerge();
-    else if (['bold', 'italic', 'underline'].includes(tool)) this.setStyle({ [tool]: !style[tool] });
+    else if (['bold', 'italic', 'underline', 'wrap'].includes(tool)) this.setStyle({ [tool]: !style[tool] });
     else if (tool === 'text') this.openText(style, x, y);
+    else if (tool === 'valign') this.openValign(style, x, y);
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (tool === 'lines') this.openLines(x, y);
@@ -1054,17 +1073,26 @@ class Input {
     }
   }
 
-  /** 文字の大きさと、斜体、下線 @param {Style} style 入力するセルの、いまの書式 */
+  /** 文字の大きさと、斜体、下線、折り返し、上下の寄せ @param {Style} style 入力するセルの、いまの書式 */
   openText(style, x, y) {
     const now = style.fontSize ?? NORMAL_POINT;
     const sizes = FONT_SIZES.includes(now) ? FONT_SIZES : [...FONT_SIZES, now].sort((a, b) => a - b);
     const items = [
       { label: '斜体', checked: style.italic, run: () => this.useTool('italic') },
       { label: '下線', checked: style.underline, run: () => this.useTool('underline') },
+      { label: '折り返す', checked: style.wrap, run: () => this.useTool('wrap') },
+      { label: `上下の寄せ：${VALIGNS.find(({ value }) => value === style.valign).name}…`, run: () => this.openValign(style, x, y) },
       ...sizes.map((size) => ({ label: `大きさ ${size}`, checked: size === now, run: () => this.setStyle({ fontSize: size === NORMAL_POINT ? null : size }) })),
     ];
     this.openTool = 'text';
-    this.menu.open('文字の大きさ、斜体、下線', items, x, y, 2 + sizes.indexOf(now));
+    this.menu.open('文字の大きさと置き方', items, x, y, items.length - sizes.length + sizes.indexOf(now));
+  }
+
+  /** 上下の寄せ @param {Style} style 入力するセルの、いまの書式 */
+  openValign({ valign }, x, y) {
+    this.openTool = 'text';
+    const items = VALIGNS.map(({ name, value }) => ({ label: name, checked: value === valign, run: () => this.setStyle({ valign: value }) }));
+    this.menu.open('上下の寄せ', items, x, y, items.findIndex(({ checked }) => checked));
   }
 
   /** 罫線を引く。線の種類と色は、選んであるもの @param {string} name LINE_CHOICES の名前 */
@@ -1162,7 +1190,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 
@@ -1281,13 +1309,23 @@ class Input {
     // 細い行や列でも、打っている間は読める大きさにする
     const w = this.mode ? Math.max(cell.w, COL_W) : cell.w;
     const style = this.sheet.styleAt(row, col);
-    const h = this.mode ? Math.max(cell.h, heightFor(style.fontSize)) : cell.h;
     const { clientWidth } = this.view.scroller;
     const { bodyTop, bottom } = this.view;
+    const line = lineHeight(style.fontSize);
+    Object.assign(this.editor.style, { font: fontOf(style), lineHeight: `${line}px`, whiteSpace: style.wrap ? 'pre-wrap' : 'pre', width: `${w - 1}px` });
+    let { h } = cell;
+    if (this.mode) {
+      // 行が増えたら、下へ広げる。画面の下まで来たら、欄の中で送る
+      Object.assign(this.editor.style, { height: '0', paddingTop: '0' });
+      const total = this.editor.scrollHeight;
+      const least = heightFor(style.fontSize);
+      h = Math.max(h, Math.min(total + LINE_PAD * 2, Math.max(least, bottom - y)));
+      this.editor.style.paddingTop = `${Math.max(0, textTop(style.valign, h, total, line))}px`;
+    }
     const inset = [bodyTop - y, x + w - clientWidth, y + h - bottom, HEAD_W - x].map((n) => `${Math.max(0, n)}px`);
     Object.assign(this.editor.style, {
-      font: fontOf(style), textDecoration: style.underline ? 'underline' : '',
-      left: `${x}px`, top: `${y}px`, width: `${w - 1}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
+      textDecoration: style.underline ? 'underline' : '',
+      left: `${x}px`, top: `${y}px`, height: `${h - 1}px`, clipPath: `inset(${inset.join(' ')})`,
     });
     if (this.note.shape) this.note.place(this.view.floatArea(this.note.shape), { left: HEAD_W, top: bodyTop, right: clientWidth, bottom });
     this.editor.setAttribute('aria-label', `セル ${colName(col)}${row + 1} ${this.sheet.textAt(row, col)}`);

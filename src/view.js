@@ -29,6 +29,7 @@ const TRAIL_DELAY = 30; // 元のセルが動いてから、線を引き始め�
 const TRAIL_TIME = 120; // 線を引き終わるまで
 const TRAIL_STAY = 420; // 線を引き始めてから、消えるまで
 const GRIP = 4; // 見出しの境目を、つかめる近さ
+const CORNER = 6; // 選択枠の角の四角の大きさ。つかめる近さも同じ
 
 const oneLine = (text) => text.replace(/\s*\n\s*/g, ' ');
 
@@ -49,6 +50,7 @@ class View {
     this.isRippling = false; // まだ動いている途中か
     this.editing = null; // 編集中のセル。入力欄が重なるので、中身を描かない
     this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
+    this.filling = null; // 角を引っ張っている間の、中身が入る範囲
     this.space = space;
     this.framed = null; // 筆で囲んだ範囲
     this.framedAt = -Infinity; // 囲みを変えた時刻
@@ -243,10 +245,12 @@ class View {
     if (this.isRippling) this.drawTrails(passed);
     for (const item of shown) this.drawValue(item);
     if (this.copied) this.drawCopied(this.copied);
+    if (this.filling) this.drawCopied(this.filling);
     g.restore();
 
     this.drawHeads(first, last, range, width);
     this.drawBrushFrame(range, now);
+    if (!this.editing) this.drawCorner(range);
     if (this.guide) {
       g.fillStyle = THEME.accent;
       if (this.guide.axis === 'col') g.fillRect(this.guide.at - 1, top, 1, height);
@@ -443,7 +447,36 @@ class View {
     g.restore();
   }
 
-  /** コピー中の範囲を、破線で囲む */
+  /** 選択枠の右下の角 */
+  cornerOf({ bottom, right }) {
+    const { x, y, w, h } = this.rect(bottom, right);
+    return { x: x + w + 1, y: y + h + 1 };
+  }
+
+  /** 画面の位置が、引っ張れる角か */
+  isCornerAt(x, y) {
+    const corner = this.cornerOf(this.selection.range());
+    return this.inBody(x, y) && Math.abs(x - corner.x) <= CORNER && Math.abs(y - corner.y) <= CORNER;
+  }
+
+  /** 引っ張ると中身が続く、角の四角。白いふちで、枠と分ける */
+  drawCorner(range) {
+    const { g, bodyTop } = this;
+    const { x, y } = this.cornerOf(range);
+    if (x < HEAD_W || y < bodyTop) return;
+    const from = CORNER / 2;
+    g.save();
+    g.beginPath();
+    g.rect(HEAD_W, bodyTop, this.scroller.clientWidth - HEAD_W, this.bottom - bodyTop);
+    g.clip();
+    g.fillStyle = THEME.paper;
+    g.fillRect(x - from - 1, y - from - 1, CORNER + 2, CORNER + 2);
+    g.fillStyle = THEME.accent;
+    g.fillRect(x - from, y - from, CORNER, CORNER);
+    g.restore();
+  }
+
+  /** 範囲を、破線で囲む。コピー中と、引っ張っている間 */
   drawCopied(range) {
     const { g } = this;
     const { x, y, w, h } = this.box(range);

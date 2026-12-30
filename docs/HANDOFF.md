@@ -52,13 +52,14 @@
 - 37-6 済。道具の「線」で罫線を引ける。命令は `setLines`（`lines: { bottom: 'double', across: null }` のように、変える辺だけ）で、書式の変え方は `lineSteps`、引き方の一覧は `LINE_CHOICES`（どちらも `borders.js`）。画面は `Input.openLines` と `Input.setLines`、次に引く線は `Input.pen`。メニューの項目には `picture` で小さな絵を付けられる
 - 37-7 済。道具の「並」で並べ替えができる。命令は `sortRows`（`range` は見出しを含まない）。範囲、見出し、合計の行の見つけ方は `sortPlan`、断る理由は `sortProblem`、ひとかたまりの表は `regionAt`（どれも `sort.js`、画面に触らない）。`regionAt` と `looksLikeHeader` は、フィルターとグラフでも使える
 - 37-8 済。命令 `fill`（`source` がもとの範囲、`range` は引っ張ったあとの全体、`series: false` なら写すだけ）で、続きの中身が入る。中身は `filledCells`、断る理由は `fillProblem`（`fill.js`、画面に触らない）。続く文字の一覧は `WORD_LISTS`
+- 37-9 済。選択枠の右下の角（`View.cornerOf`、`isCornerAt`）を引くと、中身が続く。引いている間は `Input.drag.source` がもとの範囲、`View.filling` が入る範囲で、放すと `Input.fill`。ダブルクリックの終わりの行は `fillEnd`（`fill.js`）。Ctrl/Cmd + D と R は `Input.fillByKey`。ドラッグを始めるのは `Input.startDrag` で、端での送りも付いてくる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30日目）
 
 ## 次にやること
 
-ブランチ `day-37` で、`TASKS.md` の 37-9 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
+ブランチ `day-37` で、`TASKS.md` の 37-10 から順に進める。作るものは本人が決めた（2026-12-30）。グラフと図形は `docs/look-chart.html` に合わせる（デザインを選べること、和風が既定なことは本人の決定。細かい見た目は、本人がこれから見る。直す指示がなければ、見本のまま進める）
 
 見た目は、本人と決めた（2026-12-29）。見本は `docs/look-input.html` と `docs/look.html`、決めたことは `SPEC.md` の「見た目」。
 
@@ -125,6 +126,7 @@
 
 - 人が確かめること：実物のMacとWindowsのキーボード（日本語配列も）で、行を足すキーと消すキーが効き、ブラウザの拡大縮小が動かないか。数式バーでの本物の日本語変換（試験は模擬）、Cmd + 1 がブラウザのタブの切り替えに取られず、Ctrl + Shift + 数字も効くか。シートの切り替え（Mac の Option + ↓、Windows の Alt + PageDown）と、名前を日本語変換で打つこと
 - 人が確かめること（37日目）：罫線のキー（Ctrl/Cmd + Shift + `&` と `_`）が、日本語配列のWindowsとMacで効くか。罫線のあるExcelのファイルを開いて、線の種類と色が合うか
+- 人が確かめること（37日目）：選択枠の角が、つかみやすい大きさか。Ctrl/Cmd + D と R が、ブラウザのブックマークや読み直しに取られないか
 - 人が確かめること（37日目）：オートフィルで、数の文字、月末の日付、差のそろわない数の続きが、本家と同じになるか
 - 人が確かめること（37日目）：並べ替えで、式の番地と罫線が、本家と同じになるか
 - 人が確かめること（30日目）：本物のExcelで作ったファイルを開いて、色、列幅、知らせの文が合うか。デスクトップからファイルを落として開けるか。ますめで保存したファイルを本物のExcelで開いて、直す案内が出ず、答え、色、列幅が合うか（XLOOKUP や LET の式も）

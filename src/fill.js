@@ -128,6 +128,14 @@ function continued(source) {
   return (k) => makers[wrap(k, count)](Math.floor(k / count));
 }
 
+/** 下へ続けるときの、終わりの行。左の列、なければ右の列の、中身が続く所まで。続いていなければ、いまの下の端 @param {Range} range */
+function fillEnd(sheet, { left, bottom, right }) {
+  const beside = [left - 1, right + 1].find((col) => isFilled(sheet, bottom + 1, col));
+  let end = bottom;
+  if (beside !== undefined) while (isFilled(sheet, end + 1, beside)) end++;
+  return end;
+}
+
 /** 引っ張れない理由。できるなら null @param {Range} source もとの範囲 @param {Range} range もとの範囲を含む、引っ張ったあとの範囲 @returns {string|null} */
 function fillProblem(sheet, source, range) {
   const isDown = source.left === range.left && source.right === range.right;

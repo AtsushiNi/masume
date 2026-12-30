@@ -24,6 +24,12 @@ function linesKey(e) {
   return { '&': '外枠', _: 'なし' }[e.key] ?? null;
 }
 
+/** 上から写すキー（Ctrl + D）なら row、左から写すキー（Ctrl + R）なら col。違えば null */
+function fillKey(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null;
+  return { d: 'row', r: 'col' }[e.key.toLowerCase()] ?? null;
+}
+
 /** 次のシートへ移るキー（1）か、前へ戻るキー（-1）か。Ctrl + PageDown は、ブラウザのタブの切り替えに取られることが多いので、Alt も使う */
 function sheetKey(e) {
   if (e.metaKey || e.shiftKey || e.altKey === e.ctrlKey) return 0;
@@ -44,7 +50,7 @@ class Input {
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
-    this.drag = null; // 範囲を選んでいるときの、マウスの場所
+    this.drag = null; // 範囲を選んでいるときの、マウスの場所。角を引っ張っているときは、もとの範囲（source）も持つ
     this.ripple = null; // 確定したときの動き。始めたときの history.version も持つ
     this.sizing = null; // 幅や高さを変えているときの、行や列
     this.frame = 0;
@@ -131,7 +137,9 @@ class Input {
     addEventListener('mousemove', (e) => this.onDrag(e));
     addEventListener('mouseup', () => {
       this.applySize();
+      const fill = this.drag?.source ? { source: this.drag.source, range: this.view.filling } : null;
       this.endDrag();
+      if (fill) this.fill(fill);
     });
     addEventListener('blur', () => {
       this.endDrag();
@@ -281,7 +289,7 @@ class Input {
       selection.advance(e.key === 'Enter' ? step : 0, e.key === 'Tab' ? step : 0);
       this.view.reveal(selection.active);
     } else if (e.key === 'Escape') {
-      if (this.sizing) this.endDrag();
+      if (this.sizing || this.drag?.source) this.endDrag();
       else if (this.mode) this.end();
       else this.clip = null;
     } else if (ARROWS[e.key] && this.mode !== 'edit') {
@@ -291,6 +299,7 @@ class Input {
       const range = selection.range();
       this.view.reveal(selection.head, { rows: dr !== 0 || !isWholeCols(range), cols: dc !== 0 || !isWholeRows(range) });
     } else if (this.mode) {
+      if (fillKey(e)) e.preventDefault(); // 打っている途中で、ページを読み直さない
       return;
     } else if (e.key === 'F2') {
       this.editCurrent();
@@ -300,6 +309,8 @@ class Input {
       this.show(e.shiftKey ? this.history.redo() : this.history.undo());
     } else if (e.ctrlKey && key === 'y') {
       this.show(this.history.redo());
+    } else if (fillKey(e)) {
+      this.fillByKey(fillKey(e));
     } else if (command && key === 'b' && !e.shiftKey && !e.altKey) {
       this.useTool('bold');
     } else if (command && !e.altKey && !e.shiftKey && key === '1') {
@@ -500,6 +511,10 @@ class Input {
     if (e.button !== 0 || (IS_MAC && e.ctrlKey && this.view.headAt(e.clientX, e.clientY)) || !this.commit()) return;
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (grip) return this.startSizing(grip, e);
+    if (this.view.isCornerAt(e.clientX, e.clientY)) {
+      this.view.filling = this.selection.range();
+      return this.startDrag({ x: e.clientX, y: e.clientY, head: null, source: this.view.filling });
+    }
     const at = this.view.cellAt(e.clientX, e.clientY);
     const head = this.view.headAt(e.clientX, e.clientY);
     if (head === 'all') {
@@ -509,7 +524,11 @@ class Input {
     if (head) this.selection.selectLines(head, clamp(at[head], 0, this.sheet.linesOf(head).count - 1), e.shiftKey);
     else if (e.shiftKey) this.selection.extendTo(at.row, at.col);
     else this.selection.moveTo(at.row, at.col);
-    this.drag = { x: e.clientX, y: e.clientY, head };
+    this.startDrag({ x: e.clientX, y: e.clientY, head });
+  }
+
+  startDrag(drag) {
+    this.drag = drag;
     // 表の外までドラッグしたら、マウスを止めていてもスクロールを続ける
     this.dragTimer = setInterval(() => {
       if (this.isOutside()) this.dragTo();
@@ -518,6 +537,7 @@ class Input {
   }
 
   onDouble(e) {
+    if (!this.mode && this.view.isCornerAt(e.clientX, e.clientY)) return this.fillDown();
     if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (!grip || this.mode) return;
@@ -531,12 +551,12 @@ class Input {
     if (!this.drag && !this.sizing) {
       const grip = this.view.gripAt(e.clientX, e.clientY);
       const head = this.view.headAt(e.clientX, e.clientY);
-      this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head ? 'default' : '';
+      this.view.scroller.style.cursor = grip ? `${grip.axis}-resize` : head ? 'default' : !this.mode && this.view.isCornerAt(e.clientX, e.clientY) ? 'crosshair' : '';
       return;
     }
     if (!(e.buttons & 1)) return this.endDrag();
     if (this.sizing) return this.dragSize(e);
-    this.drag = { x: e.clientX, y: e.clientY, head: this.drag.head };
+    this.drag = { ...this.drag, x: e.clientX, y: e.clientY };
     this.dragTo();
   }
 
@@ -547,6 +567,7 @@ class Input {
   }
 
   dragTo() {
+    if (this.drag.source) return this.pullTo();
     const axis = this.drag.head;
     const { head } = this.selection;
     const at = this.view.cellAt(this.drag.x, this.drag.y);
@@ -561,11 +582,68 @@ class Input {
 
   endDrag() {
     clearInterval(this.dragTimer);
-    this.drag = null;
+    const isPulling = this.view.filling !== null;
+    this.drag = this.view.filling = null;
+    if (isPulling) this.refresh();
     if (!this.sizing) return;
     this.sizing = null;
     this.view.guide = null;
     this.refresh();
+  }
+
+  // ---- オートフィル ----
+
+  /** 角を引っ張っている間。マウスが遠くへ出たほうの、縦か横だけに広げる */
+  pullTo() {
+    const { x, y, source } = this.drag;
+    const { view, sheet } = this;
+    const first = view.rect(source.top, source.left);
+    const last = view.rect(source.bottom, source.right);
+    const beyond = (n, from, to) => (n < from ? n - from : Math.max(0, n - to));
+    const across = beyond(x, first.x, last.x + last.w);
+    const down = beyond(y, first.y, last.y + last.h);
+    const at = view.cellAt(x, y);
+    const row = clamp(at.row, 0, MAX_ROWS - 1);
+    const col = clamp(at.col, 0, MAX_COLS - 1);
+    const isDown = Math.abs(down) >= Math.abs(across);
+    if (!across && !down) view.filling = source;
+    else if (isDown) view.filling = { ...source, top: Math.min(source.top, row), bottom: Math.max(source.bottom, row) };
+    else view.filling = { ...source, left: Math.min(source.left, col), right: Math.max(source.right, col) };
+    if (this.isOutside() && (across || down)) view.reveal(isDown ? { row, col: source.left } : { row: source.top, col }, { rows: isDown, cols: !isDown });
+    this.refresh();
+  }
+
+  /** もとの範囲の続きで埋めて、全体を選ぶ @param {{ source: Range, range: Range, series?: boolean }} command */
+  fill({ source, range, series = true }) {
+    if (sameRange(source, range)) return;
+    const problem = fillProblem(this.sheet, source, range);
+    if (problem) {
+      alert(problem);
+      return;
+    }
+    this.history.run({ name: 'fill', sheet: this.sheet.id, source, range, series });
+    this.selection.select(range);
+    this.refresh();
+  }
+
+  /** 角のダブルクリック。となりの列の、値の続く所まで埋める */
+  fillDown() {
+    const source = this.selection.range();
+    this.fill({ source, range: { ...source, bottom: fillEnd(this.sheet, source) } });
+  }
+
+  /** 選んだ範囲の1行目（1列目）を、残りへ写す。1行だけなら、すぐ上の行を写す @param {'row'|'col'} axis */
+  fillByKey(axis) {
+    const [low, high] = axis === 'row' ? ['top', 'bottom'] : ['left', 'right'];
+    const range = this.selection.range();
+    if (range[low] === range[high] && range[low] > 0) this.fillFrom({ ...range, [low]: range[low] - 1 }, low, high, range);
+    else this.fillFrom(range, low, high, range);
+  }
+
+  /** @param {Range} selected 写したあとに選ぶ範囲 */
+  fillFrom(range, low, high, selected) {
+    this.fill({ source: { ...range, [high]: range[low] }, range, series: false });
+    this.selection.select(selected);
   }
 
   // ---- 行の高さと列の幅 ----

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 
-const { Book, History, enterCell, makeCell, fillProblem } = load('Book', 'History', 'enterCell', 'makeCell', 'fillProblem');
+const { Book, History, enterCell, fillProblem, fillEnd } = load('Book', 'History', 'enterCell', 'fillProblem', 'fillEnd');
 const R = (top, left, bottom, right) => ({ top, left, bottom, right });
 
 function setup() {
@@ -139,4 +139,16 @@ test('1万行に式と並びを引いても、引っかからない', () => {
   assert.deepEqual([sheet.get(9999, 0), sheet.get(9999, 1)], [10000, 20000]);
   console.log(`1万行のオートフィル ${time}ミリ秒`);
   assert.ok(time < 2000);
+});
+
+test('ダブルクリックで埋める終わりは、となりの列で決まる', () => {
+  const { sheet, type } = setup();
+  for (const row of [0, 1, 2, 3, 5]) type(row, 0, 'あ');
+  for (const row of [0, 1]) type(row, 3, '1');
+  assert.equal(fillEnd(sheet, R(0, 1, 0, 1)), 3, '左の列の、空の手前まで');
+  assert.equal(fillEnd(sheet, R(0, 2, 0, 2)), 1, '左が空なら、右');
+  assert.equal(fillEnd(sheet, R(0, 1, 0, 2)), 3, '何列か選んでいても、外の隣');
+  assert.equal(fillEnd(sheet, R(3, 1, 3, 1)), 3, '続いていなければ、そのまま');
+  assert.equal(fillEnd(sheet, R(0, 0, 0, 0)), 0, '左の端でも落ちない');
+  assert.equal(fillEnd(sheet, R(9999, 1, 9999, 1)), 9999);
 });

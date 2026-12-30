@@ -581,6 +581,29 @@ await key('z',4);ok('取り消し1回で戻る',await table(),before);
 await click(2,1);await tool();await pick('見出し');ok('見出しの印を外すと、1行目も入る',(await menu())?.[0],'A1:C4 を、B列の昇順（小さい順）');await key('Escape');
 await key('1',4);for(let i=0;i<20&&(await ev(`document.querySelector('#menu .chosen')?.textContent`))!=='並べ替え…';i++)await key('ArrowDown');await key('Enter');await key('ArrowDown');await key('Enter');ok('キーだけで降順',await table(),'店,額,倍 あ,300,600 う,200,400 い,100,200 計,600,');
 await ev(`(__i.deleteSheet(),null)`);await landed()}
+// オートフィル：角をつかむ、範囲が見える、4方向、取りやめ、ダブルクリック、Ctrl+D と R
+{await ev(`(__i.addSheet(),null)`);await landed();const enter=async(r,c,t)=>{await click(r,c);await type(t);await key('Enter')},texts=(r,c,n,across)=>ev(`Array.from({length:${n}},(_,i)=>__i.sheet.textAt(${r}+${across?0:'i'},${c}+${across?'i':0})).join()`);
+const select=(t,l,b,r)=>ev(`(__s.select({top:${t},left:${l},bottom:${b},right:${r}}),__i.refresh(),null)`),corner=()=>ev(`(()=>{const q=__i.view.cornerOf(__s.range());return[q.x,q.y]})()`),mid=(r,c)=>ev(`(()=>{const q=__i.view.rect(${r},${c});return[q.x+q.w/2,q.y+q.h/2]})()`),filling=()=>raw(`__i.view.filling&&Object.values(__i.view.filling).join()`);
+const pull=async(r,c,drop=true)=>{const a=await corner(),b=await mid(r,c);await mouse('mousePressed',...a);await mouse('mouseMoved',(a[0]+b[0])/2,(a[1]+b[1])/2);await mouse('mouseMoved',...b);if(drop)await mouse('mouseReleased',...b)};
+await enter(3,3,'1');await enter(4,3,'2');await select(3,3,4,3);{const q=await corner();await mouse('mouseMoved',...q,{button:'none',buttons:0});ok('角の上のカーソル',await raw(`__i.view.scroller.style.cursor`),'crosshair')}
+const undos=()=>raw(`(__h.undos.length>50&&__h.undos.splice(0,40),__h.undos.length)`);let n=await undos();
+await pull(7,3,false);ok('引いている途中は、範囲だけを見せる',[await filling(),await texts(5,3,3)],['3,3,7,3',',,']);await new Promise(r=>setTimeout(r,300));await shot('fill-pull');
+await key('Escape');{const b=await mid(7,3);await mouse('mouseReleased',...b)}ok('Escで取りやめ',[await filling(),await texts(5,3,3),await undos()],[null,',,',n]);
+await pull(7,3);ok('下へ続く',[await texts(3,3,5),JSON.parse(await st()).r,await undos()-n],['1,2,3,4,5',[3,3,7,3],1]);await shot('filled');
+await key('z',4);ok('取り消し1回で戻る',await texts(3,3,5),'1,2,,,');
+await select(3,3,4,3);await pull(1,3);ok('上へ続く',await texts(1,3,4),'-1,0,1,2');
+await enter(10,3,'3月');await select(10,3,10,3);await pull(10,6);ok('右へ続く',await texts(10,3,4,true),'3月,4月,5月,6月');await select(10,3,10,3);await pull(10,1);ok('左へ続く',await texts(10,1,3,true),'1月,2月,3月');
+await select(10,3,10,3);await pull(10,3);ok('元に戻して放せば、変わらない',await texts(9,3,3),',3月,');
+// 画面の下の端で止めておくと、送りながら広がる
+await select(10,3,10,3);{const a=await corner(),y=await raw(`__i.view.bottom+15`);await mouse('mousePressed',...a);await mouse('mouseMoved',a[0],y);for(let i=0;i<150&&(await raw(`__i.view.filling.bottom`))<45;i++)await new Promise(r=>setTimeout(r,20));await mouse('mouseReleased',a[0],y);ok('端の外では、送りながら広がる',[await ev(`__i.sheet.textAt(40,3)`),await raw(`__i.view.scroller.scrollTop>0`)],['9月',true])}
+await key('z',4);await raw(`__i.view.scroller.scrollTo(0,0)`);
+// ダブルクリック：左の列の終わりまで
+for(const[r,t]of[[12,'10'],[13,'20'],[14,'30']])await enter(r,0,t);await enter(12,1,'=A13*2');await select(12,1,12,1);{const q=await corner();for(const c of[1,2]){await mouse('mousePressed',...q,{clickCount:c});await mouse('mouseReleased',...q,{clickCount:c})}}ok('ダブルクリックで、となりの終わりまで',[await texts(12,1,4),JSON.parse(await st()).mode],['20,40,60,',null]);
+await enter(16,0,'7');await enter(16,1,'8');await click(17,0);await key('d',4);ok('Cmd+Dで、上のセルを写す',[await texts(17,0,1),JSON.parse(await st()).r],['7',[17,0,17,0]]);
+await select(16,0,18,1);await key('d',2);ok('Ctrl+Dで、1行目を写す',[await texts(18,0,2,true),JSON.parse(await st()).r],['7,8',[16,0,18,1]]);
+await click(16,2);await key('r',2);await select(16,2,16,4);await key('r',4);ok('Ctrl+R、Cmd+Rで、左から写す。ページは読み直さない',await texts(16,1,4,true),'8,8,8,8');
+await click(8,6);await type('打ち');await key('r',2);ok('打っている途中のCtrl+R',await ev(`[__i.mode,__i.editor.value]`),['type','打ち']);await key('Escape');
+await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));
 const choose=async n=>{await raw(`document.getElementById('picker').value=''`);const{result}=await send('Runtime.evaluate',{expression:`document.getElementById('picker')`});await send('DOM.setFileInputFiles',{files:[n.startsWith('/')?n:path(n)],objectId:result.objectId})};

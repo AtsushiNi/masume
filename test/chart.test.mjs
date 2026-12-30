@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
 
-const { Book, History, enterCell, tokenize, chartPlan, chartData, chartScale, chartTitle, ticksOf, tickText, pieProblem, pieSlices, plainNumber, paintChart, runMove, writeXlsx, saveReportOf, MAX_ROWS } = load(
-  'Book', 'History', 'enterCell', 'tokenize', 'chartPlan', 'chartData', 'chartScale', 'chartTitle', 'ticksOf', 'tickText', 'pieProblem', 'pieSlices', 'plainNumber', 'paintChart', 'runMove', 'writeXlsx', 'saveReportOf', 'MAX_ROWS',
+const { Book, History, enterCell, tokenize, chartPlan, chartData, chartScale, chartTitle, ticksOf, tickText, pieProblem, pieSlices, plainNumber, paintChart, runMove, writeXlsx, saveReportOf, MAX_ROWS, DESIGNS, typedRefs } = load(
+  'Book', 'History', 'enterCell', 'tokenize', 'chartPlan', 'chartData', 'chartScale', 'chartTitle', 'ticksOf', 'tickText', 'pieProblem', 'pieSlices', 'plainNumber', 'paintChart', 'runMove', 'writeXlsx', 'saveReportOf', 'MAX_ROWS', 'DESIGNS', 'typedRefs',
 );
 
 /** 'A1:B2' を範囲にする */
@@ -220,17 +220,17 @@ test('読む所のないグラフは作れず、保存では知らせる', () =>
 function fakeCanvas() {
   const rects = [];
   const texts = [];
-  const g = new Proxy({ fillRect: (...box) => rects.push([g.fillStyle, ...box]), fillText: (text, x, y) => texts.push([text, x, y]), measureText: (text) => ({ width: text.length * 7 }) }, { get: (to, name) => to[name] ?? (() => {}) });
+  const g = new Proxy({ fillRect: (...box) => rects.push([g.fillStyle, ...box]), fillText: (text, x, y) => texts.push([text, x, y]), measureText: (text) => ({ width: text.length * 7 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) }, { get: (to, name) => to[name] ?? (() => {}) });
   return { g, rects, texts };
 }
 
 test('棒の高さは、数の割合と同じ。マイナスは 0 の線から下へ', () => {
   const theme = { accent: '#112233', hues: ['#a00000', '#00a000'], paper: '#ffffff' };
-  const draw = (series, intro = 1, type = 'bar') => {
+  const draw = (series, intro = 1, type = 'bar', design) => {
     const data = { title: '題', names: ['a', 'b', 'c'], series: series.map((values) => ({ name: 'n', values, texts: values.map(String) })), format: null, problem: null };
     const scale = chartScale(data);
     const { g, rects, texts } = fakeCanvas();
-    const marks = paintChart(g, { x: 0, y: 0, w: 500, h: 300 }, { type }, { data, ...scale, values: series, intro }, theme);
+    const marks = paintChart(g, { x: 0, y: 0, w: 500, h: 300 }, { type, design }, { data, ...scale, values: series, intro }, theme);
     return { bars: rects.filter(([color]) => [theme.accent, ...theme.hues].includes(color) && rects.length), marks, texts };
   };
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} と ${b}`);
@@ -247,6 +247,10 @@ test('棒の高さは、数の割合と同じ。マイナスは 0 の線から�
   assert.equal(draw([[100, 50, 25]], 0).bars.length, 0, '描き始めは、棒がない');
   const two = draw([[1, null, 3], [2, 2, 2]]);
   assert.deepEqual([two.marks.length, two.bars.filter(([color]) => color === theme.hues[1]).length], [5, 4], '2つ目の棒3本と、凡例');
+  // どのデザインでも、棒は同じ高さで、説明も同じ
+  for (const design of Object.keys(DESIGNS)) {
+    for (const type of ['bar', 'line', 'pie']) assert.deepEqual(draw([[100, 50, 25]], 1, type, design).marks.map(({ tip }) => tip()), draw([[100, 50, 25]], 1, type).marks.map(({ tip }) => tip()), `${design} ${type}`);
+  }
   // 折れ線と円も、同じ数で説明が出る
   assert.deepEqual(draw([[1, null, 3], [2, 2, 2]], 1, 'line').marks.map(({ tip }) => tip()).slice(0, 3), ['a　n　1', 'c　n　3', 'a　n　2']);
   const pie = draw([[1, null, 3]], 1, 'pie');
@@ -254,4 +258,38 @@ test('棒の高さは、数の割合と同じ。マイナスは 0 の線から�
   assert.deepEqual(pie.texts.map(([text]) => text).sort(), ['25.0%', '4', '75.0%', 'a', 'c', '合計', '題'].sort());
   assert.deepEqual([pie.marks[0].isAt(250 + 60, 170 - 30), pie.marks[1].isAt(250 - 70, 170 + 20), pie.marks[1].isAt(250, 170)], [true, true, false], '1時の向きと、9時の向きと、真ん中');
   assert.ok(draw([[1, -1, 3]], 1, 'pie').texts.some(([text]) => text.startsWith('マイナスの数（b -1）')), '描いたあとでマイナスになったら、理由を出す');
+});
+
+test('デザインと題は、1回で取り消せる。知らないデザインと、空の題は断る', () => {
+  const t = setup();
+  const chart = t.draw('D3');
+  const { id } = chart();
+  for (const design of Object.keys(DESIGNS)) t.run('setFloat', { id, change: { design } });
+  t.undoable(() => t.run('setFloat', { id, change: { design: 'sumi', title: '年末のまとめ' } }));
+  t.undoable(() => t.run('setFloat', { id, change: { title: undefined } }));
+  assert.equal('title' in chart(), false);
+  for (const change of [{ design: 'x' }, { design: 'toString' }, { title: ' ' }, { title: 3 }]) assert.throws(() => t.run('setFloat', { id, change }), RangeError);
+});
+
+test('打ち直した範囲を、読む所にする', () => {
+  const t = setup();
+  t.run('addSheet', { title: '4月 売上' });
+  const read = (names, series, more = {}, refs = AMOUNTS) => typedRefs(t.sheet, { type: 'bar', refs, ...more }, { names, series: series.map(([values, name = '']) => ({ values, name })) });
+  assert.equal(read('A2:A7', [['D2:D7', 'D1'], ['', '']]).refs, AMOUNTS, '変えなければ、元のまま');
+  assert.deepEqual(read('A2:A7', [['Ｂ２：ｂ７', '$B$1']]).refs, oneSeries('=A1', '=A2:A7', '=B1', '=B2:B7'), '全角、小文字、$ はそろえる');
+  assert.deepEqual(read('A3:A5', [['D3:D5', 'D1']]).refs, oneSeries('=A2', '=A3:A5', '=D1', '=D3:D5'), '項目を変えたら、すぐ上の文字を見出しにする');
+  assert.deepEqual(read('A2:A7', [['D2:D7', 'D1'], ['=C2:C7', '']]).refs.series[1], { name: '=C1', values: '=C2:C7' }, '足した並びの名前は、すぐ上の見出し');
+  assert.deepEqual(read('', [['D2:D7', '']]).refs, oneSeries(null, null, null, '=D2:D7'));
+  assert.deepEqual(read('A2:A7', [['', ''], ['B2:B7', 'B1']]).refs, oneSeries('=A1', '=A2:A7', '=B1', '=B2:B7'), '空にした並びは、なくなる');
+  const problem = (...given) => read(...given).problem;
+  assert.match(problem('A2:A7', [['D2:D', 'D1']]), /番地として読めません/);
+  assert.match(problem('A2:A7', [['あ"', 'D1']]), /番地として読めません/);
+  assert.match(problem('A2:A7', [['5月!D2:D7', 'D1']]), /シートはありません/);
+  assert.match(problem('A2:A7', [['XX2:XX7', 'D1']]), /表の外/);
+  assert.match(problem('A2:A7', [['B2:D7', 'D1']]), /1つの列か、1つの行/);
+  assert.match(problem('A2:A7', [['', '']]), /1つもありません/);
+  assert.match(problem('A2:A7', [['D2:D7', 'D1'], ['', 'C1']]), /2つ目の並びに、数の範囲がありません/);
+  assert.match(problem('A2:A7', [['A2:A7', 'D1']]), /数がありません/);
+  assert.match(problem('A2:A7', [['D2:D7', 'D1'], ['C2:C7', '']], { type: 'pie' }), /1つの並びだけ/);
+  assert.match(problem('A2:A7', [["'4月 売上'!D2:D7", 'D1']]), /数がありません/, 'ほかのシートも読める');
 });

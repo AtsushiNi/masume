@@ -631,12 +631,50 @@ class Input {
     const chart = pickedFloat?.kind === 'chart' ? pickedFloat : null;
     if (!chart) this.pick(null);
     this.openTool = 'chart';
-    this.menu.open('グラフ', this.chartItems(chart), x, y, Math.max(0, Object.keys(CHART_TYPES).indexOf(chart?.type)));
+    this.menu.open('グラフ', this.chartItems(chart, x, y), x, y, Math.max(0, Object.keys(CHART_TYPES).indexOf(chart?.type)));
   }
 
-  /** @param {Chart|null} chart なければ、新しく作る */
-  chartItems(chart) {
-    return Object.entries(CHART_TYPES).map(([type, label]) => ({ label, checked: chart?.type === type, run: () => (chart ? this.changeChartType(chart, type) : this.addChart(type)) }));
+  /** @param {Chart|null} chart なければ、新しく作る。x と y は、次のメニューを出す場所 */
+  chartItems(chart, x, y) {
+    const types = Object.entries(CHART_TYPES).map(([type, label]) => ({ label, checked: chart?.type === type, run: () => (chart ? this.changeChartType(chart, type) : this.addChart(type)) }));
+    if (!chart) return types;
+    return [
+      ...types,
+      { label: `デザイン：${DESIGNS[designOf(chart)]}…`, run: () => this.openDesigns(chart, x, y) },
+      { label: '題と範囲…', run: () => this.editChart(chart) },
+    ];
+  }
+
+  /** デザインを、小さな絵から選ぶ @param {Float} float */
+  openDesigns(float, x, y) {
+    const now = designOf(float);
+    const names = Object.keys(DESIGNS);
+    const choose = (design) => {
+      if (design === now) return;
+      this.view.introduce(float.id);
+      this.changeFloat({ id: float.id, design });
+    };
+    this.menu.open('デザイン', names.map((name) => ({ label: DESIGNS[name], picture: designPicture(name), checked: name === now, run: () => choose(name) })), x, y, names.indexOf(now));
+  }
+
+  /** 題と、読む所を直す。題を空にすると、見出しから作る題に戻る @param {Chart} chart */
+  async editChart(chart) {
+    const { sheet } = this;
+    const { id, refs, title } = chart;
+    const { series } = refs;
+    const count = Math.min(MAX_SERIES, series.length + 1); // 1つ足せるように、空の欄も出す
+    const parts = Array.from({ length: count }, (_, i) => series[i] ?? { name: null, values: null });
+    const refsFrom = (values) => typedRefs(sheet, chart, { names: values.names, series: parts.map((_, i) => ({ name: values[`name${i}`], values: values[`values${i}`] })) });
+    const answer = await this.notice.form('グラフの題と範囲', [
+      { name: 'title', label: '題', value: title ?? '', hint: chartData(sheet, refs).title },
+      { name: 'names', label: '項目の名前', value: areaText(refs.names), hint: '例：A2:A7' },
+      ...parts.flatMap(({ name, values }, i) => [
+        { name: `values${i}`, label: `数${i + 1}`, value: areaText(values), hint: i < series.length ? '空にすると、この並びをなくします' : '足すときだけ。例：D2:D7' },
+        { name: `name${i}`, label: `数${i + 1}の名前`, value: areaText(name), hint: '見出しのセル。例：D1' },
+      ]),
+    ], '決める', (values) => refsFrom(values).problem);
+    if (!answer) return;
+    this.changeFloat({ id, title: answer.title.trim() || undefined, refs: refsFrom(answer).refs });
   }
 
   /** @param {Chart} chart */
@@ -744,7 +782,7 @@ class Input {
     this.refresh();
     this.openTool = null;
     this.menu.open('グラフと図形', [
-      ...(float.kind === 'chart' ? this.chartItems(float) : []),
+      ...(float.kind === 'chart' ? this.chartItems(float, x, y) : []),
       ...(at < last ? [{ label: '一番前へ', run: order(last) }, { label: '1つ前へ', run: order(at + 1) }] : []),
       ...(at > 0 ? [{ label: '1つ後ろへ', run: order(at - 1) }, { label: '一番後ろへ', run: order(0) }] : []),
       { label: '削除', run: () => this.deleteFloat(id) },

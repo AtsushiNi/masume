@@ -11,7 +11,7 @@ function readTheme() {
     accent: read('accent'), accentSoft: read('accent-soft'), accentTint: read('accent-tint'),
     wash: read('wash'), veil: read('veil'), season: document.documentElement.dataset.season,
     sceneFull: parseFloat(read('scene-full')), sceneSlim: parseFloat(read('scene-slim')),
-    inks: colors('inks'), fills: colors('fills'), hues: read('hues').split(/\s*,\s*/), mincho: read('mincho'),
+    inks: colors('inks'), fills: colors('fills'), hues: read('hues').split(/\s*,\s*/), night: { paper: read('night-paper'), ink: read('night-ink'), inkSoft: read('night-ink-soft'), grid: read('night-grid'), line: read('night-paper'), accent: read('night-accent'), hues: read('night-hues').split(/\s*,\s*/) }, mincho: read('mincho'),
     font: `${read('size')} ${read('font')}`, headFont: `${read('tiny')} ${read('font')}`,
     pad: parseFloat(read('pad')), headW: parseFloat(read('head-w')), headH: parseFloat(read('head-h')),
   };
@@ -718,6 +718,18 @@ class View {
   }
 }
 
+/** グラフのデザインの、小さな絵 */
+function designPicture(design) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'sample';
+  const scale = Math.max(2, devicePixelRatio);
+  [canvas.width, canvas.height] = SAMPLE.map((n) => n * scale);
+  const g = canvas.getContext('2d');
+  g.scale(scale, scale);
+  paintSample(g, design, THEME);
+  return canvas;
+}
+
 /** 色の見本。null は、色を決めていない */
 function swatch(color) {
   const box = document.createElement('span');
@@ -1307,8 +1319,36 @@ class Notice {
     return this.open(title, [textElement('p', text), ...sectionElements(sections)], [['やめる', false], [yes, true]]);
   }
 
-  /** 最初のボタンを、Enter で押せるようにしておく @returns {Promise<boolean>} 押したボタンの値。Esc で閉じたら false */
-  open(title, nodes, buttons) {
+  /**
+   * いくつかの欄に打ってもらう。Enter で決める
+   * @param {{ name: string, label: string, value: string, hint?: string }[]} fields hint は、空のときに薄く出す文
+   * @param {(values: Record<string, string>) => string|null} check 使えない理由。あれば閉じずに、欄の下に出す
+   * @returns {Promise<Record<string, string>|null>} やめたら null
+   */
+  async form(title, fields, yes, check) {
+    const inputs = fields.map(({ name, label, value, hint = '' }) => {
+      const line = textElement('label', label);
+      const input = Object.assign(document.createElement('input'), { name, value, placeholder: hint, autocomplete: 'off', spellcheck: false });
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 変換中の Enter は、確定に使う
+        e.preventDefault();
+        this.foot.lastChild.click();
+      });
+      line.append(input);
+      return { line, input };
+    });
+    const reason = textElement('p', '');
+    reason.setAttribute('role', 'alert');
+    const valuesNow = () => Object.fromEntries(inputs.map(({ input }) => [input.name, input.value]));
+    const isDone = await this.open(title, [...inputs.map(({ line }) => line), reason], [['やめる', false], [yes, true]], {
+      first: inputs[0].input,
+      mayClose: () => !(reason.textContent = check(valuesNow()) ?? ''),
+    });
+    return isDone ? valuesNow() : null;
+  }
+
+  /** 最初のボタンを、Enter で押せるようにしておく @param {{ first?: HTMLElement, mayClose?: () => boolean }} [more] first は、はじめに選んでおくもの。mayClose は、yes を押したときに閉じてよいか @returns {Promise<boolean>} 押したボタンの値。Esc で閉じたら false */
+  open(title, nodes, buttons, { first, mayClose = () => true } = {}) {
     this.title.textContent = title;
     this.body.replaceChildren(...nodes);
     return new Promise((done) => {
@@ -1318,6 +1358,7 @@ class Notice {
         button.type = 'button';
         button.classList.toggle('main', value);
         button.addEventListener('click', () => {
+          if (value && !mayClose()) return;
           answer = value;
           this.element.close();
         });
@@ -1325,7 +1366,7 @@ class Notice {
       }));
       this.element.addEventListener('close', () => done(answer), { once: true });
       this.element.showModal();
-      this.foot.firstChild.focus();
+      (first ?? this.foot.firstChild).focus();
       this.body.scrollTop = 0;
     });
   }

@@ -4,7 +4,8 @@
  * 浮かぶもの1つ。作ったあとは書き換えず、新しいものに差し替える。種類ごとの設定も、一緒に持つ
  * 場所は、左上の角が乗っているセルと、そのセルの左上からのずれ。大きさは画面のピクセルで、下のセルの幅が変わっても変わらない
  * @typedef {{ row: number, col: number, dx: number, dy: number }} FloatPlace
- * @typedef {{ id: number, kind: string, place: FloatPlace, w: number, h: number }} Float
+ * design は、見た目（DESIGNS の名前）。なければ筆
+ * @typedef {{ id: number, kind: string, place: FloatPlace, w: number, h: number, design?: string }} Float
  * @typedef {{ x: number, y: number, w: number, h: number }} Box
  *
  * 種類ごとの決まり。least は、一番小さいときの幅と高さ。check は、種類ごとの設定を確かめる。paint は、画面の四角に描く（look は、View が用意するもの）
@@ -83,6 +84,7 @@ function checkedFloat(float) {
   if (!inTable(place.row, place.col) || !(place.dx >= 0 && place.dy >= 0)) throw new RangeError('表の外には置けません');
   const fits = (size, least) => Number.isInteger(size) && size >= least && size <= MAX_FLOAT;
   if (!fits(w, kind.least[0]) || !fits(h, kind.least[1])) throw new RangeError(`この大きさにはできません：${w} × ${h}`);
+  if (float.design !== undefined && !Object.hasOwn(DESIGNS, float.design)) throw new RangeError(`知らないデザインです：${float.design}`);
   kind.check?.(float);
   return Object.freeze({ ...float, place: Object.freeze({ ...place }) });
 }

@@ -24,23 +24,10 @@ function cutText(g, text, width) {
   return low ? `${letters.slice(0, low).join('')}…` : '';
 }
 
-/** 棒を1本。0 の線（from）から、値の所（to）まで */
-function paintBar(g, x, width, from, to, color, seed) {
-  if (Math.abs(to - from) < 0.5) return;
-  g.save();
-  g.fillStyle = color;
-  const isThin = width < 6; // 細い棒では、筆の毛が見えない
-  g.globalAlpha = isThin ? 0.8 : 0.22;
-  g.fillRect(x - width / 2, Math.min(from, to), width, Math.abs(to - from));
-  g.restore();
-  if (isThin) return;
-  const over = 2 * Math.sign(from - to); // 筆の始まりと終わりは、少しかすれる
-  paintBrush(g, x, from + over, x, to - over, { width, color, seed, alpha: 0.9 });
-}
-
 /** @param {Box} box @param {Chart} chart @param {ChartLook} look @returns {Mark[]} */
-function paintChart(g, box, { type }, look, theme) {
+function paintChart(g, box, { type, title, design = 'fude' }, look, themes) {
   const { data } = look;
+  const theme = designTheme(themes, design);
   const { x, y, w, h } = box;
   g.fillStyle = theme.paper;
   g.fillRect(x, y, w, h);
@@ -54,7 +41,7 @@ function paintChart(g, box, { type }, look, theme) {
   g.textAlign = 'left';
   g.fillStyle = theme.ink;
   g.font = `bold 19px ${theme.mincho}`;
-  g.fillText(cutText(g, data.title, w - 36), x + 18, y + 26);
+  g.fillText(cutText(g, title ?? data.title, w - 36), x + 18, y + 26);
   g.font = theme.headFont;
   const problem = data.problem ?? (type === 'pie' ? pieProblem(data) : null);
   if (problem) {
@@ -65,12 +52,12 @@ function paintChart(g, box, { type }, look, theme) {
     lines.forEach((line, i) => g.fillText(cutText(g, line, w - 36), x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * 20));
     return [];
   }
-  if (type === 'pie') return paintPie(g, { x, y: y + 50, w, h: h - 60 }, look, theme);
+  if (type === 'pie') return paintPie(g, { x, y: y + 50, w, h: h - 60 }, look, design, theme);
   const hasLegend = data.series.length > 1;
   const colors = hasLegend ? theme.hues : [theme.accent];
   if (hasLegend) paintLegend(g, { x: x + 18, y: y + 50, w: w - 36 }, data.series, colors, theme);
   const above = hasLegend ? 72 : 58;
-  return (type === 'line' ? paintLines : paintBars)(g, paintAxes(g, { x, y: y + above, w, h: h - above }, look, theme), look, colors, theme);
+  return (type === 'line' ? paintLines : paintBars)(g, paintAxes(g, { x, y: y + above, w, h: h - above }, look, theme), look, { design, colors }, theme);
 }
 
 function paintLegend(g, { x, y, w }, series, colors, theme) {
@@ -133,7 +120,7 @@ function bandMark({ top, bottom }, x, width, { names, series }, s, i) {
 }
 
 /** @param {Axes} axes @param {ChartLook} look @returns {Mark[]} */
-function paintBars(g, axes, { data, values, intro }, colors, theme) {
+function paintBars(g, axes, { data, values, intro }, { design, colors }, theme) {
   const { names, series } = data;
   const { left, band, yOf } = axes;
   const zero = yOf(0);
@@ -148,7 +135,7 @@ function paintBars(g, axes, { data, values, intro }, colors, theme) {
       const grown = clamp(intro * 1.8 - (i * 0.8) / names.length, 0, 1); // 左から順に伸びる
       const at = left + band * (i + 0.5) + (s - (count - 1) / 2) * width;
       const end = zero + (yOf(values[s][i]) - zero) * grown;
-      paintBar(g, at, count === 1 ? width : width * 0.86, zero, end, colors[s], s * 101 + i + 3);
+      paintBar(g, at, count === 1 ? width : width * 0.86, zero, end, { design, color: colors[s], seed: s * 101 + i + 3, pattern: s });
       const isDown = value < 0;
       if (showsTexts && grown === 1) {
         g.fillStyle = theme.ink;
@@ -162,22 +149,25 @@ function paintBars(g, axes, { data, values, intro }, colors, theme) {
 }
 
 /** 折れ線。左から順に描く。数のない所では切れる @param {Axes} axes @param {ChartLook} look @returns {Mark[]} */
-function paintLines(g, axes, { data, values, intro }, colors, theme) {
+function paintLines(g, axes, { data, values, intro }, { design, colors }, theme) {
   const { names, series } = data;
   const { left, band, yOf } = axes;
   const count = series.length;
   const reached = intro * Math.max(1, names.length - 1); // 何番目の項目まで描いたか
   const hasDots = band >= 16;
+  const isBrushed = design === 'fude';
+  // 線の太さと濃さ。混み合っていれば、どのデザインも細く
+  const [thick, alpha] = band < 6 ? [1.5, 0.9] : { fude: [2, 0.55], sumi: hasDots ? [7, 0.35] : [4, 0.6], chiyo: [4, 1], plain: [2, 1], night: [2, 1] }[design];
   const marks = [];
   series.forEach(({ texts, values: real }, s) => {
     const color = colors[s];
     const points = values[s].map((v, i) => [left + band * (i + 0.5), yOf(v)]);
     const hasNumber = (i) => real[i] !== null && real[i] !== undefined;
     g.strokeStyle = color;
-    g.lineWidth = band < 6 ? 1.5 : 2;
+    g.lineWidth = thick;
     g.lineJoin = g.lineCap = 'round';
-    // 正しい線を細く引き、その上に筆を重ねる
-    g.globalAlpha = band < 6 ? 0.9 : 0.55;
+    // 筆では、正しい線を細く引き、その上に筆を重ねる
+    g.globalAlpha = alpha;
     g.beginPath();
     points.forEach(([x, y], i) => {
       if (!hasNumber(i) || i > Math.ceil(reached)) return;
@@ -191,7 +181,7 @@ function paintLines(g, axes, { data, values, intro }, colors, theme) {
     g.stroke();
     g.globalAlpha = 1;
     points.forEach(([x, y], i) => {
-      if (band < 6 || !i || !hasNumber(i) || !hasNumber(i - 1) || reached <= i - 1) return;
+      if (!isBrushed || band < 6 || !i || !hasNumber(i) || !hasNumber(i - 1) || reached <= i - 1) return;
       paintBrush(g, ...points[i - 1], x, y, { width: 6, color, seed: s * 101 + i + 10, alpha: 0.85, progress: Math.min(1, reached - i + 1) });
     });
     points.forEach(([x, y], i) => {
@@ -200,11 +190,12 @@ function paintLines(g, axes, { data, values, intro }, colors, theme) {
       if ((hasDots || isAlone) && reached >= i - 0.01) {
         g.fillStyle = theme.paper;
         g.beginPath();
-        g.arc(x, y, 8, 0, 7);
+        g.arc(x, y, isBrushed ? 8 : 6.5, 0, 7);
         g.fill();
         g.fillStyle = color;
         g.beginPath();
-        g.ellipse(x, y, 6.2, 5.2, i, 0, 7);
+        if (isBrushed) g.ellipse(x, y, 6.2, 5.2, i, 0, 7);
+        else g.arc(x, y, 4.5, 0, 7);
         g.fill();
       }
       const reach = band / count; // 同じ項目の中では、並びの順に横へ分ける
@@ -228,7 +219,7 @@ function paintLines(g, axes, { data, values, intro }, colors, theme) {
 const TURN = Math.PI * 2;
 
 /** 円。真ん中を空けて、合計を書く。名前と割合は外に書く @param {Box} box 題の下 @param {ChartLook} look @returns {Mark[]} */
-function paintPie(g, { x, y, w, h }, { data, values: [values], intro }, theme) {
+function paintPie(g, { x, y, w, h }, { data, values: [values], intro }, design, theme) {
   const slices = pieSlices(data);
   const sizes = slices.map(({ items }) => items.reduce((sum, i) => sum + Math.max(0, values[i]), 0));
   const total = sizes.reduce((a, b) => a + b, 0) || 1;
@@ -248,15 +239,7 @@ function paintPie(g, { x, y, w, h }, { data, values: [values], intro }, theme) {
     const gap = Math.min(0.014, span / 4);
     const [a, b] = [start + gap, Math.min(to, end) - gap];
     if (b > a) {
-      g.globalAlpha = 0.3;
-      g.strokeStyle = color;
-      g.lineWidth = thick;
-      g.lineCap = 'butt';
-      g.beginPath();
-      g.arc(cx, cy, middle, a, b);
-      g.stroke();
-      g.globalAlpha = 1;
-      paintBrushArc(g, cx, cy, middle, middle, a, b, { width: thick, color, seed: k + 5, alpha: 0.9 });
+      paintSlice(g, { cx, cy, outer, thick, from: a, to: b }, { design, color, seed: k + 5, pattern: k });
     }
     const share = tickText(sizes[k] / total, 0.001, '0%');
     const half = (start + to) / 2;
@@ -286,6 +269,32 @@ function paintPie(g, { x, y, w, h }, { data, values: [values], intro }, theme) {
   // 途中で切れた数は、別の数に見えてしまう
   if (g.measureText(text).width <= room) g.fillText(text, cx, cy + 9);
   return marks;
+}
+
+/** 円の1切れ @param {{ cx: number, cy: number, outer: number, thick: number, from: number, to: number }} place @param {{ design: string, color: string, seed: number, pattern: number }} style */
+function paintSlice(g, { cx, cy, outer, thick, from, to }, { design, color, seed, pattern }) {
+  const middle = outer - thick / 2;
+  const inner = outer - thick;
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, outer, from, to);
+  g.arc(cx, cy, inner, to, from, true);
+  g.closePath();
+  g.fillStyle = color;
+  if (design === 'sumi') { // 外のふちほど濃い
+    const ink = g.createRadialGradient(cx, cy, inner, cx, cy, outer);
+    for (const [at, alpha] of [[0, 0.35], [0.75, 0.56], [1, 0.88]]) ink.addColorStop(at, fade(color, alpha));
+    g.fillStyle = ink;
+  }
+  g.globalAlpha = design === 'fude' ? 0.3 : 1;
+  g.fill();
+  g.globalAlpha = 1;
+  if (design === 'fude') paintBrushArc(g, cx, cy, middle, middle, from, to, { width: thick, color, seed, alpha: 0.9 });
+  if (design === 'chiyo') {
+    g.clip();
+    paintPattern(g, cx - outer, cy - outer, outer * 2, outer * 2, pattern);
+  }
+  g.restore();
 }
 
 const LABEL_H = 32; // 名前と割合の、2行分

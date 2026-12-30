@@ -18,6 +18,11 @@
   --inks: 赤 #b52a1f, 橙 #a35200, 緑 #2f6b3a, 青 #1f5a96, 紫 #6f3f93, 灰 #6a6265, 白 #ffffff;
   --fills: 黄 #fbe8b0, 橙 #f9d7b8, 赤 #f5cbc6, 緑 #d3e6cc, 青 #cfe0ee, 紫 #e0d4ea, 灰 #e6e2e1, 黒 #2b2527;
   --hues: #2a6fb0, #b97e0c, #a83c70, #2f8f5b, #d2601e, #6f5cc0; /* グラフの色分け。色の見え方の違う人にも分かれるか、検査した並び */
+  --night-paper: #232a36; /* デザインの「夜」。グラフと図形の中だけで使う */
+  --night-ink: #f2f2f4;
+  --night-ink-soft: #bcc3cf;
+  --night-grid: #3b4454;
+  --night-hues: #4a8fd0, #c4902a, #c04f80, #4fb47e, #d9702f, #8d7bdc;
   --font: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", sans-serif;
   --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
   --size: 14px;
@@ -37,10 +42,10 @@
 }
 
 /* 季節の色。wash は和紙の地、soft は選んだ所、tint は選んだ範囲に重ねる色 */
-:root, :root[data-season='spring'] { --accent: #a83c60; --accent-soft: #f0dde2; --accent-tint: rgb(168 60 96 / 10%); --wash: #f8f1f0; --line: #dccfd0; }
-:root[data-season='summer'] { --accent: #17656d; --accent-soft: #d5e7e2; --accent-tint: rgb(23 101 109 / 10%); --wash: #eff5f2; --line: #c8d6d1; }
-:root[data-season='autumn'] { --accent: #a03a14; --accent-soft: #f1dfc6; --accent-tint: rgb(160 58 20 / 10%); --wash: #f8f2e8; --line: #dfd1bd; }
-:root[data-season='winter'] { --accent: #34465c; --accent-soft: #dbe1e9; --accent-tint: rgb(52 70 92 / 10%); --wash: #eef0f3; --line: #ccd2da; }
+:root, :root[data-season='spring'] { --accent: #a83c60; --accent-soft: #f0dde2; --accent-tint: rgb(168 60 96 / 10%); --wash: #f8f1f0; --line: #dccfd0; --night-accent: #e58ba8; }
+:root[data-season='summer'] { --accent: #17656d; --accent-soft: #d5e7e2; --accent-tint: rgb(23 101 109 / 10%); --wash: #eff5f2; --line: #c8d6d1; --night-accent: #5fb9b4; }
+:root[data-season='autumn'] { --accent: #a03a14; --accent-soft: #f1dfc6; --accent-tint: rgb(160 58 20 / 10%); --wash: #f8f2e8; --line: #dfd1bd; --night-accent: #e8935f; }
+:root[data-season='winter'] { --accent: #34465c; --accent-soft: #dbe1e9; --accent-tint: rgb(52 70 92 / 10%); --wash: #eef0f3; --line: #ccd2da; --night-accent: #9db4d3; }
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) var(--washi, none); }
 
@@ -92,6 +97,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 
 /* 色の見本 */
 .swatch { display: inline-block; box-sizing: border-box; width: 1em; height: 1em; margin-right: 6px; border: 1px solid var(--line); vertical-align: -0.12em; pointer-events: none; }
+
+/* グラフのデザインの見本 */
+.sample { width: 54px; height: 32px; margin-right: 10px; border: 1px solid var(--line); border-radius: 3px; vertical-align: middle; pointer-events: none; }
 
 /* 罫線の見本 */
 .lines { margin-right: 8px; vertical-align: -0.2em; pointer-events: none; }
@@ -220,6 +228,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #notice p { margin: 0; }
 #notice ul { margin: 0; padding-left: 1.4em; font-size: var(--small); }
 #notice footer { display: flex; flex: none; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+#notice label { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: 0 10px; margin-top: 8px; font-size: var(--small); }
+#notice input { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; font: var(--size)/1.5 var(--font); color: var(--ink); background: var(--paper); }
+#notice input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#notice input::placeholder { color: var(--ink-soft); opacity: 1; }
+#notice [role='alert'] { min-height: 1.7em; margin-top: 10px; font-size: var(--small); color: var(--error); }
 #notice button { border: 1px solid var(--accent); border-radius: 4px; padding: 4px 18px; font: inherit; color: var(--accent); background: var(--paper); }
 #notice button:hover { background: var(--accent-soft); }
 #notice button.main { color: var(--paper); background: var(--accent); }

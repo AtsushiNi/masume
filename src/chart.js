@@ -4,7 +4,7 @@
  * グラフが読む所。どれも '=D2:D7' のような式の文字で持つ。式と同じ部品で、番地を直せるように
  * heading は項目の名前の見出し（顧客）、names は項目の名前（あおば商店…）、series は数の並びと、その名前（金額）
  * @typedef {{ heading: string|null, names: string|null, series: { name: string|null, values: string }[] }} ChartRefs
- * @typedef {Float & { kind: 'chart', type: 'bar'|'line'|'pie', refs: ChartRefs }} Chart
+ * @typedef {Float & { kind: 'chart', type: 'bar'|'line'|'pie', refs: ChartRefs, title?: string }} Chart title は、自分で付けた題。なければ、見出しから作る
  *
  * 読んだ結果。空、文字、エラーの所は、values が null。texts は、数の見せ方
  * @typedef {{ name: string, values: (number|null)[], texts: string[] }} Series
@@ -31,6 +31,80 @@ function refArea(sheet, text) {
 function areaRef({ top, left, bottom, right }) {
   const [from, to] = [[top, left], [bottom, right]].map(([row, col]) => refText({ row, col, absRow: false, absCol: false }));
   return from === to ? `=${from}` : `=${from}:${to}`;
+}
+
+/** 読む所を、人が打つ形にする。なければ空 @param {string|null} text */
+const areaText = (text) => (text === null ? '' : text.slice(1));
+
+/**
+ * 打たれた番地を、グラフの読む所にする。大文字と小文字、全角、$ は、そろえる
+ * @param {Sheet} sheet グラフのあるシート @param {string} text 例：D2:D7、売上!D2:D7
+ * @returns {{ ref: string } | { problem: string }}
+ */
+function typedArea(sheet, text) {
+  const typed = text.trim().replace(/^[=＝]/, '');
+  let ref = null;
+  try {
+    const tokens = tokenize(typed);
+    if (tokens.length === 1 && (tokens[0].type === 'cell' || tokens[0].type === 'range')) [ref] = tokens;
+  } catch (e) {
+    if (!(e instanceof ReadError)) throw e;
+  }
+  if (!ref) return { problem: `「${typed}」は、番地として読めません。D2:D7 のように打ってください。` };
+  const home = ref.sheet === null ? sheet : sheet.book.named(ref.sheet);
+  if (!home) return { problem: `「${ref.sheet}」というシートはありません。` };
+  const area = refArea(sheet, `=${typed}`);
+  if (!area) return { problem: `「${typed}」は、表の外です。` };
+  const { top, left, bottom, right } = area.range;
+  if (top !== bottom && left !== right) return { problem: `「${typed}」は、縦にも横にも広がっています。1つの列か、1つの行にしてください。` };
+  const place = areaRef(area.range);
+  return { ref: home === sheet ? place : `=${sheetPrefix(home.name)}${place.slice(1)}` };
+}
+
+/** 並びのすぐ上（横の並びなら、すぐ左）にある見出し。文字がなければ null @param {Sheet} sheet @param {string} text 読む所 @returns {string|null} */
+function headingOf(sheet, text) {
+  const { sheet: home, range: { top, left, bottom, right } } = refArea(sheet, text);
+  const isRow = top === bottom && left !== right;
+  const [row, col] = isRow ? [top, left - 1] : [top - 1, left];
+  if (!inTable(row, col) || typeof home.get(row, col) !== 'string') return null;
+  const place = areaRef({ top: row, left: col, bottom: row, right: col });
+  return home === sheet ? place : `=${sheetPrefix(home.name)}${place.slice(1)}`;
+}
+
+/**
+ * 打ち直した範囲を、読む所にする。変えていない所は、元のまま残す
+ * @param {Sheet} sheet @param {Chart} chart
+ * @param {{ names: string, series: { name: string, values: string }[] }} typed 数の範囲が空の並びは、なくす
+ * @returns {{ refs: ChartRefs, problem: null } | { problem: string }}
+ */
+function typedRefs(sheet, { type, refs: old }, { names, series }) {
+  let problem = null;
+  const read = (text, was) => {
+    if (!text.trim()) return null;
+    if (was && text.trim() === areaText(was)) return was;
+    const area = typedArea(sheet, text);
+    problem ??= area.problem ?? null;
+    return area.ref ?? null;
+  };
+  const namesRef = read(names, old.names);
+  const kept = series.flatMap(({ name, values }, i) => {
+    const was = old.series[i];
+    const ref = read(values, was?.values);
+    if (!ref) {
+      if (!values.trim() && name.trim() && !was) problem ??= `${i + 1}つ目の並びに、数の範囲がありません。`;
+      return [];
+    }
+    const nameRef = read(name, was?.name);
+    // 新しい並びは、名前を打たなければ、すぐ上の見出しを使う
+    return [{ name: nameRef ?? (was || problem ? null : headingOf(sheet, ref)), values: ref }];
+  });
+  if (problem) return { problem };
+  if (!kept.length) return { problem: '数の範囲が1つもありません。' };
+  const refs = { heading: namesRef === old.names ? old.heading : namesRef && headingOf(sheet, namesRef), names: namesRef, series: kept };
+  if (JSON.stringify(refs) === JSON.stringify(old)) return { refs: old, problem: null };
+  const data = chartData(sheet, refs);
+  problem = data.problem ?? (type === 'pie' ? pieProblem(data) : null);
+  return problem ? { problem } : { refs, problem: null };
 }
 
 /** 表示形式のない数の見せ方。桁を区切り、長い小数は丸める */
@@ -196,8 +270,9 @@ function chartPlan(sheet, range, active) {
 }
 
 /** 種類と、読む所の書き方が正しいか @param {Chart} chart */
-function checkChart({ type, refs: { heading, names, series } }) {
+function checkChart({ type, title, refs: { heading, names, series } }) {
   if (!Object.hasOwn(CHART_TYPES, type)) throw new RangeError(`知らないグラフの種類です：${type}`);
+  if (title !== undefined && !(typeof title === 'string' && title.trim())) throw new RangeError('グラフの題が空です');
   const isRef = (text) => typeof text === 'string' && text.startsWith('=');
   const isNone = (text) => text === null || isRef(text);
   if (!isNone(heading) || !isNone(names) || !series.length || series.length > MAX_SERIES || !series.every(({ name, values }) => isNone(name) && isRef(values))) throw new RangeError('グラフの読む所が正しくありません');

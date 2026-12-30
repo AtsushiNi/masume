@@ -79,6 +79,10 @@ for (const season of SEASONS) {
       check(`文字と ${name}`, color('ink'), ground);
       check(`薄い文字と ${name}`, color('ink-soft'), ground);
     }
+    const night = color('night-paper');
+    for (const name of ['night-ink', 'night-ink-soft', 'night-accent']) check(name, color(name), night);
+    for (const hue of values['night-hues'].split(/\s*,\s*/)) assert.ok(contrast(parse(hue), night) >= 3, `夜の ${hue}`);
+
     check('選んだ見出し', color('accent'), grounds.soft);
     check('数式バーの「式」', color('accent'), grounds.paper);
     check('エラー', color('error'), grounds.paper);

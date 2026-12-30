@@ -10,7 +10,7 @@ import { makeZip } from '../test/zip.mjs';
 // 本物のChromeを画面なしで動かし、キー操作と描画を確かめる（開発専用。完成品には入らない）
 // 使い方：node tools/browser-check.mjs　Chromeの場所が違うときは CHROME=/path/to/chrome を付ける
 // 本物のクリップボードには書かない。日本語変換は模擬なので、最後は人が確かめる
-const part=process.argv[2]; // 1 か 2 なら、その半分だけ。同時に動かすと、半分の時間で済む。なければ全部
+const part=process.argv[2]; // 1、2、3 なら、その部分だけ。3つを同時に動かすと、早く終わる。3 は浮かぶもの（グラフと図形）。なければ全部
 const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
@@ -133,7 +133,9 @@ const amounts=()=>ev(`Array.from({length:7},(_,i)=>__b.sheets[0].get(i+1,3))`);
 ok('場面：金額と合計',await amounts(),[57600,70000,30800,120000,42000,26000,346400]);await click(7,3);await shot('scene18-before');
 await click(1,1);await type('500');await key('Enter');ok('場面：単価を変えると、金額と合計が変わる',await amounts(),[60000,70000,30800,120000,42000,26000,348800]);await click(7,3);await shot('scene18-after');
 await key('z',4);ok('場面：取り消すと戻る',(await amounts()).at(-1),346400);
-if(part!=='2'){
+// 紙めくりが終わるのを待つ
+const landed=()=>raw(`(async()=>{for(let i=0;i<200&&!document.getElementById('leaf').hidden;i++)await new Promise(r=>setTimeout(r,10));return document.getElementById('leaf').hidden})()`);
+if(!part||part==='1'){
 // 書式。道具の並びは 24-8 なので、命令で付ける
 {const style=(top,left,bottom,right,style)=>ev(`(()=>{__h.run({name:'setStyle',sheet:1,range:{top:${top},left:${left},bottom:${bottom},right:${right}},style:${JSON.stringify(style)}});__i.refresh()})()`);
 const at=(r,c)=>ev(`JSON.stringify(__b.sheets[0].styleAt(${r},${c}))`).then(JSON.parse);
@@ -392,13 +394,91 @@ await click(13,6);await send('Input.imeSetComposition',{text:'にし',selectionS
 await click(6,1);await pressAt('address');ok('番地を押しても、何も起きない',[await both(),JSON.parse(await st()).mode],[['','650','editor'],null]);
 while(JSON.parse(await st()).n>n0)await key('z',4)}
 }
-if(part!=='1'){
+if(!part||part==='3'){
+// 浮かぶもの：置く、つかんで動かす、角で大きさを変える、取りやめ、消す、前後の順、行と列、スクロール、シートの切り替え
+{await ev(`(__i.addSheet(),null)`);await landed();await ev(`(__s.select({top:2,left:1,bottom:2,right:1}),__i.refresh(),null)`);
+const floats=()=>ev(`JSON.stringify(__i.sheet.floats.map(({id,place:p,w,h})=>[id,p.row,p.col,p.dx,p.dy,w,h]))`).then(JSON.parse),area=i=>ev(`JSON.stringify(__i.view.floatArea(__i.sheet.floats[${i}]))`).then(JSON.parse),picked=()=>raw(`__i.view.pickedFloat?.id??null`),undos=()=>raw(`__h.undos.length`);
+// 画面の点の色。紙か、差し色か
+const dot=(x,y)=>ev(`(()=>{const v=__i.view,s=devicePixelRatio;v.draw();return[...v.g.getImageData(${x}*s,(${y}-v.top)*s,1,1).data].slice(0,3).join()})()`),accent=await raw(`(()=>{const c=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();return[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join()})()`);
+const drag=async(x1,y1,x2,y2,drop=true)=>{await mouse('mousePressed',x1,y1);await mouse('mouseMoved',(x1+x2)/2,(y1+y2)/2);await mouse('mouseMoved',x2,y2);if(drop)await mouse('mouseReleased',x2,y2)};
+await raw(`(__h.undos.length>50&&__h.undos.splice(0,40),null)`);let n=await undos();
+await ev(`(__i.addFloat({kind:'rect',w:200,h:100}),null)`);let q=await area(0);const cell=JSON.parse(await ev(`JSON.stringify(__i.view.rect(2,1))`));
+ok('選んだセルの右に置いて、選ぶ',[[q.x,q.y,q.w,q.h],await picked()===(await floats())[0][0],await undos()-n],[[cell.x+cell.w+20,cell.y,200,100],true,1]);ok('四角が描かれる',await dot(q.x+50,q.y+1),accent);await shot('float');
+await mouse('mouseMoved',q.x+50,q.y+50,{button:'none',buttons:0});const c1=await raw(`__i.view.scroller.style.cursor`);await mouse('mouseMoved',q.x+q.w+4,q.y+q.h+4,{button:'none',buttons:0});ok('上のカーソル',[c1,await raw(`__i.view.scroller.style.cursor`)],['move','nwse-resize']);
+n=await undos();const active=JSON.parse(await st()).a;await drag(q.x+50,q.y+50,q.x+187,q.y+131,false);ok('動かしている途中は、命令にしない',[(await area(0)).x,await raw(`__i.view.floating.w`),await undos()],[q.x,200,n]);await shot('float-moving');
+await mouse('mouseReleased',q.x+187,q.y+131);let m=await area(0);ok('動かす',[m.x-q.x,m.y-q.y,m.w,m.h,await undos()-n,JSON.parse(await st()).a],[137,81,200,100,1,active]);
+await drag(m.x+m.w+3,m.y+m.h+5,m.x+m.w+53,m.y+m.h+35);let r=await area(0);ok('角で大きさを変える',[r.x,r.y,r.w,r.h],[m.x,m.y,250,130]);
+await drag(r.x+r.w+3,r.y+r.h+3,r.x-90,r.y-90);r=await area(0);ok('小さすぎる所で止まる',[r.w,r.h],[70,36]);await key('z',4);r=await area(0);ok('取り消し',[r.w,r.h,await picked()!==null],[250,130,true]);
+n=await undos();await drag(r.x+50,r.y+50,r.x+90,r.y+90,false);await key('Escape');await mouse('mouseReleased',r.x+90,r.y+90);ok('Escで取りやめ',[(await area(0)).x,await undos(),await picked()!==null],[r.x,n,true]);
+await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);ok('押しただけでは、変わらない',await undos(),n);
+await mouse('mousePressed',r.x+50,r.y+50,{clickCount:2});await mouse('mouseReleased',r.x+50,r.y+50,{clickCount:2});ok('ダブルクリックで、下のセルを編集しない',JSON.parse(await st()).mode,null);
+// 下のセルの中身を、まちがえて消さない
+await click(2,1);ok('セルを押すと、選ぶのをやめる',await picked(),null);await type('残る');await key('Enter');await click(2,1);await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);
+await key('Delete');ok('Deleteで、グラフや図形だけが消える',[(await floats()).length,await ev(`__i.sheet.get(2,1)`)],[0,'残る']);await key('z',4);ok('取り消すと戻って、選ばれる',[(await floats()).length,await picked()!==null],[1,true]);
+await key('ArrowDown');ok('矢印は、セルへ戻る',[await picked(),JSON.parse(await st()).a],[null,[3,1]]);
+await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);await type('5');ok('打つと、セルに入る',[await picked(),await ev(`[__i.mode,__i.editor.value]`)],[null,['type','5']]);await key('Escape');
+// 前後の順
+await ev(`(__i.addFloat({kind:'rect',w:120,h:60}),null)`);await ev(`(__i.changeFloat({id:__i.sheet.floats[1].id,place:__i.sheet.floats[0].place}),null)`);const[a,b]=(await floats()).map(f=>f[0]);r=await area(0);
+const menu=async(x,y)=>{await mouse('mousePressed',x,y,{button:'right',buttons:2});await mouse('mouseReleased',x,y,{button:'right'});return raw(`[...document.querySelectorAll('#menu div')].map(d=>d.textContent).join()`)},pick=async label=>{const p=await raw(`(()=>{const d=[...document.querySelectorAll('#menu div')].find(d=>d.textContent==='${label}').getBoundingClientRect();return[d.left+10,d.top+8]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});await mouse('mousePressed',...p);await mouse('mouseReleased',...p)};
+ok('手前のもののメニュー',[await menu(r.x+30,r.y+30),await picked()],['1つ後ろへ,一番後ろへ,削除',b]);await shot('float-menu');await pick('一番後ろへ');ok('後ろへ',[(await floats()).map(f=>f[0]),await menu(r.x+30,r.y+30),await picked()],[[b,a],'1つ後ろへ,一番後ろへ,削除',a]);await pick('削除');ok('メニューで消す',(await floats()).map(f=>f[0]),[b]);
+// 行と列、スクロール、シート
+r=await area(0);await ev(`(__h.run({name:'insertRows',sheet:__i.sheet.id,at:0,count:2}),__h.run({name:'setColInfo',sheet:__i.sheet.id,sizes:[[0,150]]}),__i.refresh(),null)`);m=await area(0);ok('行を足すと、下のセルと一緒に動く。列を広げても、大きさは同じ',[m.y-r.y,m.x-r.x,m.w],[52,46,r.w]);
+await ev(`__i.view.scroller.scrollTo(80,60)`);const s=await area(0);ok('スクロールしても、正しい所に描く',[m.x-s.x,await dot(s.x+30,s.y+1)],[80,accent]);await shot('float-scrolled');
+await ev(`__i.view.scroller.scrollTo(0,300)`);await ev(`__i.view.scroller.scrollTo(0,__i.view.scroller.scrollTop+__i.view.floatArea(__i.sheet.floats[0]).y-__i.view.bodyTop+20)`);const h=await area(0);ok('見出しには、かぶらない',[await dot(h.x+30,await raw(`__i.view.bodyTop-6`))===accent,await raw(`__i.view.floatAt(${h.x+30},__i.view.bodyTop-6)`)],[false,null]);await shot('float-under-head');
+await ev(`__i.view.scroller.scrollTo(0,3000)`);await ev(`(__i.changeFloat({id:${b},w:140}),null)`);await key('z',4);const back=await area(0);ok('取り消すと、見える所へ送る',back.y>=await raw(`__i.view.bodyTop`)&&back.y+back.h<=await raw(`__i.view.bottom`),true);
+const at=await raw(`__i.book.placeOf(__i.sheet.id)`);await ev(`__i.view.scroller.scrollTo(0,0)`);const p=await area(0);await ev(`(__i.openSheet(__i.book.sheets[0]),null)`);const leaf=await raw(`(()=>{const o=__i.leaf.old,s=devicePixelRatio;return o&&[...o.getContext('2d').getImageData(${p.x+30}*s,(${p.y+1}-__i.view.top)*s,1,1).data].slice(0,3).join()})()`);ok('めくる紙にも写っている。別のシートには出ない',[leaf,await raw(`__i.sheet.floats.length`),await dot(p.x+30,p.y+1)===accent],[accent,0,false]);await landed();
+await ev(`(__i.openSheet(__i.book.sheets[${at}]),null)`);await landed();ok('戻ると、同じ所にある',[await area(0),await dot(p.x+30,p.y+1),await picked()],[p,accent,null]);
+// 画面の端の外まで引くと、送りながら動く
+await mouse('mousePressed',p.x+30,p.y+30);const low=await raw(`__i.view.bottom+15`);await mouse('mouseMoved',p.x+30,low);for(let i=0;i<150&&(await raw(`__i.view.floating.place.row`))<60;i++)await new Promise(r=>setTimeout(r,20));await mouse('mouseReleased',p.x+30,low);ok('端の外では、送りながら動く',(await floats())[0][1]>=60,true);
+await ev(`(__i.view.scroller.scrollTo(0,0),__i.deleteSheet(),null)`);await landed()}
+// 棒グラフ：場面の表から作る、描き始める動き、数を変えると棒が動く、演出を切る、系列が2つ、マイナス、狭い所
+{await ev(`(__i.addSheet(),null)`);await landed();const fill=rows=>ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:${JSON.stringify(rows)}.flatMap((row,r)=>row.map((v,c)=>[r,c,typeof v==='string'&&v.startsWith('=')?makeCellX(null,v):makeCellX(v)]))}),__i.refresh(),null)`);
+const wait=n=>new Promise(r=>setTimeout(r,n)),still=async()=>{for(let i=0;i<100&&await raw(`!!__i.frame||__i.view.isCharting`);i++)await wait(20)},press=async(label='棒グラフ')=>{const p=await ev(`(()=>{const q=document.querySelector('[data-tool=chart]').getBoundingClientRect();return[q.left+10,q.top+10]})()`);await mouse('mousePressed',...p);await mouse('mouseReleased',...p);await pick(label)},menu=()=>raw(`[...document.querySelectorAll('#menu div')].map(d=>d.textContent+(d.getAttribute('aria-checked')==='true'?'✓':'')).join()`),pick=async label=>{const p=await raw(`(()=>{const d=[...document.querySelectorAll('#menu div')].find(d=>d.textContent==='${label}').getBoundingClientRect();return[d.left+10,d.top+8]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});await mouse('mousePressed',...p);await mouse('mouseReleased',...p)};
+const look=()=>raw(`(()=>{const c=__i.view.charts.get(__i.sheet.floats.at(-1).id);return{title:c.target.data.title,names:c.target.data.names.length,values:c.target.values,marks:c.marks.length}})()`);
+// いま描いてある棒の高さ。棒の真ん中を上から下へ見て、色の続く長さを測る（目盛りの線は、1点だけなので入らない）
+const tall=i=>raw(`(()=>{const v=__i.view,s=devicePixelRatio,c=v.charts.get(__i.sheet.floats.at(-1).id),q=v.floatArea(__i.sheet.floats.at(-1)),on=(n,f)=>Array.from({length:n|0},(_,k)=>k).filter(f),xs=on(q.w,k=>c.marks[${i}].isAt(q.x+k,q.y+q.h-60)),ys=on(q.h,k=>c.marks[${i}].isAt(q.x+xs[0],q.y+k)),m={x:q.x+xs[0],w:xs.length,y:q.y+ys[0],h:ys.length},d=v.g.getImageData((m.x+m.w/2-3)*s,(m.y-v.top)*s,6*s,(m.h-34)*s),w=d.width;let run=0,best=0;for(let y=0;y<d.height;y++){let n=0;for(let x=0;x<w;x++){const k=(y*w+x)*4;if(d.data[k]+d.data[k+1]+d.data[k+2]<718)n++}run=n===w?run+1:0;best=Math.max(best,run)}return best/s})()`);
+await fill([['顧客','単価','数量','金額'],['あおば商店',480,120,'=B2*C2'],['港デザイン',35,2000,'=B3*C3'],['北山工務店',2200,14,'=B4*C4'],['ひなた書房',160,750,'=B5*C5'],['川辺印刷',28,1500,'=B6*C6'],['みどり園芸',650,40,'=B7*C7'],['合計',null,null,'=SUM(D2:D7)']]);
+await click(2,3);const n=await raw(`__h.undos.length>=100?100:__h.undos.length+1`);await press();await wait(200);const early=await tall(3);await shot('chart-intro');await still();const full=await tall(3);
+ok('金額のセルを選んで押すと、合計を除いた棒グラフ',[await look(),await raw(`__h.undos.length`),await raw(`__i.view.pickedFloat?.kind`)],[{title:'顧客ごとの金額',names:6,values:[[57600,70000,30800,120000,42000,26000]],marks:6},n,'chart']);ok('左から順に伸びる',early<full&&full>100,true);
+{const a=await raw(`(()=>{const v=__i.view,q=v.floatArea(__i.sheet.floats[0]),t=v.rect(0,3);return[q.x>=t.x+t.w,q.x+q.w<=v.scroller.clientWidth]})()`);ok('表に重ならず、画面に収まる',a,[true,true])}
+await click(9,0);await still();await shot('chart');const h0=await tall(0),h3=await tall(3);ok('棒の高さは、数の割合と同じ',Math.abs(h0/h3-57600/120000)<.03,true);
+await click(1,1);await type('900');await key('Enter');await wait(90);const mid=await tall(0);await shot('chart-moving');await still();const h1=await tall(0);ok('単価を変えると、棒が動く',[h0<mid&&mid<h1,Math.abs(h1/await tall(3)-108000/120000)<.03],[true,true]);await shot('chart-changed');
+await key('z',4);await still();ok('取り消すと、棒も戻る',Math.abs(await tall(0)-h0)<=1,true);
+await raw(`(document.getElementById('motion').click(),null)`);await click(1,1);await type('900');await key('Enter');await raw(`(__i.paint(),null)`);ok('演出を切ると、すぐ変わる',[await raw(`__i.view.isCharting`),Math.abs(await tall(0)-h1)<=1],[false,true]);await key('z',4);
+await click(4,3);await press();await raw(`(__i.paint(),null)`);ok('切っていれば、描き始めの動きもない',await raw(`__i.view.isCharting`),false);await key('Delete');await raw(`(document.getElementById('motion').click(),null)`);
+{const p=await raw(`(()=>{const q=__i.view.floatArea(__i.sheet.floats[0]),{isAt}=__i.view.charts.get(__i.sheet.floats[0].id).marks[1];for(let x=q.x;;x++)if(isAt(x,q.y+200))return[x+20,q.y+200]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});ok('乗せると、名前と数が出る',await raw(`[document.getElementById('tip').hidden,document.getElementById('tip').textContent]`),[false,'港デザイン　70,000']);await shot('chart-tip');await mouse('mouseMoved',60,400,{button:'none',buttons:0});ok('離れると消える',await raw(`document.getElementById('tip').hidden`),true)}
+{const q=await ev(`JSON.stringify(__i.view.floatArea(__i.sheet.floats[0]))`).then(JSON.parse),right=async()=>{await mouse('mousePressed',q.x+30,q.y+60,{button:'right',buttons:2});await mouse('mouseReleased',q.x+30,q.y+60,{button:'right'})};
+await right();ok('右クリックで、種類が選べる',await menu(),'棒グラフ✓,折れ線グラフ,円グラフ,デザイン：筆…,題と範囲…,削除');await pick('折れ線グラフ');await wait(300);await shot('chart-line-intro');await still();ok('折れ線に替える',[await raw(`__i.sheet.floats[0].type`),(await look()).marks],['line',6]);await shot('chart-line');
+await press('円グラフ');await wait(300);await shot('chart-pie-intro');await still();ok('選んでいれば、道具でも替えられる',await raw(`[__i.sheet.floats.length,__i.sheet.floats[0].type]`),[1,'pie']);await shot('chart-pie');
+{const p=await raw(`(()=>{const v=__i.view,q=v.floatArea(__i.sheet.floats[0]),{isAt}=v.charts.get(__i.sheet.floats[0].id).marks[3];for(let y=q.y+50;y<q.y+q.h;y+=3)for(let x=q.x;x<q.x+q.w;x+=3)if(isAt(x,y))return[x+6,y+6]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});ok('円の説明',await raw(`document.getElementById('tip').textContent`),'ひなた書房　120,000　34.6%')}
+await key('z',4);await key('z',4);ok('種類の取り消し',await raw(`__i.sheet.floats[0].type`),'bar');
+// デザインと、題と範囲
+await still();const heights=[await tall(0)];for(const[id,name]of[['sumi','淡墨'],['chiyo','千代紙'],['plain','すっきり'],['night','夜']]){const before=await raw(`__i.sheet.floats[0].design??'fude'`),was={fude:'筆',sumi:'淡墨',chiyo:'千代紙',plain:'すっきり'}[before];await right();await pick(`デザイン：${was}…`);if(id==='sumi')await shot('design-menu');ok('絵が5つと、いまの印',[await menu(),await raw(`document.querySelectorAll('#menu canvas').length`)],[['筆','淡墨','千代紙','すっきり','夜'].map(n=>n===was?n+'✓':n).join(),5]);await pick(name);await still();if(id!=='night')heights.push(await tall(0));await shot('design-'+id);for(const type of['line','pie']){await raw(`(__i.changeFloat({id:__i.sheet.floats[0].id,type:'${type}'}),null)`);await still();await shot(`design-${id}-${type}`)}await key('z',4);await key('z',4);await still();ok('デザインが替わる',await raw(`[__i.sheet.floats[0].design,__i.sheet.floats[0].type]`),[id,'bar'])}
+ok('どのデザインでも、棒の高さは同じ',heights.every(h=>Math.abs(h-heights[0])<=3)||heights,true);for(let i=0;i<4;i++)await key('z',4);await still();ok('デザインの取り消し',await raw(`__i.sheet.floats[0].design??null`),null);
+const field=(name,text)=>raw(`(()=>{const f=document.querySelector('#notice input[name=${name}]');f.focus();f.select()})()`).then(()=>send('Input.insertText',{text})),form=()=>raw(`[__i.notice.isOpen,document.querySelector('#notice [role=alert]')?.textContent.slice(0,14)]`);
+await right();await pick('題と範囲…');ok('題の欄から打てる',await raw(`[document.activeElement.name,document.activeElement.placeholder,document.querySelector('#notice input[name=values0]').value]`),['title','顧客ごとの金額','D2:D7']);await send('Input.insertText',{text:'得意先の数量'});await field('values0','C2:D7');await key('Enter');ok('使えない範囲は、閉じずに理由',await form(),[true,'「C2:D7」は、縦にも横に']);await shot('chart-form');
+await field('values0','ｃ2:c7');await key('Enter');await wait(50);await still();ok('題と範囲が変わる',[(await form())[0],await raw(`[__i.sheet.floats[0].title,__i.sheet.floats[0].refs.series[0].values]`),(await look()).values],[false,['得意先の数量','=C2:C7'],[[120,2000,14,750,1500,40]]]);await shot('chart-titled');
+await key('z',4);await still();ok('題と範囲は、取り消し1回',await raw(`[__i.sheet.floats[0].title??null,__i.sheet.floats[0].refs.series[0].values]`),[null,'=D2:D7']);await right();await pick('題と範囲…');await key('Escape');await wait(50);ok('Escでやめる',[await raw(`__i.notice.isOpen`),await raw(`__i.sheet.floats[0].title??null`)],[false,null]);await click(9,0);await still()}
+await ev(`(__h.run({name:'insertRows',sheet:__i.sheet.id,at:3,count:1}),__i.refresh(),null)`);await still();ok('行を足すと、棒が1つ増える',(await look()).names,7);await key('z',4);
+await ev(`(__i.deleteSheet(),null)`);await landed();await ev(`(__i.addSheet(),null)`);await landed();
+await fill([['月','売上','費用'],['1月',120,90],['2月',-40,60],['3月',200,-30]]);await ev(`(__s.select({top:0,left:0,bottom:3,right:2}),__i.refresh(),null)`);await press();await still();ok('系列が2つと、マイナス',await look(),{title:'月ごとの売上と費用',names:3,values:[[120,-40,200],[90,60,-30]],marks:6});await shot('chart-two');
+await raw(`(window.__say=[],window.__alert=window.alert,window.alert=t=>__say.push(t),null)`);await press('円グラフ');ok('並びが2つの円は、理由を出して断る',[(await raw(`__say.join()`)).slice(0,20),await raw(`__i.sheet.floats[0].type`)],['円グラフにできるのは、1つの並びだけです','bar']);
+await click(1,1);await press('円グラフ');ok('マイナスのある円も断る',[(await raw(`__say[1]`)).startsWith('マイナスの数（2月 -40）'),await raw(`__i.sheet.floats.length`)],[true,1]);await raw(`(window.alert=__alert,null)`);
+await ev(`(__i.pick(__i.sheet.floats[0].id),null)`);await press('折れ線グラフ');await still();await shot('chart-lines');await key('z',4);await still();
+for(const s of['spring','summer','autumn'])await raw(`(document.querySelector('#seasons [data-season=${s}]').click(),null)`),await still(),await shot('chart-'+s);
+await ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:Array.from({length:3000},(_,i)=>[i+10,0,makeCellX(i%97)])}),__s.select({top:10,left:0,bottom:3009,right:0}),__i.addChart('bar'),null)`);await still();await shot('chart-many');await ev(`(__i.changeFloat({id:__i.sheet.floats[1].id,type:'line'}),null)`);await still();await shot('chart-many-line');await key('z',4);
+await ev(`(__i.addSheet(),null)`);await landed();await fill([['県','人口'],['東京',1400],['神奈川',920],['大阪',880],['愛知',750],['埼玉',730],['千葉',30],['兵庫',22],['福岡',15]]);await click(1,1);await press('円グラフ');await still();ok('7つ以上は、その他にまとめる',await raw(`__i.view.charts.get(__i.sheet.floats[0].id).marks.map(m=>m.tip()).at(-1)`),'その他（3つ）　1.4%');await shot('chart-pie-rest');await ev(`(__i.deleteSheet(),null)`);await landed();
+console.log('グラフのある表の描画（ミリ秒、60回の中央値）',await raw(`(()=>{const v=__i.view,t=()=>{const o=[];for(let i=0;i<60;i++){const a=performance.now();v.draw();v.g.getImageData(0,0,1,1);o.push(performance.now()-a)}return o.sort((a,b)=>a-b)[30].toFixed(2)},all=__i.sheet.floats,out={};for(const[k,f]of[['棒が3000本',all.slice(1)],['棒が6本',all.slice(0,1)],['なし',[]]]){__i.sheet.floats=f;out[k]=t()}__i.sheet.floats=all;return JSON.stringify(out)})()`));
+await ev(`(__i.deleteSheet(),null)`);await landed()}
+}
+// 取り消しが上限の100回分に近いと、増えた数を数えられない
+await raw(`(__h.undos.splice(0,Math.max(0,__h.undos.length-20)),null)`);
+if(!part||part==='2'){
 // シートの見出し
 const tabs=()=>ev(`Array.from(document.querySelectorAll('#sheets [role=tab]'),t=>(t.getAttribute('aria-selected')==='true'?'*':'')+t.textContent)`);
 const at=async i=>JSON.parse(await ev(`JSON.stringify((({left,top,width,height})=>({x:left+width/2,y:top+height/2,w:width}))(document.querySelectorAll('#sheets [role=tab],#sheets>button')[${i}].getBoundingClientRect()))`));
 const press=async(i,o)=>{const q=await at(i);await mouse('mousePressed',q.x,q.y,o);await mouse('mouseReleased',q.x,q.y,o)};
 const flips=()=>raw(`!document.getElementById('leaf').hidden`);
-const landed=()=>raw(`(async()=>{for(let i=0;i<200&&!document.getElementById('leaf').hidden;i++)await new Promise(r=>setTimeout(r,10));return document.getElementById('leaf').hidden})()`);
 const here=()=>ev(`JSON.stringify([__i.sheet.name,__s.active.row,__s.active.col])`);
 const undosAtTabs=JSON.parse(await st()).n;
 await ev(`(()=>{__s.moveTo(200,8);__i.view.reveal(__s.active);__i.refresh()})()`);const farAt=await ev(`__i.view.scroller.scrollTop`);
@@ -603,74 +683,6 @@ await enter(16,0,'7');await enter(16,1,'8');await click(17,0);await key('d',4);o
 await select(16,0,18,1);await key('d',2);ok('Ctrl+Dで、1行目を写す',[await texts(18,0,2,true),JSON.parse(await st()).r],['7,8',[16,0,18,1]]);
 await click(16,2);await key('r',2);await select(16,2,16,4);await key('r',4);ok('Ctrl+R、Cmd+Rで、左から写す。ページは読み直さない',await texts(16,1,4,true),'8,8,8,8');
 await click(8,6);await type('打ち');await key('r',2);ok('打っている途中のCtrl+R',await ev(`[__i.mode,__i.editor.value]`),['type','打ち']);await key('Escape');
-await ev(`(__i.deleteSheet(),null)`);await landed()}
-// 浮かぶもの：置く、つかんで動かす、角で大きさを変える、取りやめ、消す、前後の順、行と列、スクロール、シートの切り替え
-{await ev(`(__i.addSheet(),null)`);await landed();await ev(`(__s.select({top:2,left:1,bottom:2,right:1}),__i.refresh(),null)`);
-const floats=()=>ev(`JSON.stringify(__i.sheet.floats.map(({id,place:p,w,h})=>[id,p.row,p.col,p.dx,p.dy,w,h]))`).then(JSON.parse),area=i=>ev(`JSON.stringify(__i.view.floatArea(__i.sheet.floats[${i}]))`).then(JSON.parse),picked=()=>raw(`__i.view.pickedFloat?.id??null`),undos=()=>raw(`__h.undos.length`);
-// 画面の点の色。紙か、差し色か
-const dot=(x,y)=>ev(`(()=>{const v=__i.view,s=devicePixelRatio;v.draw();return[...v.g.getImageData(${x}*s,(${y}-v.top)*s,1,1).data].slice(0,3).join()})()`),accent=await raw(`(()=>{const c=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();return[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join()})()`);
-const drag=async(x1,y1,x2,y2,drop=true)=>{await mouse('mousePressed',x1,y1);await mouse('mouseMoved',(x1+x2)/2,(y1+y2)/2);await mouse('mouseMoved',x2,y2);if(drop)await mouse('mouseReleased',x2,y2)};
-await raw(`(__h.undos.length>50&&__h.undos.splice(0,40),null)`);let n=await undos();
-await ev(`(__i.addFloat({kind:'rect',w:200,h:100}),null)`);let q=await area(0);const cell=JSON.parse(await ev(`JSON.stringify(__i.view.rect(2,1))`));
-ok('選んだセルの右に置いて、選ぶ',[[q.x,q.y,q.w,q.h],await picked()===(await floats())[0][0],await undos()-n],[[cell.x+cell.w+20,cell.y,200,100],true,1]);ok('四角が描かれる',await dot(q.x+50,q.y+1),accent);await shot('float');
-await mouse('mouseMoved',q.x+50,q.y+50,{button:'none',buttons:0});const c1=await raw(`__i.view.scroller.style.cursor`);await mouse('mouseMoved',q.x+q.w+4,q.y+q.h+4,{button:'none',buttons:0});ok('上のカーソル',[c1,await raw(`__i.view.scroller.style.cursor`)],['move','nwse-resize']);
-n=await undos();const active=JSON.parse(await st()).a;await drag(q.x+50,q.y+50,q.x+187,q.y+131,false);ok('動かしている途中は、命令にしない',[(await area(0)).x,await raw(`__i.view.floating.w`),await undos()],[q.x,200,n]);await shot('float-moving');
-await mouse('mouseReleased',q.x+187,q.y+131);let m=await area(0);ok('動かす',[m.x-q.x,m.y-q.y,m.w,m.h,await undos()-n,JSON.parse(await st()).a],[137,81,200,100,1,active]);
-await drag(m.x+m.w+3,m.y+m.h+5,m.x+m.w+53,m.y+m.h+35);let r=await area(0);ok('角で大きさを変える',[r.x,r.y,r.w,r.h],[m.x,m.y,250,130]);
-await drag(r.x+r.w+3,r.y+r.h+3,r.x-90,r.y-90);r=await area(0);ok('小さすぎる所で止まる',[r.w,r.h],[70,36]);await key('z',4);r=await area(0);ok('取り消し',[r.w,r.h,await picked()!==null],[250,130,true]);
-n=await undos();await drag(r.x+50,r.y+50,r.x+90,r.y+90,false);await key('Escape');await mouse('mouseReleased',r.x+90,r.y+90);ok('Escで取りやめ',[(await area(0)).x,await undos(),await picked()!==null],[r.x,n,true]);
-await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);ok('押しただけでは、変わらない',await undos(),n);
-await mouse('mousePressed',r.x+50,r.y+50,{clickCount:2});await mouse('mouseReleased',r.x+50,r.y+50,{clickCount:2});ok('ダブルクリックで、下のセルを編集しない',JSON.parse(await st()).mode,null);
-// 下のセルの中身を、まちがえて消さない
-await click(2,1);ok('セルを押すと、選ぶのをやめる',await picked(),null);await type('残る');await key('Enter');await click(2,1);await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);
-await key('Delete');ok('Deleteで、グラフや図形だけが消える',[(await floats()).length,await ev(`__i.sheet.get(2,1)`)],[0,'残る']);await key('z',4);ok('取り消すと戻って、選ばれる',[(await floats()).length,await picked()!==null],[1,true]);
-await key('ArrowDown');ok('矢印は、セルへ戻る',[await picked(),JSON.parse(await st()).a],[null,[3,1]]);
-await mouse('mousePressed',r.x+50,r.y+50);await mouse('mouseReleased',r.x+50,r.y+50);await type('5');ok('打つと、セルに入る',[await picked(),await ev(`[__i.mode,__i.editor.value]`)],[null,['type','5']]);await key('Escape');
-// 前後の順
-await ev(`(__i.addFloat({kind:'rect',w:120,h:60}),null)`);await ev(`(__i.changeFloat({id:__i.sheet.floats[1].id,place:__i.sheet.floats[0].place}),null)`);const[a,b]=(await floats()).map(f=>f[0]);r=await area(0);
-const menu=async(x,y)=>{await mouse('mousePressed',x,y,{button:'right',buttons:2});await mouse('mouseReleased',x,y,{button:'right'});return raw(`[...document.querySelectorAll('#menu div')].map(d=>d.textContent).join()`)},pick=async label=>{const p=await raw(`(()=>{const d=[...document.querySelectorAll('#menu div')].find(d=>d.textContent==='${label}').getBoundingClientRect();return[d.left+10,d.top+8]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});await mouse('mousePressed',...p);await mouse('mouseReleased',...p)};
-ok('手前のもののメニュー',[await menu(r.x+30,r.y+30),await picked()],['1つ後ろへ,一番後ろへ,削除',b]);await shot('float-menu');await pick('一番後ろへ');ok('後ろへ',[(await floats()).map(f=>f[0]),await menu(r.x+30,r.y+30),await picked()],[[b,a],'1つ後ろへ,一番後ろへ,削除',a]);await pick('削除');ok('メニューで消す',(await floats()).map(f=>f[0]),[b]);
-// 行と列、スクロール、シート
-r=await area(0);await ev(`(__h.run({name:'insertRows',sheet:__i.sheet.id,at:0,count:2}),__h.run({name:'setColInfo',sheet:__i.sheet.id,sizes:[[0,150]]}),__i.refresh(),null)`);m=await area(0);ok('行を足すと、下のセルと一緒に動く。列を広げても、大きさは同じ',[m.y-r.y,m.x-r.x,m.w],[52,46,r.w]);
-await ev(`__i.view.scroller.scrollTo(80,60)`);const s=await area(0);ok('スクロールしても、正しい所に描く',[m.x-s.x,await dot(s.x+30,s.y+1)],[80,accent]);await shot('float-scrolled');
-await ev(`__i.view.scroller.scrollTo(0,300)`);await ev(`__i.view.scroller.scrollTo(0,__i.view.scroller.scrollTop+__i.view.floatArea(__i.sheet.floats[0]).y-__i.view.bodyTop+20)`);const h=await area(0);ok('見出しには、かぶらない',[await dot(h.x+30,await raw(`__i.view.bodyTop-6`))===accent,await raw(`__i.view.floatAt(${h.x+30},__i.view.bodyTop-6)`)],[false,null]);await shot('float-under-head');
-await ev(`__i.view.scroller.scrollTo(0,3000)`);await ev(`(__i.changeFloat({id:${b},w:140}),null)`);await key('z',4);const back=await area(0);ok('取り消すと、見える所へ送る',back.y>=await raw(`__i.view.bodyTop`)&&back.y+back.h<=await raw(`__i.view.bottom`),true);
-const at=await raw(`__i.book.placeOf(__i.sheet.id)`);await ev(`__i.view.scroller.scrollTo(0,0)`);const p=await area(0);await ev(`(__i.openSheet(__i.book.sheets[0]),null)`);const leaf=await raw(`(()=>{const o=__i.leaf.old,s=devicePixelRatio;return o&&[...o.getContext('2d').getImageData(${p.x+30}*s,(${p.y+1}-__i.view.top)*s,1,1).data].slice(0,3).join()})()`);ok('めくる紙にも写っている。別のシートには出ない',[leaf,await raw(`__i.sheet.floats.length`),await dot(p.x+30,p.y+1)===accent],[accent,0,false]);await landed();
-await ev(`(__i.openSheet(__i.book.sheets[${at}]),null)`);await landed();ok('戻ると、同じ所にある',[await area(0),await dot(p.x+30,p.y+1),await picked()],[p,accent,null]);
-// 画面の端の外まで引くと、送りながら動く
-await mouse('mousePressed',p.x+30,p.y+30);const low=await raw(`__i.view.bottom+15`);await mouse('mouseMoved',p.x+30,low);for(let i=0;i<150&&(await raw(`__i.view.floating.place.row`))<60;i++)await new Promise(r=>setTimeout(r,20));await mouse('mouseReleased',p.x+30,low);ok('端の外では、送りながら動く',(await floats())[0][1]>=60,true);
-await ev(`(__i.view.scroller.scrollTo(0,0),__i.deleteSheet(),null)`);await landed()}
-// 棒グラフ：場面の表から作る、描き始める動き、数を変えると棒が動く、演出を切る、系列が2つ、マイナス、狭い所
-{await ev(`(__i.addSheet(),null)`);await landed();const fill=rows=>ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:${JSON.stringify(rows)}.flatMap((row,r)=>row.map((v,c)=>[r,c,typeof v==='string'&&v.startsWith('=')?makeCellX(null,v):makeCellX(v)]))}),__i.refresh(),null)`);
-const wait=n=>new Promise(r=>setTimeout(r,n)),still=async()=>{for(let i=0;i<100&&await raw(`!!__i.frame||__i.view.isCharting`);i++)await wait(20)},press=async(label='棒グラフ')=>{const p=await ev(`(()=>{const q=document.querySelector('[data-tool=chart]').getBoundingClientRect();return[q.left+10,q.top+10]})()`);await mouse('mousePressed',...p);await mouse('mouseReleased',...p);await pick(label)},menu=()=>raw(`[...document.querySelectorAll('#menu div')].map(d=>d.textContent+(d.getAttribute('aria-checked')==='true'?'✓':'')).join()`),pick=async label=>{const p=await raw(`(()=>{const d=[...document.querySelectorAll('#menu div')].find(d=>d.textContent==='${label}').getBoundingClientRect();return[d.left+10,d.top+8]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});await mouse('mousePressed',...p);await mouse('mouseReleased',...p)};
-const look=()=>raw(`(()=>{const c=__i.view.charts.get(__i.sheet.floats.at(-1).id);return{title:c.target.data.title,names:c.target.data.names.length,values:c.target.values,marks:c.marks.length}})()`);
-// いま描いてある棒の高さ。棒の真ん中を上から下へ見て、色の続く長さを測る（目盛りの線は、1点だけなので入らない）
-const tall=i=>raw(`(()=>{const v=__i.view,s=devicePixelRatio,c=v.charts.get(__i.sheet.floats.at(-1).id),q=v.floatArea(__i.sheet.floats.at(-1)),on=(n,f)=>Array.from({length:n|0},(_,k)=>k).filter(f),xs=on(q.w,k=>c.marks[${i}].isAt(q.x+k,q.y+q.h-60)),ys=on(q.h,k=>c.marks[${i}].isAt(q.x+xs[0],q.y+k)),m={x:q.x+xs[0],w:xs.length,y:q.y+ys[0],h:ys.length},d=v.g.getImageData((m.x+m.w/2-3)*s,(m.y-v.top)*s,6*s,(m.h-34)*s),w=d.width;let run=0,best=0;for(let y=0;y<d.height;y++){let n=0;for(let x=0;x<w;x++){const k=(y*w+x)*4;if(d.data[k]+d.data[k+1]+d.data[k+2]<718)n++}run=n===w?run+1:0;best=Math.max(best,run)}return best/s})()`);
-await fill([['顧客','単価','数量','金額'],['あおば商店',480,120,'=B2*C2'],['港デザイン',35,2000,'=B3*C3'],['北山工務店',2200,14,'=B4*C4'],['ひなた書房',160,750,'=B5*C5'],['川辺印刷',28,1500,'=B6*C6'],['みどり園芸',650,40,'=B7*C7'],['合計',null,null,'=SUM(D2:D7)']]);
-await click(2,3);const n=await raw(`__h.undos.length>=100?100:__h.undos.length+1`);await press();await wait(200);const early=await tall(3);await shot('chart-intro');await still();const full=await tall(3);
-ok('金額のセルを選んで押すと、合計を除いた棒グラフ',[await look(),await raw(`__h.undos.length`),await raw(`__i.view.pickedFloat?.kind`)],[{title:'顧客ごとの金額',names:6,values:[[57600,70000,30800,120000,42000,26000]],marks:6},n,'chart']);ok('左から順に伸びる',early<full&&full>100,true);
-{const a=await raw(`(()=>{const v=__i.view,q=v.floatArea(__i.sheet.floats[0]),t=v.rect(0,3);return[q.x>=t.x+t.w,q.x+q.w<=v.scroller.clientWidth]})()`);ok('表に重ならず、画面に収まる',a,[true,true])}
-await click(9,0);await still();await shot('chart');const h0=await tall(0),h3=await tall(3);ok('棒の高さは、数の割合と同じ',Math.abs(h0/h3-57600/120000)<.03,true);
-await click(1,1);await type('900');await key('Enter');await wait(90);const mid=await tall(0);await shot('chart-moving');await still();const h1=await tall(0);ok('単価を変えると、棒が動く',[h0<mid&&mid<h1,Math.abs(h1/await tall(3)-108000/120000)<.03],[true,true]);await shot('chart-changed');
-await key('z',4);await still();ok('取り消すと、棒も戻る',Math.abs(await tall(0)-h0)<=1,true);
-await raw(`(document.getElementById('motion').click(),null)`);await click(1,1);await type('900');await key('Enter');await raw(`(__i.paint(),null)`);ok('演出を切ると、すぐ変わる',[await raw(`__i.view.isCharting`),Math.abs(await tall(0)-h1)<=1],[false,true]);await key('z',4);
-await click(4,3);await press();await raw(`(__i.paint(),null)`);ok('切っていれば、描き始めの動きもない',await raw(`__i.view.isCharting`),false);await key('Delete');await raw(`(document.getElementById('motion').click(),null)`);
-{const p=await raw(`(()=>{const q=__i.view.floatArea(__i.sheet.floats[0]),{isAt}=__i.view.charts.get(__i.sheet.floats[0].id).marks[1];for(let x=q.x;;x++)if(isAt(x,q.y+200))return[x+20,q.y+200]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});ok('乗せると、名前と数が出る',await raw(`[document.getElementById('tip').hidden,document.getElementById('tip').textContent]`),[false,'港デザイン　70,000']);await shot('chart-tip');await mouse('mouseMoved',60,400,{button:'none',buttons:0});ok('離れると消える',await raw(`document.getElementById('tip').hidden`),true)}
-{const q=await ev(`JSON.stringify(__i.view.floatArea(__i.sheet.floats[0]))`).then(JSON.parse),right=async()=>{await mouse('mousePressed',q.x+30,q.y+60,{button:'right',buttons:2});await mouse('mouseReleased',q.x+30,q.y+60,{button:'right'})};
-await right();ok('右クリックで、種類が選べる',await menu(),'棒グラフ✓,折れ線グラフ,円グラフ,削除');await pick('折れ線グラフ');await wait(300);await shot('chart-line-intro');await still();ok('折れ線に替える',[await raw(`__i.sheet.floats[0].type`),(await look()).marks],['line',6]);await shot('chart-line');
-await press('円グラフ');await wait(300);await shot('chart-pie-intro');await still();ok('選んでいれば、道具でも替えられる',await raw(`[__i.sheet.floats.length,__i.sheet.floats[0].type]`),[1,'pie']);await shot('chart-pie');
-{const p=await raw(`(()=>{const v=__i.view,q=v.floatArea(__i.sheet.floats[0]),{isAt}=v.charts.get(__i.sheet.floats[0].id).marks[3];for(let y=q.y+50;y<q.y+q.h;y+=3)for(let x=q.x;x<q.x+q.w;x+=3)if(isAt(x,y))return[x+6,y+6]})()`);await mouse('mouseMoved',...p,{button:'none',buttons:0});ok('円の説明',await raw(`document.getElementById('tip').textContent`),'ひなた書房　120,000　34.6%')}
-await key('z',4);await key('z',4);ok('種類の取り消し',await raw(`__i.sheet.floats[0].type`),'bar');await click(9,0);await still()}
-await ev(`(__h.run({name:'insertRows',sheet:__i.sheet.id,at:3,count:1}),__i.refresh(),null)`);await still();ok('行を足すと、棒が1つ増える',(await look()).names,7);await key('z',4);
-await ev(`(__i.deleteSheet(),null)`);await landed();await ev(`(__i.addSheet(),null)`);await landed();
-await fill([['月','売上','費用'],['1月',120,90],['2月',-40,60],['3月',200,-30]]);await ev(`(__s.select({top:0,left:0,bottom:3,right:2}),__i.refresh(),null)`);await press();await still();ok('系列が2つと、マイナス',await look(),{title:'月ごとの売上と費用',names:3,values:[[120,-40,200],[90,60,-30]],marks:6});await shot('chart-two');
-await raw(`(window.__say=[],window.__alert=window.alert,window.alert=t=>__say.push(t),null)`);await press('円グラフ');ok('並びが2つの円は、理由を出して断る',[(await raw(`__say.join()`)).slice(0,20),await raw(`__i.sheet.floats[0].type`)],['円グラフにできるのは、1つの並びだけです','bar']);
-await click(1,1);await press('円グラフ');ok('マイナスのある円も断る',[(await raw(`__say[1]`)).startsWith('マイナスの数（2月 -40）'),await raw(`__i.sheet.floats.length`)],[true,1]);await raw(`(window.alert=__alert,null)`);
-await ev(`(__i.pick(__i.sheet.floats[0].id),null)`);await press('折れ線グラフ');await still();await shot('chart-lines');await key('z',4);await still();
-for(const s of['spring','summer','autumn'])await raw(`(document.querySelector('#seasons [data-season=${s}]').click(),null)`),await still(),await shot('chart-'+s);
-await ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:Array.from({length:3000},(_,i)=>[i+10,0,makeCellX(i%97)])}),__s.select({top:10,left:0,bottom:3009,right:0}),__i.addChart('bar'),null)`);await still();await shot('chart-many');await ev(`(__i.changeFloat({id:__i.sheet.floats[1].id,type:'line'}),null)`);await still();await shot('chart-many-line');await key('z',4);
-await ev(`(__i.addSheet(),null)`);await landed();await fill([['県','人口'],['東京',1400],['神奈川',920],['大阪',880],['愛知',750],['埼玉',730],['千葉',30],['兵庫',22],['福岡',15]]);await click(1,1);await press('円グラフ');await still();ok('7つ以上は、その他にまとめる',await raw(`__i.view.charts.get(__i.sheet.floats[0].id).marks.map(m=>m.tip()).at(-1)`),'その他（3つ）　1.4%');await shot('chart-pie-rest');await ev(`(__i.deleteSheet(),null)`);await landed();
-console.log('グラフのある表の描画（ミリ秒、60回の中央値）',await raw(`(()=>{const v=__i.view,t=()=>{const o=[];for(let i=0;i<60;i++){const a=performance.now();v.draw();v.g.getImageData(0,0,1,1);o.push(performance.now()-a)}return o.sort((a,b)=>a-b)[30].toFixed(2)},all=__i.sheet.floats,out={};for(const[k,f]of[['棒が3000本',all.slice(1)],['棒が6本',all.slice(0,1)],['なし',[]]]){__i.sheet.floats=f;out[k]=t()}__i.sheet.floats=all;return JSON.stringify(out)})()`));
 await ev(`(__i.deleteSheet(),null)`);await landed()}
 // ファイルを開く：選ぶ、落とす、Ctrl+O。開いたあとは __b ではなく __i.book を見る
 {const path=n=>fileURLToPath(new URL(`../test/files/${n}`,import.meta.url));

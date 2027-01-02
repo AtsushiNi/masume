@@ -1099,32 +1099,155 @@ function sidesPicture(sides) {
   return linePicture(15, 15, [...all.filter((place) => !isOn(place)), ...all.filter(isOn)].map(([side, place]) => [...place, sides.includes(side) ? 'thin' : null]));
 }
 
-/** 書式の道具の並び。押されたことを伝え、選んだセルの書式を見せるだけ。書式を変えるのは Input */
+/** 道具の絵。線の絵か、明朝の漢字か、ふつうの字（数字と記号） @param {RibbonItem} item */
+function toolFace({ face, bar }) {
+  const box = document.createElement('span');
+  box.className = 'face';
+  if (PICTURES[face]) {
+    const picture = document.createElementNS(SVG, 'svg');
+    picture.setAttribute('viewBox', '0 0 20 20');
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', PICTURES[face]);
+    picture.append(path);
+    box.append(picture);
+  } else {
+    box.textContent = face;
+    if (/^[.％，]/.test(face)) box.classList.add('sign');
+  }
+  if (bar) box.append(swatch(null));
+  box.setAttribute('aria-hidden', 'true');
+  return box;
+}
+
+/** 道具のボタン1つ。フォーカスは入力欄に残すので、Tabキーでは止まらない @param {RibbonItem} item */
+function toolButton(item) {
+  const { kind, face, name, tool, season, more, toggle, width } = item;
+  const button = document.createElement('button');
+  Object.assign(button, { type: 'button', tabIndex: -1, className: kind, title: ribbonTitle(item) });
+  button.setAttribute('aria-label', name.replace('\n', ''));
+  if (kind === 'pick') button.append(textElement('span', face));
+  else button.append(toolFace(item), ...(kind === 'icon' ? [] : [textElement('span', name)]));
+  if (width) button.style.width = `${width}px`;
+  if (tool) button.dataset.tool = tool;
+  if (season) button.dataset.season = season;
+  if (more || kind === 'pick') button.setAttribute('aria-haspopup', 'menu');
+  if (toggle) button.setAttribute('aria-pressed', 'false');
+  // disabled にすると、押したときに入力欄からフォーカスが外れる
+  if (!isReady(item)) button.setAttribute('aria-disabled', 'true');
+  return button;
+}
+
+const TIGHTEN = ['セル', 'クリップボード', '配置', '編集']; // 窓が狭いとき、先に詰める枠
+
+/** タブ付きの道具。押されたことを伝え、選んだセルの書式を見せるだけ。書式を変えるのは Input */
 class Toolbar {
   constructor(element) {
     this.element = element;
-    this.buttons = Object.fromEntries(Array.from(element.querySelectorAll('[data-tool]'), (button) => [button.dataset.tool, button]));
+    this.tabs = RIBBON.map(({ name, groups }, i) => {
+      const tab = document.createElement('button');
+      Object.assign(tab, { type: 'button', tabIndex: -1, id: `tab-${i}`, textContent: name });
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', `panel-${i}`);
+      tab.addEventListener('click', () => this.open(name));
+      const panel = document.createElement('div');
+      panel.id = `panel-${i}`;
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      panel.append(...groups.map((group) => this.groupElement(group)));
+      return { name, tab, panel };
+    });
+    const list = document.createElement('div');
+    list.setAttribute('role', 'tablist');
+    list.setAttribute('aria-label', '道具の種類');
+    list.append(...this.tabs.map(({ tab }) => tab));
+    element.replaceChildren(list, ...this.tabs.map(({ panel }) => panel));
+    /** 道具の名前ごとのボタン。同じ道具が、いくつかのタブにあってもよい @type {Map<string, HTMLButtonElement[]>} */
+    this.buttons = Map.groupBy(element.querySelectorAll('[data-tool]'), (button) => button.dataset.tool);
+    this.seasons = [...element.querySelectorAll('[data-season]')];
+    this.open('ホーム');
+    addEventListener('resize', () => this.fit());
+  }
+
+  /** @param {RibbonGroup} group */
+  groupElement({ name, parts }) {
+    const box = document.createElement('div');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', name);
+    const body = document.createElement('div');
+    body.append(...parts.map((part) => {
+      if (!Array.isArray(part)) return toolButton(part);
+      const rows = document.createElement('div');
+      rows.className = 'rows';
+      rows.append(...part.map((row) => {
+        const line = document.createElement('div');
+        line.append(...row.map(toolButton));
+        return line;
+      }));
+      return rows;
+    }));
+    box.append(body, textElement('small', name));
+    return box;
+  }
+
+  /** @param {string} name タブの名前 */
+  open(name) {
+    for (const each of this.tabs) {
+      each.tab.setAttribute('aria-selected', String(each.name === name));
+      each.panel.hidden = each.name !== name;
+    }
+    this.fit();
+  }
+
+  /** 窓に入るまで、枠を1つずつ詰める。先に小さいボタンの名前、それでも足りなければ、大きいボタンの名前も省く */
+  fit() {
+    const { panel } = this.tabs.find((each) => !each.panel.hidden);
+    const groups = [...panel.children];
+    for (const group of groups) group.className = '';
+    const named = (name) => groups.find((group) => group.getAttribute('aria-label') === name);
+    const first = TIGHTEN.map(named).filter(Boolean);
+    const order = [...first, ...groups.filter((group) => !first.includes(group))];
+    for (const className of ['tight', 'tight tiny']) {
+      for (const group of className === 'tight' ? order : order.toReversed()) {
+        if (panel.scrollWidth <= panel.clientWidth) return;
+        group.className = className;
+      }
+    }
   }
 
   /** @param {(tool: string, x: number, y: number) => void} press メニューを出す場所も渡す */
   onPress(press) {
-    for (const [tool, button] of Object.entries(this.buttons)) {
+    for (const button of [...this.buttons.values()].flat()) {
       button.addEventListener('click', () => {
+        if (button.ariaDisabled === 'true') return;
         const { left, bottom } = button.getBoundingClientRect();
-        press(tool, left, bottom + 2);
+        press(button.dataset.tool, left, bottom + 2);
       });
     }
   }
 
+  /** いま使えるか。使えない間は灰色にする */
+  enable(tool, isOn) {
+    for (const button of this.buttons.get(tool)) button.setAttribute('aria-disabled', String(!isOn));
+  }
+
+  /** 押した印 */
+  press(tool, isOn) {
+    for (const button of this.buttons.get(tool)) button.setAttribute('aria-pressed', String(isOn));
+  }
+
   /** @param {Style} style @param {boolean} merge 選んだ範囲に、結合があるか @param {string} pen 次に引く罫線 */
-  show({ bold, color, fill, align, format }, merge, pen) {
-    const { buttons } = this;
-    const pressed = { bold, left: align === 'left', center: align === 'center', right: align === 'right', merge };
-    for (const [tool, on] of Object.entries(pressed)) buttons[tool].setAttribute('aria-pressed', String(on));
-    buttons.color.firstChild.style.background = color ?? THEME.ink;
-    buttons.fill.firstChild.style.background = fill ?? '';
-    buttons.lines.firstChild.style.background = readLine(pen).color ?? THEME.ink;
-    buttons.format.textContent = formatChoice(format)?.name ?? 'そのほか';
+  show({ bold, italic, underline, color, fill, align, valign, vertical, wrap, format, fontSize }, merge, pen) {
+    const pressed = { bold, italic, underline, vertical, wrap, merge };
+    for (const name of ALIGNS) pressed[name] = align === name;
+    for (const { tool, value } of VALIGNS) pressed[tool] = valign === value;
+    for (const [tool, isOn] of Object.entries(pressed)) this.press(tool, isOn);
+    const paint = (tool, ink) => this.buttons.get(tool).forEach((button) => (button.querySelector('.swatch').style.background = ink));
+    paint('color', color ?? THEME.ink);
+    paint('fill', fill ?? '');
+    paint('lines', readLine(pen).color ?? THEME.ink);
+    const write = (tool, text) => this.buttons.get(tool).forEach((button) => (button.firstChild.textContent = text));
+    write('format', formatChoice(format)?.name ?? 'そのほか');
+    write('size', String(fontSize ?? NORMAL_POINT));
   }
 }
 
@@ -1199,22 +1322,22 @@ const MOTION_KEY = 'masume-motion';
 
 /** 「演出」の入り切り。切ると、動きの途中を見せずに、すぐ終わりの形にする */
 class Motion {
-  constructor(button) {
-    this.button = button;
+  constructor(tools) {
+    this.tools = tools;
     this.changed = () => {};
     const still = matchMedia('(prefers-reduced-motion: reduce)'); // OSの、動きを減らす設定
     this.set(!still.matches && recall(MOTION_KEY) !== 'off');
     still.addEventListener('change', () => this.set(!still.matches));
-    button.addEventListener('click', () => {
-      this.set(!this.isOn);
-      remember(MOTION_KEY, this.isOn ? 'on' : 'off');
-    });
+  }
+
+  toggle() {
+    this.set(!this.isOn);
+    remember(MOTION_KEY, this.isOn ? 'on' : 'off');
   }
 
   set(isOn) {
     this.isOn = isOn;
-    this.button.setAttribute('aria-pressed', String(isOn));
-    this.button.textContent = isOn ? '演出 入' : '演出 切';
+    this.tools.press('motion', isOn);
     this.changed();
   }
 }
@@ -1223,8 +1346,8 @@ const SEASON_KEY = 'masume-season';
 
 /** 季節の切り替え。選んだ季節は、ブラウザが覚える */
 class SeasonPicker {
-  constructor(element) {
-    this.buttons = Array.from(element.children);
+  constructor(buttons) {
+    this.buttons = buttons;
     this.changed = () => {};
     for (const button of this.buttons) button.addEventListener('click', () => this.choose(button.dataset.season));
     this.show(this.saved() ?? seasonOf(new Date().getMonth() + 1));
@@ -1684,7 +1807,7 @@ class Finder {
 
 /** ファイルの出入り口。開くのは、ボタン、Ctrl / Cmd + O、窓に落とす、の3つ。保存は、ボタンと Ctrl / Cmd + S。頼まれたことを伝えるだけで、読み書きするのは Input */
 class FileDoor {
-  constructor({ button, save, picker }) {
+  constructor(picker) {
     this.picker = picker;
     /** @type {(files: File[]) => void} */
     this.chosen = () => {};
@@ -1692,8 +1815,6 @@ class FileDoor {
     this.mayOpen = () => true;
     /** 保存を頼まれた */
     this.saving = () => {};
-    button.addEventListener('click', () => this.pick());
-    save.addEventListener('click', () => this.saving());
     picker.addEventListener('change', () => this.chosen(Array.from(picker.files)));
     // どこを打っていても、ブラウザがこのページの代わりにファイルを開かないように、窓で止める
     addEventListener('keydown', (e) => {

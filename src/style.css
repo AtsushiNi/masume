@@ -29,7 +29,6 @@
   --size: 14px;
   --small: 13px;
   --tiny: 12px;
-  --kanji: 18px; /* 道具の明朝の漢字 */
   --pad: 6px; /* セルの文字の左右 */
   --head-w: 46px; /* 行の見出しの幅 */
   --head-h: 26px; /* 列の見出しの高さ */
@@ -37,7 +36,9 @@
   --scene-slim: 58px;
   --scene-h: var(--scene-full); /* いまの高さ。view.js の Scenery が変える */
   --slim: 0; /* どこまで細くなったか（0〜1） */
-  --tools-h: 46px;
+  --tabs-h: 32px;
+  --panel-h: 98px;
+  --tools-h: calc(var(--tabs-h) + var(--panel-h)); /* 道具のタブと、その中身 */
   --bar-h: 36px;
   --foot-h: 36px; /* シートの見出しの帯 */
 }
@@ -67,34 +68,50 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--wash) 
 #scenery svg path { fill: none; stroke: var(--paper); stroke-width: 2.6; }
 #scenery h1 { margin: 0; font: bold 34px/1 var(--mincho); letter-spacing: 5px; white-space: nowrap; transform: translateX(calc(-12px * var(--slim))) scale(calc(1 - 0.32 * var(--slim))); transform-origin: 0 50%; }
 
-/* 書式の道具 */
-#tools {
-  position: fixed;
-  inset: var(--scene-h) 0 auto;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: var(--tools-h);
-  padding: 0 8px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-  font: var(--small)/1.6 var(--font);
-  color: var(--ink);
-  background: linear-gradient(var(--veil), var(--veil)) var(--wash);
-  cursor: default;
-}
+/* タブ付きの道具。並びは ribbon.js */
+#tools { position: fixed; inset: var(--scene-h) 0 auto; height: var(--tools-h); overflow: hidden; font: var(--small)/1.25 var(--font); color: var(--ink); background: linear-gradient(var(--veil), var(--veil)) var(--wash); cursor: default; }
+#tools button { margin: 0; border: 0; border-radius: 4px; padding: 0; font: inherit; color: inherit; background: none; }
 
-#tools button { position: relative; flex: none; margin: 0; border: 1px solid transparent; border-radius: 4px; padding: 2px 7px; font: inherit; color: inherit; background: none; white-space: nowrap; }
-#tools button:hover { background: var(--accent-soft); }
-#tools button[aria-pressed='true'] { background: var(--accent-soft); }
-#tools button[aria-haspopup]::after { content: ' ▾'; font: var(--small) var(--font); color: var(--ink-soft); }
-#tools button.kanji { padding: 0 6px; font: bold var(--kanji)/32px var(--mincho); }
-#tools .kanji .swatch { position: absolute; bottom: 3px; left: 6px; width: var(--kanji); height: 4px; margin: 0; }
-#tools #motion { margin-left: auto; }
-#seasons { display: flex; flex: none; gap: 2px; margin-left: 8px; }
-#tools [data-tool='format'] { min-width: 84px; text-align: left; }
-#tools hr { flex: none; width: 1px; height: 18px; margin: 0 4px; border: 0; background: var(--line); }
+#tools [role='tablist'] { display: flex; gap: 1px; height: var(--tabs-h); padding: 0 10px; }
+#tools [role='tab'] { flex: none; border-radius: 5px 5px 0 0; padding: 0 13px; font-size: 13.5px; white-space: nowrap; }
+#tools [role='tab']:not([aria-selected='true']):hover { background: var(--accent-soft); }
+#tools [aria-selected='true'] { font-weight: bold; background: var(--paper); box-shadow: inset 0 3px var(--accent); }
+
+#tools [role='tabpanel'] { box-sizing: border-box; display: flex; height: var(--panel-h); border-bottom: 1px solid var(--line); padding: 0 4px; overflow: auto hidden; scrollbar-width: none; background: var(--paper); }
+#tools [role='tabpanel'][hidden] { display: none; }
+#tools [role='group'] { flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); padding: 4px 7px 0; }
+#tools [role='group']:last-child { border: 0; }
+#tools [role='group'] > div { flex: 1; display: flex; gap: 3px; }
+#tools small { height: 19px; font-size: 11.5px; text-align: center; color: var(--ink-soft); white-space: nowrap; }
+#tools .rows { display: flex; flex-direction: column; justify-content: space-evenly; }
+#tools .rows > div { display: flex; align-items: center; gap: 1px; }
+
+#tools [role='tabpanel'] button:not([aria-disabled='true']):hover, #tools [aria-pressed='true'] { background: var(--accent-soft); }
+#tools [aria-disabled='true'] { color: #a9a2a4; }
+#tools .face { position: relative; font: bold 17px/1 var(--mincho); }
+#tools .face.sign { font: bold var(--small)/1 var(--font); }
+#tools .face svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#tools .face .swatch { position: absolute; inset: auto 0 -5px; width: auto; height: 4px; margin: 0; }
+#tools .big { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 50px; padding: 5px 5px 0; font-size: 12px; white-space: pre-line; }
+#tools .big .face { font-size: 25px; line-height: 30px; }
+#tools .big svg { width: 30px; height: 30px; }
+#tools .named { display: flex; align-items: center; gap: 5px; height: 23px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+#tools .named .face { font-size: 15px; }
+#tools .named svg { width: 17px; height: 17px; }
+#tools .icon { display: flex; align-items: center; justify-content: center; min-width: 29px; height: 29px; padding: 0 5px; }
+#tools .pick { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; height: 27px; border: 1px solid var(--line); border-radius: 3px; padding: 0 7px; white-space: nowrap; }
+/* メニューが開く印 */
+#tools [aria-haspopup]:not(.big)::after, #tools .big[aria-haspopup] > :last-child::after { content: ''; display: inline-block; flex: none; margin: 4px 0 0 3px; border: 4px solid transparent; border-top-color: currentColor; opacity: 0.65; }
+#tools .big[aria-haspopup] > :last-child::after { margin: 0 0 -2px 3px; }
+/* 窓が狭いとき。名前は、マウスを乗せると出る */
+#tools .tight { padding-inline: 4px; }
+#tools .tight .named > :last-child { display: none; }
+#tools .tight .big { min-width: 42px; padding-inline: 3px; }
+#tools .tiny { padding-inline: 2px; }
+#tools .tiny .icon { min-width: 27px; padding-inline: 4px; }
+#tools .tiny .big { min-width: 36px; }
+#tools .tiny .big > :last-child { font-size: 0; }
+#tools .tiny .pick[aria-disabled='true'] { max-width: 62px; overflow: hidden; }
 
 /* 色の見本 */
 .swatch { display: inline-block; box-sizing: border-box; width: 1em; height: 1em; margin-right: 6px; border: 1px solid var(--line); vertical-align: -0.12em; pointer-events: none; }
@@ -322,7 +339,7 @@ body.dropping::after {
 #tree button:hover { background: var(--accent-soft); }
 #tree button::before { content: '▸ '; }
 #tree button[aria-expanded='true']::before { content: '▾ '; }
-#tree > div { overflow: auto; max-height: calc(100vh - 376px); border-top: 1px solid var(--line); padding: 8px; }
+#tree > div { overflow: auto; max-height: calc(100vh - 460px); border-top: 1px solid var(--line); padding: 8px; }
 #tree svg { display: block; margin: 0 auto; }
 #tree line { stroke: var(--line); stroke-width: 1.5; }
 #tree rect { fill: var(--paper); stroke: var(--ink-soft); }

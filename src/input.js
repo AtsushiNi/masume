@@ -1,6 +1,6 @@
 const IS_MAC = /Mac/.test(navigator.platform);
 const ALIGNS = ['left', 'center', 'right'];
-const VALIGNS = [{ name: '上', value: 'top' }, { name: '中', value: 'middle' }, { name: '下', value: null }];
+const VALIGNS = [{ name: '上', tool: 'top', value: 'top' }, { name: '中', tool: 'middle', value: 'middle' }, { name: '下', tool: 'bottom', value: null }];
 const ARROWS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 /**
@@ -59,8 +59,8 @@ const shapeFills = () => [{ label: '自動', color: null }, { label: 'なし', c
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, finder, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, reporter, finder, leaf, sheet, history, view, selection });
+  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, finder, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, finder, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -118,7 +118,9 @@ class Input {
       e.preventDefault();
     });
     tools.onPress((tool, x, y) => {
-      if (tool !== this.pressedOpen) this.useTool(tool, x, y);
+      if (tool === this.pressedOpen) return;
+      this.useTool(tool, x, y);
+      this.openTool = tool;
     });
     scenery.isHeld = () => Boolean(this.drag || this.sizing || menu.isOpen);
     scenery.moved = () => this.paint(); // 高さと表を同じコマで直す。遅れると、表が消えて見える
@@ -139,7 +141,6 @@ class Input {
     door.mayOpen = () => !this.isReading && !notice.isOpen && this.commit();
     door.chosen = (files) => this.openFiles(files);
     door.saving = () => this.save();
-    reporter.addEventListener('click', () => this.showReport());
     finder.opening = (part) => this.openFind(part);
     finder.changed = () => this.countFound();
     finder.on = { next: () => this.findNext(1), back: () => this.findNext(-1), one: () => this.replaceOne(), every: () => this.replaceAll(), close: () => this.closeFind() };
@@ -419,7 +420,7 @@ class Input {
     this.showBook(opened.book, file.name, opened.book.sheets[opened.first]);
     this.opened = opened;
     this.report = reportOf(opened);
-    this.reporter.hidden = !this.report.length;
+    this.tools.enable('report', this.report.length > 0);
     if (this.report.length) this.showReport();
   }
 
@@ -1134,6 +1135,15 @@ class Input {
     return { label: sign > 0 ? `${axis === 'row' ? '上' : '左'}に${count}${unit}追加` : `${count}${unit}を削除`, run: () => this.splice(axis, sign) };
   }
 
+  openInsert(x, y) {
+    this.menu.open('挿入', [this.spliceItem('row', 1), this.spliceItem('col', 1), { label: 'シートを追加', run: () => this.addSheet() }], x, y, 0);
+  }
+
+  openDelete(x, y) {
+    const sheet = this.book.sheets.length > 1 ? [{ label: 'このシートを削除', run: () => this.deleteSheet() }] : [];
+    this.menu.open('削除', [this.spliceItem('row', -1), this.spliceItem('col', -1), ...sheet], x, y, 0);
+  }
+
   splice(axis, sign) {
     const { at, count, parts } = this.linesToSplice(axis);
     if (sign > 0 && overflows(this.sheet, axis, count)) {
@@ -1167,7 +1177,11 @@ class Input {
 
   /** 書式の道具を使う。いまの状態は、入力するセルで決める。x と y は、メニューを出す場所 */
   useTool(tool, x, y) {
+    if (tool === 'open') return this.door.pick();
+    if (tool === 'save') return this.save();
+    if (tool === 'motion') return this.view.motion.toggle();
     if (!this.commit()) return;
+    if (tool === 'report') return this.showReport();
     if (tool === 'chart') return this.openFigures(x, y);
     const { pickedFloat } = this.view;
     if (pickedFloat && pickedFloat.kind !== 'chart' && (tool === 'lines' || (tool === 'fill' && !isLineShape(pickedFloat)))) {
@@ -1182,10 +1196,14 @@ class Input {
     else if (tool === 'wrap') this.setStyle({ wrap: !style.wrap, ...(style.wrap ? {} : { shrink: false }) }); // 2つを一緒には使えない（本家と同じ）
     else if (tool === 'shrink') this.setStyle(style.shrink && !style.wrap ? { shrink: false } : { shrink: true, wrap: false });
     else if (tool === 'text') this.openText(style, x, y);
+    else if (tool === 'size') this.openSize(style, x, y);
     else if (tool === 'valign') this.openValign(style, x, y);
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
+    else if (VALIGNS.some((each) => each.tool === tool)) this.setStyle({ valign: VALIGNS.find((each) => each.tool === tool && each.value !== style.valign)?.value ?? null });
     else if (tool === 'lines') this.openLines(x, y);
+    else if (tool === 'insert') this.openInsert(x, y);
+    else if (tool === 'delete') this.openDelete(x, y);
     else if (tool === 'sort') this.openSort(x, y);
     else if (tool === 'filter') this.openFilter(col, x, y);
     else if (tool === 'rules') this.openRules(x, y);
@@ -1201,8 +1219,7 @@ class Input {
 
   /** 文字の大きさと、斜体、下線、折り返し、上下の寄せ @param {Style} style 入力するセルの、いまの書式 */
   openText(style, x, y) {
-    const now = style.fontSize ?? NORMAL_POINT;
-    const sizes = FONT_SIZES.includes(now) ? FONT_SIZES : [...FONT_SIZES, now].sort((a, b) => a - b);
+    const sizes = this.sizeItems(style);
     const items = [
       { label: '斜体', checked: style.italic, run: () => this.useTool('italic') },
       { label: '下線', checked: style.underline, run: () => this.useTool('underline') },
@@ -1210,10 +1227,23 @@ class Input {
       { label: '縮めて表示', checked: style.shrink && !style.wrap, run: () => this.useTool('shrink') },
       { label: '縦書き', checked: style.vertical, run: () => this.useTool('vertical') },
       { label: `上下の寄せ：${VALIGNS.find(({ value }) => value === style.valign).name}…`, run: () => this.openValign(style, x, y) },
-      ...sizes.map((size) => ({ label: `大きさ ${size}`, checked: size === now, run: () => this.setStyle({ fontSize: size === NORMAL_POINT ? null : size }) })),
+      ...sizes.map((item) => ({ ...item, label: `大きさ ${item.label}` })),
     ];
     this.openTool = 'text';
-    this.menu.open('文字の大きさと置き方', items, x, y, items.length - sizes.length + sizes.indexOf(now));
+    this.menu.open('文字の大きさと置き方', items, x, y, items.length - sizes.length + sizes.findIndex(({ checked }) => checked));
+  }
+
+  /** 選べる大きさ。いまの大きさが一覧になければ、足す @param {Style} style */
+  sizeItems({ fontSize }) {
+    const now = fontSize ?? NORMAL_POINT;
+    const sizes = FONT_SIZES.includes(now) ? FONT_SIZES : [...FONT_SIZES, now].sort((a, b) => a - b);
+    return sizes.map((size) => ({ label: String(size), checked: size === now, run: () => this.setStyle({ fontSize: size === NORMAL_POINT ? null : size }) }));
+  }
+
+  /** 文字の大きさと、幅に合わせて縮めるか @param {Style} style 入力するセルの、いまの書式 */
+  openSize(style, x, y) {
+    const sizes = this.sizeItems(style);
+    this.menu.open('文字の大きさ', [...sizes, { label: '縮めて表示', checked: style.shrink && !style.wrap, run: () => this.useTool('shrink') }], x, y, sizes.findIndex(({ checked }) => checked));
   }
 
   /** 上下の寄せ @param {Style} style 入力するセルの、いまの書式 */

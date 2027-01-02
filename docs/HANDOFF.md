@@ -2,7 +2,7 @@
 
 環境やアカウントを替えるときに読む。終えるたびに書き直し、古い内容は残さない。
 
-最終更新：2027-01-02（44-5 まで済。次は 44-6）
+最終更新：2027-01-02（44-6 まで済。次は 44-7）
 
 ## いまの状態
 
@@ -77,6 +77,8 @@
 - 44-3 済。たたむのは `Toolbar.fold`。`<html data-folded>` が `--panel-h` を0にするので、表や数式バーの位置は CSS だけでそろう。高さが変わると `tools.changed` が、同じコマで表を描き直す。キーの操作は `Toolbar.onKey`、表へ戻るのは `tools.left`。画面の試験では、ページを読み直すので、道具の試験を一番初め（場面の表を作る前）に置いてある
 - 44-4 済。オートSUMの範囲は `autosum.js`（画面に触らない）の `sumRange`（1つのセル）と `sumPlan`（何個も）、画面は `Input.sum` と `typeSum`。確かめてもらっている間は `Input.summing` があり、足す範囲を `view.copied` の破線で囲む。クリアは `clearContents`（Delete キーと同じ）と、命令 `clearStyles`。フィルは `fillByKey(向き, 反対からか)`、高さと幅は `typeSize` と `fitLines`。コピーの中身を作るのは `take`、貼るのは `paste(文字)` で、キーとボタンが同じものを通る。ボタンは `navigator.clipboard` を使い、断られたら `guideKey`。画面の試験では、これを置き換えて、本物のクリップボードに書かない
 - 44-5 済。ますめ語の1行を字句に分けるのは `macroTokens(1行)`（`macro-lexer.js`、画面に触らない）。言葉と言い換えは `MACRO_WORDS` に足す。読めなくても投げず、そこが `unknown` になる（理由が分かれば `message` が付く）ので、色分けにもそのまま使える。`lexer.js` は、字句を1つ読む部品（`numberAt`、`symbolAt`、`refAt`、`tokenAt`）に分け、両方から使う。式の部分は、字句を切り出して `parseTokens` に渡せる（試験あり）
+- 44-6 済。文が使う表は `findTable(book, { sheet, row, col }, シートの名前か null)`（`macro-table.js`、画面に触らない）。返るのは、全体（`range`）、見出し（`header`）、中身（`body`）、途中の小計（`subtotal`）。列は `tableColumn(表, 名前)`、行は `tableRow(表, 行)`、絞り込みで隠れた行をよけた列の中身は `shownCells(表, 列)`。だめなら `MacroError`（理由は `message`、［直す］に使う名前は `fix`）。文の中の位置は持たないので、呼ぶ側で付ける。並べ替える文（44-8）では、`body` を `sortProblem` で調べ、`subtotal` があれば断る
+- `regionAt`（`sort.js`）が、1万行6列の表で約1.8秒かかっていたのを、約0.01秒にした。並べ替えとフィルターのボタンも速くなる
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30、37日目）

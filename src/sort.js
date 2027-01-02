@@ -17,6 +17,16 @@ function hasContent(sheet, { top, left, bottom, right }) {
 /** 空の行と列に囲まれた、ひとかたまりの表。角だけでつながる所も入る（本家と同じ） @returns {Range} */
 function regionAt(sheet, row, col) {
   const box = { top: row, left: col, bottom: row, right: col };
+  /** それぞれの辺のすぐ外で、もう空だと分かっている所。長い表で、同じ所を何度も見ないように */
+  const empty = new Map();
+  const touches = (side, line) => {
+    const [low, high] = side === 'left' || side === 'right' ? ['top', 'bottom'] : ['left', 'right'];
+    const known = empty.get(side);
+    const parts = known ? [{ ...line, [high]: known[low] - 1 }, { ...line, [low]: known[high] + 1 }] : [line];
+    if (parts.some((part) => hasContent(sheet, part))) return empty.delete(side) || true;
+    empty.set(side, line);
+    return false;
+  };
   for (let grows = true; grows; ) {
     grows = false;
     const { top, left, bottom, right } = box;
@@ -27,7 +37,7 @@ function regionAt(sheet, row, col) {
       ['right', 1, { top: top - 1, bottom: bottom + 1, left: right + 1, right: right + 1 }],
     ];
     for (const [side, step, line] of sides) {
-      if (!hasContent(sheet, line)) continue;
+      if (!touches(side, line)) continue;
       box[side] += step;
       grows = true;
     }

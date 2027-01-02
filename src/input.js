@@ -91,7 +91,7 @@ class Input {
         this.place(); // 行が増えたら、欄を下へ広げる
       });
       field.addEventListener('blur', (e) => {
-        if (e.relatedTarget === other || e.relatedTarget === note.element) return; // もう一方の欄か、図形の文字の欄で続ける
+        if (e.relatedTarget === other || e.relatedTarget === note.element || tools.element.contains(e.relatedTarget)) return; // もう一方の欄か、図形の文字の欄か、道具で続ける
         this.commit();
         setTimeout(() => document.hasFocus() && this.refocus());
       });
@@ -118,6 +118,7 @@ class Input {
       e.preventDefault();
     });
     tools.onPress((tool, x, y) => {
+      if (tools.element.contains(document.activeElement)) this.refocus(); // キーで押したとき。メニューのキーは、入力欄が受け取る
       if (tool === this.pressedOpen) return;
       this.useTool(tool, x, y);
       this.openTool = tool;
@@ -144,6 +145,11 @@ class Input {
     finder.opening = (part) => this.openFind(part);
     finder.changed = () => this.countFound();
     finder.on = { next: () => this.findNext(1), back: () => this.findNext(-1), one: () => this.replaceOne(), every: () => this.replaceAll(), close: () => this.closeFind() };
+    tools.changed = () => {
+      this.refresh();
+      this.paint(); // 表の高さも、同じコマで直す
+    };
+    tools.left = () => this.refocus();
     tools.enable('report', false, '入らなかったものは、ありません');
     tree.changed = () => tools.press('tree', tree.isOpen);
     seasons.changed = motion.changed = () => this.refresh();
@@ -322,6 +328,9 @@ class Input {
 
     if (sheetKey(e)) {
       this.stepSheet(sheetKey(e));
+    } else if (e.key === 'F10' && !command && !e.shiftKey && !e.altKey) {
+      if (this.commit()) this.tools.focus();
+      return e.preventDefault();
     } else if (e.key === 'F11' && e.shiftKey) {
       this.addSheet();
     } else if (e.key === 'Enter' && e.altKey && this.mode) {

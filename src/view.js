@@ -1137,6 +1137,7 @@ function toolButton(item) {
   return button;
 }
 
+const FOLD_KEY = 'masume-tools';
 const TIGHTEN = ['セル', 'クリップボード', '配置', '編集']; // 窓が狭いとき、先に詰める枠
 
 /** タブ付きの道具。押されたことを伝え、選んだセルの書式を見せるだけ。書式を変えるのは Input */
@@ -1148,7 +1149,13 @@ class Toolbar {
       Object.assign(tab, { type: 'button', tabIndex: -1, id: `tab-${i}`, textContent: name, className: isSeal ? 'seal' : '' });
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', `panel-${i}`);
-      tab.addEventListener('click', () => this.open(name));
+      // ダブルクリックでは、1回目の押す前の形から切り替える。押すと開くので、そのままだと、たたんだ形から開けない
+      tab.addEventListener('click', (e) => {
+        if (e.detail < 2) this.wasFolded = this.isFolded;
+        this.open(name);
+        this.fold(false);
+      });
+      tab.addEventListener('dblclick', () => this.fold(!this.wasFolded));
       const panel = document.createElement('div');
       panel.id = `panel-${i}`;
       panel.setAttribute('role', 'tabpanel');
@@ -1162,14 +1169,71 @@ class Toolbar {
     list.append(...this.tabs.map(({ tab }) => tab));
     const head = document.createElement('div');
     head.className = 'head';
-    head.append(...QUICK.map(toolButton), list);
+    this.folder = document.createElement('button');
+    Object.assign(this.folder, { type: 'button', tabIndex: -1, className: 'folder' });
+    this.folder.addEventListener('click', () => this.fold(!this.isFolded));
+    head.append(...QUICK.map(toolButton), list, this.folder);
     element.replaceChildren(head, ...this.tabs.map(({ panel }) => panel));
     /** 道具の名前ごとのボタン。同じ道具が、いくつかのタブにあってもよい @type {Map<string, HTMLButtonElement[]>} */
     this.buttons = Map.groupBy(element.querySelectorAll('[data-tool]'), (button) => button.dataset.tool);
     this.titles = new Map([...this.buttons.values()].flat().map((button) => [button, button.title]));
     this.seasons = [...element.querySelectorAll('[data-season]')];
+    /** 高さが変わった */
+    this.changed = () => {};
+    /** キーでの操作を終えて、打つ所へ戻る */
+    this.left = () => {};
+    this.isFolded = null;
     this.open('ホーム');
+    this.fold(recall(FOLD_KEY) === 'folded');
     addEventListener('resize', () => this.fit());
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'F1' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (!e.repeat) this.fold(!this.isFolded);
+    });
+    element.addEventListener('keydown', (e) => this.onKey(e));
+    element.addEventListener('focusout', (e) => {
+      if (!element.contains(e.relatedTarget)) setTimeout(() => document.hasFocus() && !element.contains(document.activeElement) && this.left());
+    });
+  }
+
+  /** タブだけにするか。選んだ形は、ブラウザが覚える */
+  fold(isFolded) {
+    if (this.isFolded === isFolded) return;
+    this.isFolded = isFolded;
+    remember(FOLD_KEY, isFolded ? 'folded' : 'open');
+    document.documentElement.toggleAttribute('data-folded', isFolded);
+    this.folder.textContent = isFolded ? 'ひらく' : 'たたむ';
+    this.folder.title = `道具を${isFolded ? 'ひらく' : 'たたむ'}（Ctrl / Cmd + F1）`;
+    this.folder.setAttribute('aria-expanded', String(!isFolded));
+    this.fit();
+    this.changed();
+  }
+
+  /** キーで使うために、いまのタブへフォーカスを移す */
+  focus() {
+    this.current.tab.focus();
+  }
+
+  /** タブの上では、左右で移り、下で中のボタンへ。ボタンの上では、左右で移り、上でタブへ。灰色のものは飛ばす */
+  onKey(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const at = document.activeElement;
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const isTab = at === this.current.tab;
+    const ready = [...this.current.panel.querySelectorAll('button')].filter((button) => button.ariaDisabled !== 'true');
+    const next = (list, now) => list[(list.indexOf(now) + step + list.length) % list.length];
+    if (e.key === 'Escape' || e.key === 'Tab') this.left();
+    else if (step && isTab) {
+      this.open(next(this.tabs, this.current).name);
+      this.focus();
+    } else if (step && ready.includes(at)) next(ready, at).focus();
+    else if (e.key === 'ArrowDown' && isTab) {
+      this.fold(false);
+      ready[0]?.focus();
+    } else if (e.key === 'ArrowUp') this.focus();
+    else return;
+    e.preventDefault();
   }
 
   /** @param {RibbonGroup} group */
@@ -1195,16 +1259,18 @@ class Toolbar {
 
   /** @param {string} name タブの名前 */
   open(name) {
+    this.current = this.tabs.find((each) => each.name === name);
     for (const each of this.tabs) {
-      each.tab.setAttribute('aria-selected', String(each.name === name));
-      each.panel.hidden = each.name !== name;
+      each.tab.setAttribute('aria-selected', String(each === this.current));
+      each.panel.hidden = each !== this.current;
     }
     this.fit();
   }
 
   /** 窓に入るまで、枠を1つずつ詰める。先に小さいボタンの名前、それでも足りなければ、大きいボタンの名前も省く */
   fit() {
-    const { panel } = this.tabs.find((each) => !each.panel.hidden);
+    if (this.isFolded) return;
+    const { panel } = this.current;
     const groups = [...panel.children];
     for (const group of groups) group.className = '';
     const named = (name) => groups.find((group) => group.getAttribute('aria-label') === name);

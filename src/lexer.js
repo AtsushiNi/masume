@@ -43,6 +43,86 @@ function toHalf(text) {
   return text.replace(/[\uFF01-\uFF5E×÷−]/g, (c) => SAME_CHAR[c] ?? String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 }
 
+/** at から始まるときだけ当てる */
+function matchAt(pattern, text, at) {
+  pattern.lastIndex = at;
+  return pattern.exec(text);
+}
+
+// 下の部品は、どれも pos から始まる字句を1つだけ読む。half は toHalf した文字。違うものが始まっていれば null
+
+/** @param {RegExp} pattern 番地の終わり方。数式とますめ語で違う @returns {CellToken|null} */
+function cellAt(half, pos, pattern = CELL) {
+  const m = matchAt(pattern, half, pos);
+  if (!m) return null;
+  const [all, absCol, letters, absRow, digits] = m;
+  const row = Number(digits) - 1;
+  const col = colIndex(letters);
+  if (row < 0 || row >= LAST_REF_ROW || col >= LAST_REF_COL) return null;
+  const end = pos + all.length;
+  // LOG10( のような関数の名前
+  if (!absCol && !absRow && matchAt(CALL, half, end)) return null;
+  return { type: 'cell', sheet: null, row, col, absRow: absRow !== '', absCol: absCol !== '', start: pos, at: pos, end };
+}
+
+/** 番地か範囲 @param {{ sheet?: string, start?: number }} [head] シートの名前が付いているとき @returns {CellToken|RangeToken|null} */
+function refAt(half, pos, head = {}, pattern = CELL) {
+  const from = cellAt(half, pos, pattern);
+  if (!from) return null;
+  const colon = matchAt(COLON, half, from.end);
+  const to = colon && cellAt(half, from.end + colon[0].length, pattern);
+  return to ? { type: 'range', sheet: null, from, to, start: pos, at: pos, end: to.end, ...head } : { ...from, ...head };
+}
+
+/** シートの名前と「!」のあと。番地か範囲か、#REF! が続く @param {number} pos 名前の始まり @param {number} at 「!」の次 */
+function sheetRefAt(text, half, pos, sheet, at) {
+  const ref = refAt(half, at, { sheet, start: pos });
+  if (ref) return ref;
+  const m = matchAt(ERROR, half, at);
+  if (!m) throw new ReadError(`「${text.slice(pos, at)}」のあとに、B2 のような番地がありません`, pos, at);
+  return { type: 'error', value: m[0].toUpperCase(), start: pos, end: at + m[0].length };
+}
+
+/** @returns {NumberToken|null} */
+function numberAt(half, pos) {
+  const m = matchAt(NUMBER, half, pos);
+  if (!m) return null;
+  const end = pos + m[0].length;
+  const value = Number(m[0]);
+  if (!Number.isFinite(value)) throw new ReadError('数が大きすぎます', pos, end);
+  return { type: 'number', value, start: pos, end };
+}
+
+/** エラーの記号、括弧、カンマ、演算子 @returns {TextToken|null} */
+function symbolAt(half, pos) {
+  const c = half[pos];
+  let m = matchAt(ERROR, half, pos);
+  if (m) return { type: 'error', value: m[0].toUpperCase(), start: pos, end: pos + m[0].length };
+  if (ONE_CHAR[c]) return { type: ONE_CHAR[c], value: c, start: pos, end: pos + 1 };
+  m = matchAt(OPERATOR, half, pos);
+  return m && { type: 'op', value: SAME_OPERATOR[m[0]] ?? m[0], start: pos, end: pos + m[0].length };
+}
+
+const isQuote = (c) => c === '"' || c === '“' || c === '”';
+
+/** 数式の字句を1つ読む @returns {Token} @throws {ReadError} */
+function tokenAt(text, half, pos) {
+  const c = half[pos];
+  if (isQuote(c)) {
+    const [value, end] = readString(text, half, pos);
+    return { type: 'string', value, start: pos, end };
+  }
+  if (c === "'" || c === '‘' || c === '’') return sheetRefAt(text, half, pos, ...readSheetName(text, half, pos));
+  const sheet = matchAt(SHEET, half, pos);
+  // 名前は、全角と半角を区別するので、元の文字から取る
+  if (sheet) return sheetRefAt(text, half, pos, text.slice(pos, pos + sheet[1].length), pos + sheet[0].length);
+  const token = numberAt(half, pos) ?? symbolAt(half, pos) ?? refAt(half, pos);
+  if (token) return token;
+  const name = c === 'ー' ? null : matchAt(NAME, half, pos);
+  if (!name) throw unreadable(text, half, pos);
+  return { type: 'name', value: name[0], start: pos, end: pos + name[0].length };
+}
+
 /**
  * @param {string} text
  * @param {number} from 読み始める位置。セルの数式では、先頭の = の次
@@ -52,81 +132,10 @@ function toHalf(text) {
 function tokenize(text, from = 0) {
   const half = toHalf(text);
   const tokens = [];
-  let pos = from;
-
-  /** pos から始まるときだけ当てる */
-  const match = (pattern, at = pos) => {
-    pattern.lastIndex = at;
-    return pattern.exec(half);
-  };
-  const cellAt = (at) => {
-    const m = match(CELL, at);
-    if (!m) return null;
-    const [all, absCol, letters, absRow, digits] = m;
-    const row = Number(digits) - 1;
-    const col = colIndex(letters);
-    if (row < 0 || row >= LAST_REF_ROW || col >= LAST_REF_COL) return null;
-    const end = at + all.length;
-    // LOG10( のような関数の名前
-    if (!absCol && !absRow && match(CALL, end)) return null;
-    return { type: 'cell', sheet: null, row, col, absRow: absRow !== '', absCol: absCol !== '', start: at, at, end };
-  };
-  const push = (type, value, end) => {
-    tokens.push({ type, value, start: pos, end });
-    pos = end;
-  };
-
-  /** シートの名前と「!」のあと。番地か範囲か、#REF! が続く */
-  const pushInSheet = (sheet, at) => {
-    const start = pos;
-    if (!pushRef(at, { sheet, start })) {
-      const m = match(ERROR, at);
-      if (!m) throw new ReadError(`「${text.slice(start, at)}」のあとに、B2 のような番地がありません`, start, at);
-      push('error', m[0].toUpperCase(), at + m[0].length);
-    }
-  };
-  /** at から始まる番地か範囲 @returns {boolean} なければ false */
-  const pushRef = (at, head) => {
-    const cell = cellAt(at);
-    if (!cell) return false;
-    const colon = match(COLON, cell.end);
-    const to = colon && cellAt(cell.end + colon[0].length);
-    tokens.push(to ? { type: 'range', from: cell, to, at, end: to.end, ...head } : { ...cell, ...head });
-    pos = tokens.at(-1).end;
-    return true;
-  };
-
-  while (pos < text.length) {
-    const c = half[pos];
-    let m;
-    if ((m = match(SPACE))) {
-      pos += m[0].length;
-    } else if (c === '"' || c === '“' || c === '”') {
-      const [value, end] = readString(text, half, pos);
-      push('string', value, end);
-    } else if (c === "'" || c === '‘' || c === '’') {
-      pushInSheet(...readSheetName(text, half, pos));
-    } else if ((m = match(SHEET))) {
-      // 名前は、全角と半角を区別するので、元の文字から取る
-      pushInSheet(text.slice(pos, pos + m[1].length), pos + m[0].length);
-    } else if ((m = match(NUMBER))) {
-      const end = pos + m[0].length;
-      const value = Number(m[0]);
-      if (!Number.isFinite(value)) throw new ReadError('数が大きすぎます', pos, end);
-      push('number', value, end);
-    } else if ((m = match(ERROR))) {
-      push('error', m[0].toUpperCase(), pos + m[0].length);
-    } else if (ONE_CHAR[c]) {
-      push(ONE_CHAR[c], c, pos + 1);
-    } else if ((m = match(OPERATOR))) {
-      push('op', SAME_OPERATOR[m[0]] ?? m[0], pos + m[0].length);
-    } else if (pushRef(pos, { sheet: null, start: pos })) {
-      // 番地か範囲を足した
-    } else if (c !== 'ー' && (m = match(NAME))) {
-      push('name', m[0], pos + m[0].length);
-    } else {
-      throw unreadable(text, half, pos);
-    }
+  for (let pos = from; pos < text.length; ) {
+    const space = matchAt(SPACE, half, pos);
+    if (space) pos += space[0].length;
+    else pos = tokens[tokens.push(tokenAt(text, half, pos)) - 1].end;
   }
   return tokens;
 }

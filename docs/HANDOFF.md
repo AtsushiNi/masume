@@ -2,7 +2,7 @@
 
 環境やアカウントを替えるときに読む。終えるたびに書き直し、古い内容は残さない。
 
-最終更新：2027-01-02（44-4 まで済。次は 44-5）
+最終更新：2027-01-02（44-5 まで済。次は 44-6）
 
 ## いまの状態
 
@@ -76,6 +76,7 @@
 - 44-2 済。タブは7つ。「元に戻す」「やり直す」は `QUICK`。選んだセルの書式のほかで変わる道具（戻せるか、絞っているか、図形を選んでいるか）は、`Input.showTools` がまとめて直す。並べ替えは `sortTarget`（範囲と列、だめなら理由）と `sortBy`、絞り直しは `refilter`。「ますめ語」の4つは `later: true` で灰色。動くようにするときは、`tool` を書いて `later` を外す
 - 44-3 済。たたむのは `Toolbar.fold`。`<html data-folded>` が `--panel-h` を0にするので、表や数式バーの位置は CSS だけでそろう。高さが変わると `tools.changed` が、同じコマで表を描き直す。キーの操作は `Toolbar.onKey`、表へ戻るのは `tools.left`。画面の試験では、ページを読み直すので、道具の試験を一番初め（場面の表を作る前）に置いてある
 - 44-4 済。オートSUMの範囲は `autosum.js`（画面に触らない）の `sumRange`（1つのセル）と `sumPlan`（何個も）、画面は `Input.sum` と `typeSum`。確かめてもらっている間は `Input.summing` があり、足す範囲を `view.copied` の破線で囲む。クリアは `clearContents`（Delete キーと同じ）と、命令 `clearStyles`。フィルは `fillByKey(向き, 反対からか)`、高さと幅は `typeSize` と `fitLines`。コピーの中身を作るのは `take`、貼るのは `paste(文字)` で、キーとボタンが同じものを通る。ボタンは `navigator.clipboard` を使い、断られたら `guideKey`。画面の試験では、これを置き換えて、本物のクリップボードに書かない
+- 44-5 済。ますめ語の1行を字句に分けるのは `macroTokens(1行)`（`macro-lexer.js`、画面に触らない）。言葉と言い換えは `MACRO_WORDS` に足す。読めなくても投げず、そこが `unknown` になる（理由が分かれば `message` が付く）ので、色分けにもそのまま使える。`lexer.js` は、字句を1つ読む部品（`numberAt`、`symbolAt`、`refAt`、`tokenAt`）に分け、両方から使う。式の部分は、字句を切り出して `parseTokens` に渡せる（試験あり）
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30、37日目）

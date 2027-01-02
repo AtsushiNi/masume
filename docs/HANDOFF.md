@@ -2,7 +2,7 @@
 
 環境やアカウントを替えるときに読む。終えるたびに書き直し、古い内容は残さない。
 
-最終更新：2027-01-02（44-7 まで済。次は 44-8）
+最終更新：2027-01-02（44-8 まで済。次は 44-9）
 
 ## いまの状態
 
@@ -83,7 +83,8 @@
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30、37日目）
 
-- 44-7 済。1行を木にするのは `parseSentence(1行)`、全部の行は `readMacro(文字)`（`macro-parser.js`、画面に触らない）。木は `fill`（`color` は「黄」のような名前）、`bold`、`put`、`sort`、`use` の5つで、変える所は `target`（`row`、`cells`、`column`）。表は見ないので、見出しや行があるかは、動かすときに `tableColumn` などで調べる。読めない行は `problem`（`MacroReadError`）に理由が入り、`fix` は `start` から `end` までと入れ替える文字（`MacroError` の `fix` は名前だけなので、列なら「」で囲む）。`put` の `value` は、`typed` なら `enterCell` に渡し、`text` ならそのままの文字を入れる（`"001"` を数にしない）。文を足すときは `VERBS` と `statement` に書く。色の名前から色へは、`THEME.fills` の名前が同じだが、「白」だけない（44-8 で決める）
+- 44-7 済。1行を木にするのは `parseSentence(1行)`、全部の行は `readMacro(文字)`（`macro-parser.js`、画面に触らない）。木は `fill`（`color` は「黄」のような名前）、`bold`、`put`、`sort`、`use` の5つで、変える所は `target`（`row`、`cells`、`column`）。表は見ないので、見出しや行があるかは、動かすときに `tableColumn` などで調べる。読めない行は `problem`（`MacroReadError`）に理由が入り、`fix` は `start` から `end` までと入れ替える文字（`MacroError` の `fix` は名前だけなので、列なら「」で囲む）。`put` の `value` は、`typed` なら `enterCell` に渡し、`text` ならそのままの文字を入れる（`"001"` を数にしない）。文を足すときは `VERBS` と `statement` に書く。色の名前から色へは、`THEME.fills` の名前が同じだが、「白」だけない（塗りをなくす）
+- 44-8 済。動かすのは `runMacro(history, 文字, { sheet, row, col }, THEME.fills)`（`macro-run.js`、画面に触らない）。動けば `steps`（行番号、種類、シートの番号、変えた範囲。44-10 の筆はこれを見る）、だめなら何も変えずに `problem`（`line` と、`MacroReadError` の `error`。位置は、その行の文字の中）。見せる文は `lineProblem(line, error)`。画面はまだつないでいない。終わったら `Input.refresh` が要る。「使う」は、その表の中のセルを選んでいるのと同じにするだけ。「選んだ1行だけ」（44-9）では、行番号と、上にある「使う」をどうするかを決める
 ## 次にやること
 
 37日目は、本人の確認に合格（2027-01-02）。ブランチ `day-44` で、`TASKS.md` の順に進める。道具の配置とますめ語の始めの文は、本人が決めた（2027-01-02、`SPEC.md` の「44日目に決めたこと」）。51日目は、44日目の本人の確認のあとで始める

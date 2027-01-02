@@ -242,7 +242,7 @@ await type('=(1');const before=await count();await tool('bold');ok('読めない
 // キー
 await click(10,1);await type('0.5');await key('Enter');await key('ArrowUp');await chord('b','KeyB',66,2);ok('Ctrl+B',(await at(10,1)).bold,true);await chord('b','KeyB',66,4);ok('Cmd+B で戻る',(await at(10,1)).bold,false);
 const looks=[];for(const[k,code,vk]of[['%','Digit5',53],['$','Digit4',52],['#','Digit3',51],['!','Digit1',49],['~','Backquote',192]]){await chord(k,code,vk,2+8);looks.push((await at(10,1)).format)}ok('Ctrl+Shift+数字で表示形式',looks,['0%','"¥"#,##0','yyyy/m/d','#,##0',null]);
-await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',23,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',10,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
+await chord('1','Digit1',49,4);ok('Cmd+1 で書式のメニュー',[await menu(),await count()>0],[['書式',24,null],true]);await shot('tools-menu');for(let i=0;i<5;i++)await key('ArrowDown');await key('Enter');ok('メニューから、塗りのメニューへ',await menu(),['塗り',10,'なし']);await key('ArrowDown');await key('Enter');ok('キーだけで塗れる',[(await at(10,1)).fill,await menu()],['#fbe8b0',null]);
 await type('あ');await chord('b','KeyB',66,2);ok('打っている間のCtrl+Bは、書式を変えない',[JSON.parse(await st()).mode,(await at(10,1)).bold],['type',false]);await key('Escape');
 // 選べるものが、全部書式として通る
 ok('選択肢は全部使える',await ev(`(()=>{let n=0;const was=__h.undos.length;for(const t of['color','fill','format'])for(const i of __i.styleChoices(t,__b.sheets[0].styleAt(10,1)).items){i.run();n++}while(__h.undos.length>was)__h.undo();__i.refresh();return n})()`),30);
@@ -499,8 +499,8 @@ const here=()=>ev(`JSON.stringify([__i.sheet.name,__s.active.row,__s.active.col]
 const undosAtTabs=JSON.parse(await st()).n;
 await ev(`(()=>{__s.moveTo(200,8);__i.view.reveal(__s.active);__i.refresh()})()`);const farAt=await ev(`__i.view.scroller.scrollTop`);
 ok('見出し：1枚',await tabs(),['*シート1']);
-await press(1);ok('見出し：足すと、右に入って移る',[await tabs(),await here()],[['シート1','*シート2'],'["シート2",0,0]']);
-ok('紙をめくっている',await flips(),true);
+await press(1);const flipping=await flips();ok('見出し：足すと、右に入って移る',[await tabs(),await here()],[['シート1','*シート2'],'["シート2",0,0]']);
+ok('紙をめくっている',flipping,true); // 0.55秒で終わるので、押してすぐ見る
 await type('12');ok('めくっている間も打てて、打つと紙が消える',[await flips(),await ev(`__i.editor.value`)],[false,'12']);await key('Enter');
 ok('新しいシートに入る',[await ev(`__b.sheets[1].get(0,0)`),await ev(`document.activeElement.id`)],[12,'editor']);
 await press(0);ok('戻ると、選んだ所とスクロールも戻る',[await here(),await ev(`__i.view.scroller.scrollTop`)],['["シート1",200,8]',farAt]);
@@ -649,11 +649,17 @@ await key('Enter');ok('確定すると、行が高くなる',[await cell(1,1),aw
 await click(8,8);{const[a,b]=await ink(1,1);ok('2行に描く',b-a>28&&b-a<40||[a,b],true)}
 await click(1,1);await key('F2');await key('ArrowUp');ok('編集中の↑は、欄の中を動く',[JSON.parse(await st()).a,await raw(`__i.editor.selectionStart<4`)],[[1,1],true]);await key('Escape');
 await pressAt('formula',300);await key('ArrowDown');await key('End');await key('Enter',1);await type('三');ok('数式バーでも改行できる',await both(),['一行目\n二行目\n三','一行目\n二行目\n三','formula']);await shot('wrap-bar');ok('数式バーは、行の途中で止まらない',await raw(`Math.abs(__i.bar.scrollTop-__i.bar.clientHeight*2)<=1`),true);await key('Enter');ok('高さが合う',[await tall(1),await cell(1,1)],[66,'一行目\n二行目\n三']);
-await click(3,1);await type('折り返して見せる、少し長い文字です');await key('Enter');await click(3,1);const n=await raw(`__h.undos.length`);await press();ok('大きさのメニューに、折り返しがある',await raw(`[...document.getElementById('menu').children].slice(2,4).map(l=>l.textContent)`),['折り返す','上下の寄せ：下…']);await shot('wrap-menu');await pick('折り返す');ok('折り返すと、行が高くなる',[await tall(3),await raw(`__h.undos.length`)-n],[66,1]);await shot('wrap');
+await click(3,1);await type('折り返して見せる、少し長い文字です');await key('Enter');await click(3,1);const n=await raw(`__h.undos.length`);await press();ok('大きさのメニューに、折り返しがある',await raw(`[...document.getElementById('menu').children].slice(2,5).map(l=>l.textContent)`),['折り返す','縮めて表示','上下の寄せ：下…']);await shot('wrap-menu');await pick('折り返す');ok('折り返すと、行が高くなる',[await tall(3),await raw(`__h.undos.length`)-n],[66,1]);await shot('wrap');
 await key('F2');ok('編集欄も、同じ所で折り返す',await raw(`[__i.editor.scrollHeight<=__i.editor.clientHeight,__i.editor.offsetHeight]`),[true,65]);await key('Escape');
 await ev(`(__i.setSizes('col',[[1,300]]),__i.refresh(),null)`);ok('列を広げると、低くなる',await tall(3),26);await key('z',4);ok('取り消すと戻る',await tall(3),66);
 // 上下の寄せ
 await click(5,1);await type('寄せ');await key('Enter');await ev(`(__i.setSizes('row',[[5,100]]),__i.refresh(),null)`);const seen={};for(const v of['下','上','中']){if(v!=='下'){await click(5,1);await press();await pick(v==='上'?'上下の寄せ：下…':'上下の寄せ：上…');await pick(v)}await click(8,8);seen[v]=await ink(5,1);await click(5,1);await key('F2');const at=await raw(`parseFloat(getComputedStyle(__i.editor).paddingTop)`);ok(`編集欄も${v}に寄せる`,at,{上:3,中:40,下:77}[v]);await key('Escape')}
+// 縮めて表示：文字も数も中に収まり、隣へはみ出さない。入るものは小さくしない。折り返しとは、どちらか1つ
+{const sizes=()=>raw(`(()=>{const v=__i.view,g=v.g,real=g.fillText,out={};g.fillText=function(t,...a){out[t]=[parseFloat(g.font.match(/([\\d.]+)px/)[1]),g.measureText(t).width];return real.call(g,t,...a)};__i.paint();g.fillText=real;return out})()`),room=await raw(`__i.view.rect(7,5).w-12`);
+await ev(`(__h.run({name:'setCells',sheet:__i.sheet.id,cells:[[7,5,makeCellX('縮めないと入らない、長い文字です')],[8,5,makeCellX(123456789012345)],[9,5,makeCellX('短い')]]}),__i.refresh(),null)`);const was=await sizes();
+for(const r of[7,8,9]){await click(r,5);await press();await pick('縮めて表示')}await click(12,8);const now=await sizes(),word='縮めないと入らない、長い文字です';
+ok('縮める前は、もとの大きさ',[was[word][0],was[word][1]>room],[14,true]);ok('縮めて、中に収まる',[now[word][0]<14,now[word][1]<=room,now['短い'][0]],[true,true,14]);ok('数も、#にせずに縮める',Object.keys(now).filter(t=>/^#+$/.test(t)||t==='123456789012345'||/E\+/.test(t)).every(t=>!t.startsWith('#')&&now[t][1]<=room),true);await shot('shrink');
+await click(7,5);await press();await pick('折り返す');ok('折り返すと、縮めない',[await raw(`(s=>[s.wrap,s.shrink])(__i.sheet.styleAt(7,5))`),await tall(7)>26],[[true,false],true]);await key('z',4);ok('取り消すと、縮めるに戻る',await raw(`(s=>[s.wrap,s.shrink])(__i.sheet.styleAt(7,5))`),[false,true])}
 ok('上、中、下の順に描く',seen.上[1]<30&&seen.中[0]>35&&seen.中[1]<65&&seen.下[0]>70||seen,true);await shot('valign');
 // 画面の下の端では、欄の中で送る
 await ev(`(()=>{const r=Math.min(__i.view.seen().at(-1).bottom-1,60);__s.moveTo(r,3);__i.view.reveal(__s.active);__i.refresh()})()`);await type('1');for(let i=0;i<12;i++){await key('Enter',1);await type('2')}ok('下の端より下へは、広がらない',await raw(`(()=>{const q=__i.editor.getBoundingClientRect();return[q.bottom<=__i.view.bottom+1,__i.editor.scrollTop>0]})()`),[true,true]);await shot('wrap-bottom');await key('Escape');
@@ -768,12 +774,13 @@ await click(1,1);await right(20,await T()+10);ok('左上の角の右クリック
 let n=await raw(`__h.undos.length`);await pick('1行目とA列を固定');ok('固定する',[await frozen(),await raw(`__h.undos.length`)-n],[[1,1],1]);
 const B=()=>raw(`__i.view.bodyTop`);
 // 描かれたものを、固定する前の絵と比べる。角、上、左、送られた所が、それぞれ別に送られているか
-const patch=(x,y,w,h)=>raw(`(()=>{__i.paint();const v=__i.view,k=v.canvas.width/v.canvas.clientWidth;return[...v.g.getImageData(${x}*k,(${y}-v.top)*k,${w}*k,${h}*k).data].join()})()`);
+// Chromeは、画素を初めて読まれたあとに描き方を切り替え、筆や文字の端の濃さが変わる。一度読んで、描き直してから比べる
+const patch=(x,y,w,h)=>raw(`(()=>{const v=__i.view,k=v.canvas.width/v.canvas.clientWidth;__i.paint();v.g.getImageData(0,0,1,1);__i.paint();return[...v.g.getImageData(${x}*k,(${y}-v.top)*k,${w}*k,${h}*k).data].join()})()`);
 await ev(`(__s.moveTo(150,20),__i.refresh(),null)`);await scroll(520,2600);const b=await B();ok('送っても、固定した分は残る',[await pos(),await raw(`__i.view.panes().map(p=>Object.values(p.seen).slice(0,2).join())`)],[[520,2600],['0,0','0,6','101,0','101,6']]);await shot('freeze');
 const boxes={角:[50,b+3,90,20],上:[155,b+3,380,20],左:[50,b+32,90,300],中:[155,b+32,380,300]},now={};for(const[k,v]of Object.entries(boxes))now[k]=await patch(...v);
 await ev(`(()=>{const s=__i.sheet;window.__f=s.frozen;s.frozen={rows:0,cols:0};__i.view.layout()})()`);
 // 送るのと描くのを、ひと続きでする。間に風景の高さが変わると、比べる所がずれる
-const plain=async(left,top,box)=>{await ev('null');return raw(`(()=>{__i.view.scroller.scrollTo(${left},${top});__i.paint();const v=__i.view,k=v.canvas.width/v.canvas.clientWidth;return[...v.g.getImageData(${box[0]}*k,(${box[1]}-${b}+v.bodyTop-v.top)*k,${box[2]}*k,${box[3]}*k).data].join()})()`)};
+const plain=async(left,top,box)=>{await ev('null');return raw(`(()=>{const v=__i.view,k=v.canvas.width/v.canvas.clientWidth;v.scroller.scrollTo(${left},${top});__i.paint();v.g.getImageData(0,0,1,1);__i.paint();return[...v.g.getImageData(${box[0]}*k,(${box[1]}-${b}+v.bodyTop-v.top)*k,${box[2]}*k,${box[3]}*k).data].join()})()`)};
 ok('4つの枠の絵が、固定しないときの同じ所と同じ',[await plain(0,0,boxes.角)===now.角,await plain(520,0,boxes.上)===now.上,await plain(0,2600,boxes.左)===now.左,await plain(520,2600,boxes.中)===now.中],[true,true,true,true]);
 await ev(`(__i.sheet.frozen=__f,__i.view.layout(),null)`);await scroll(520,2600);const c=await B();
 const at=(x,y)=>raw(`Object.values(__i.view.cellAt(${x},${y}))`);ok('押した所のセル',[await at(60,c+5),await at(160,c+5),await at(60,c+40),await at(160,c+40)],[[0,0],[0,6],[101,0],[101,6]]);
@@ -807,7 +814,7 @@ const row=n=>ev(`(()=>{const q=__i.view.rect(${n},0);return q.y+q.h/2})()`),col=
 const heads=async(x,t)=>{await mouse('mousePressed',x,await row(t[0]));await mouse('mouseMoved',x,await row(t[1]));await mouse('mouseReleased',x,await row(t[1]))};
 const shown=()=>raw(`(()=>{const v=__i.view,g=v.g,real=g.fillText,out=[];g.fillText=(t,...a)=>{out.push(t);real.call(g,t,...a)};__i.paint();g.fillText=real;return out})()`);
 await heads(20,[2,3]);await right(20,await row(3));ok('隠す項目',await menu(),['上に2行追加','2行を削除','2行を隠す','見出しの固定…']);await shot('hide-menu');await pick('2行を隠す');
-ok('隠した所の次を選ぶ',[await hidden(),JSON.parse(await st()).r],[['2,3',''],[4,0,4,99]]);{const t=await shown();ok('隠した行の、値も番号も描かない',[t.includes('21'),t.includes('35'),t.filter(x=>x==='3').length,t.includes('41'),t.filter(x=>x==='5').length],[false,false,1,true,2])}
+ok('隠した所の次を選ぶ',[await hidden(),JSON.parse(await st()).r],[['2,3',''],[4,0,4,99]]);{const t=await shown(),values=t.slice(0,t.indexOf('A'));ok('隠した行の、値も番号も描かない',[values.includes('21'),values.includes('35'),t.filter(x=>x==='3').length,t.includes('41'),t.filter(x=>x==='5').length],[false,false,1,true,2])}
 await click(1,1);await key('ArrowDown');ok('矢印は飛ばす',JSON.parse(await st()).a,[4,1]);await key('ArrowUp');ok('戻るときも',JSON.parse(await st()).a,[1,1]);await key('ArrowDown',8);ok('範囲を広げるときも',JSON.parse(await st()).r,[1,1,4,1]);await click(1,1);await key('Enter');ok('Enterも',JSON.parse(await st()).a,[4,1]);await click(0,0);await shot('hidden');
 const y=await ev(`__i.view.rect(4,0).y`);ok('境目のすぐ下を押すと、見えている行',await raw(`__i.view.cellAt(60,${y}).row`),4);ok('境目をつかむと、手前の見えている行',await raw(`__i.view.gripAt(20,${y}).n`),1);
 await right(20,await row(4));ok('となりの見出しから、出せる',await menu(),['上に1行追加','1行を削除','1行を隠す','隠れた2行を出す','見出しの固定…']);await pick('隠れた2行');ok('出す',await hidden(),['','']);await key('z',4);ok('取り消しで、また隠れる',await hidden(),['2,3','']);

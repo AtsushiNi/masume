@@ -859,16 +859,30 @@ class View {
     g.setLineDash([]);
   }
 
+  /** 縮めて表示するセルの、文字を小さくした書式。数は、読めないほど狭ければ小さくせず、いつもの「#」にする @param {number} room 使える幅 */
+  shrunkStyle(value, style, room) {
+    const { g } = this;
+    const text = typeof value === 'number' ? numberIn(value, style.format, () => true).text : oneLine(toText(value));
+    const widthAt = (fontSize) => {
+      g.font = fontOf({ ...style, fontSize });
+      return g.measureText(text).width;
+    };
+    const point = style.fontSize ?? NORMAL_POINT;
+    const size = shrunkPoint(point, widthAt, room) ?? (typeof value === 'number' ? point : 1);
+    return size === point ? style : { ...style, fontSize: size };
+  }
+
   /** t は、にじみの進み具合。1 でくっきりする @param {Shown} shown */
-  drawValue({ row, col, value, style, spread, t, color }) {
+  drawValue({ row, col, value, style: own, spread, t, color }) {
     const { g } = this;
     const { x, y, w, h } = this.area(row, col);
     g.save();
+    const style = own.shrink && !own.wrap ? this.shrunkStyle(value, own, w - PADDING) : own;
     g.font = fontOf(style);
     const isNumber = typeof value === 'number';
     const fits = (text) => g.measureText(text).width <= w - PADDING;
     // 途中で切れた数字は、別の数字に見えてしまう
-    const { text, fill, color: own } = isNumber
+    const { text, fill, color: ink } = isNumber
       ? numberIn(value, style.format, fits) ?? { text: '#'.repeat(Math.max(1, Math.floor((w - PADDING) / g.measureText('#').width))), color: null, fill: -1 }
       : { text: oneLine(toText(value)), color, fill: -1 };
     const lines = style.wrap && typeof value === 'string' ? wrappedLines(value, w, style) : [text];
@@ -880,7 +894,7 @@ class View {
     g.beginPath();
     g.rect(start, y, room - 1, h - 1);
     g.clip();
-    g.fillStyle = own ?? style.color ?? THEME.ink;
+    g.fillStyle = ink ?? style.color ?? THEME.ink;
     g.textAlign = align;
     const at = this.textAt(align, x, w);
     if (t < 1) {

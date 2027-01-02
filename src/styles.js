@@ -5,8 +5,9 @@
  * format は表示形式の書き方（format.js）。null なら値のまま
  * fontSize は文字の大きさ（ポイント）。null なら、ふつうの大きさ（NORMAL_POINT）
  * wrap は、幅に合わせて折り返し、中の改行も見せるか。valign は上下の寄せで、null なら下（本家と同じ）
+ * shrink は、幅に入らない文字を小さくして見せるか。折り返すセルでは効かない（本家と同じ）
  * line… は上下左右の罫線（borders.js）
- * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, italic: boolean, underline: boolean, fontSize: number|null, wrap: boolean, valign: 'top'|'middle'|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, italic: boolean, underline: boolean, fontSize: number|null, wrap: boolean, shrink: boolean, valign: 'top'|'middle'|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
  */
 
 const NORMAL_POINT = 11; // 本家の、ふつうの文字の大きさ
@@ -17,6 +18,21 @@ const FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
 /** 画面での文字の大きさ。ピクセル @param {number|null} fontSize */
 const fontPixel = (fontSize) => ((fontSize ?? NORMAL_POINT) * NORMAL_PIXEL) / NORMAL_POINT;
+
+/**
+ * 幅に入る文字の大きさ。入っていれば、もとのまま。1ポイントでも入らなければ null
+ * @param {number} point もとの大きさ @param {(point: number) => number} widthAt その大きさで書いたときの幅 @param {number} room 使える幅
+ */
+function shrunkPoint(point, widthAt, room) {
+  let size = point;
+  for (;;) {
+    const width = widthAt(size);
+    if (width <= room) return size;
+    if (size <= 1) return null;
+    // 幅は大きさにほぼ比例する。ずれても止まるよう、必ず少しは小さくする
+    size = Math.max(1, Math.min(size - 0.25, Math.floor((size * room * 4) / width) / 4));
+  }
+}
 
 const isColor = (v) => v === null || (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v));
 
@@ -31,6 +47,7 @@ const STYLE_ITEMS = {
   underline: { normal: false, allows: (v) => typeof v === 'boolean' },
   fontSize: { normal: null, allows: (v) => v === null || (Number.isFinite(v) && v >= 1 && v <= MAX_POINT) },
   wrap: { normal: false, allows: (v) => typeof v === 'boolean' },
+  shrink: { normal: false, allows: (v) => typeof v === 'boolean' },
   valign: { normal: null, allows: (v) => [null, 'top', 'middle'].includes(v) },
   ...Object.fromEntries(LINE_ITEMS.map((name) => [name, { normal: null, allows: isLine }])),
 };

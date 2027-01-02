@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { load } from './load.mjs';
 import { xmlParser } from './xml.mjs';
 
-const { Book, History, textToBlock, copyBlock, pasteRange, pasteCells, readCell, enterCell, openXlsx, readXlsx, writeXlsx, reportOf, saveReportOf, FileError, BROKEN, chartPlan, chartData, sortPlan, findCells, replaceCommands } = load(
-  'Book', 'History', 'textToBlock', 'copyBlock', 'pasteRange', 'pasteCells', 'readCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'reportOf', 'saveReportOf', 'FileError', 'BROKEN', 'chartPlan', 'chartData', 'sortPlan', 'findCells', 'replaceCommands',
+const { Book, History, textToBlock, copyBlock, pasteRange, pasteCells, readCell, enterCell, openXlsx, readXlsx, writeXlsx, reportOf, saveReportOf, FileError, BROKEN, chartPlan, chartData, sortPlan, findCells, replaceCommands, runMacro, fillsIn, sweepOf } = load(
+  'Book', 'History', 'textToBlock', 'copyBlock', 'pasteRange', 'pasteCells', 'readCell', 'enterCell', 'openXlsx', 'readXlsx', 'writeXlsx', 'reportOf', 'saveReportOf', 'FileError', 'BROKEN', 'chartPlan', 'chartData', 'sortPlan', 'findCells', 'replaceCommands', 'runMacro', 'fillsIn', 'sweepOf',
 );
 
 // PLAN.md の「場面の撮影に使う表」
@@ -123,4 +123,41 @@ test('37日目の場面：グラフを作り、単価を変えると棒の数が
   assert.deepEqual([again.get(3, 0), again.textAt(7, 3), again.filter, again.rules], ['わかば商店', '348,800', sales.filter, sales.rules]);
   while (history.undo());
   assert.deepEqual([sales.textAt(7, 3), sales.floats.length, sales.filter, sales.get(1, 0)], ['346,400', 0, null, 'あおば商店']);
+});
+
+test('44日目の場面：撮影用の表で、ますめ語の4つの文を通しで動かす。1回で戻り、保存して開き直しても合う', async () => {
+  const read = async (bytes) => readXlsx(await openXlsx(bytes, xmlParser(() => new FileError(BROKEN))));
+  const { book } = await read(new Uint8Array(readFileSync(new URL('./files/scene.xlsx', import.meta.url))));
+  const [sales, plan] = book.sheets;
+  const history = new History(book);
+  const fills = [{ label: '黄', color: '#fbe8b0' }];
+  const seen = [{ top: 0, left: 0, bottom: 29, right: 9 }];
+  /** 動かして、筆が塗る所を返す */
+  const run = (text, sheet = sales) => {
+    const before = fillsIn(sheet, seen);
+    const { steps, problem } = runMacro(history, text, { sheet, row: 1, col: 1 }, fills);
+    assert.equal(problem, null);
+    return sweepOf(sheet, seen, before, steps)?.sweeps.map(({ top, left, bottom, right }) => [top, left, bottom, right]) ?? null;
+  };
+  const look = () => JSON.stringify([...sales.cellsIn(seen[0])].map(([row, col]) => [row, col, sales.get(row, col), sales.styleAt(row, col)]));
+  const first = look();
+
+  assert.deepEqual(run('4行目 を 黄色に する'), [[3, 0, 3, 3]]);
+  assert.deepEqual([sales.get(3, 0), sales.styleAt(3, 0).fill, sales.styleAt(3, 3).fill], ['北山工務店', '#fbe8b0', '#fbe8b0']);
+  history.undo();
+  assert.equal(look(), first);
+
+  const text = '4行目 を 黄色に する\nB2 に 500 を 入れる\n「金額」の列 を 太字に する\n「金額」の列 を 大きい順に 並べる';
+  assert.deepEqual(run(text), [[5, 0, 5, 3]], '北山工務店は、並べ替えで6行目へ動く');
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((row) => [sales.get(row, 0), sales.get(row, 3)]), [['ひなた書房', 120000], ['港デザイン', 70000], ['あおば商店', 60000], ['川辺印刷', 42000], ['北山工務店', 30800], ['みどり園芸', 26000]]);
+  assert.deepEqual([sales.textAt(7, 3), plan.textAt(8, 3), sales.styleAt(5, 0).fill, sales.styleAt(1, 3).bold], ['348,800', '348,800', '#fbe8b0', true]);
+
+  const { bytes, losses } = writeXlsx(book);
+  assert.deepEqual(losses, []);
+  const [again] = (await read(bytes)).book.sheets;
+  assert.deepEqual([again.get(5, 0), again.styleAt(5, 3).fill, again.styleAt(5, 3).bold, again.textAt(7, 3)], ['北山工務店', '#fbe8b0', true, '348,800']);
+  history.undo();
+  assert.equal(look(), first, '4つの文は、1回で戻る');
+  assert.deepEqual(run(`「1月 売上」シート の 表 を 使う\n${text}`, plan), null, 'ほかのシートを塗っても、いまのシートに筆は出ない');
+  assert.equal(sales.styleAt(5, 0).fill, '#fbe8b0');
 });

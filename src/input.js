@@ -66,6 +66,7 @@ class Input {
     this.startText = '';
     this.clip = null; // このアプリの中でコピーしたもの
     this.drag = null; // 範囲を選んでいるときの、マウスの場所。角を引っ張っているときは、もとの範囲（source）も持つ
+    this.sweep = null; // ますめ語の「塗る」文を見せる筆。同じく version も持つ
     this.ripple = null; // 確定したときの動き。始めたときの history.version も持つ
     this.sizing = null; // 幅や高さを変えているときの、行や列
     this.frame = 0;
@@ -510,7 +511,7 @@ class Input {
     const { selected, left, top } = this.places.get(sheet) ?? { selected: new Selection(sheet), left: 0, top: 0 };
     Object.assign(selection, selected);
     this.sheet = sheet;
-    this.ripple = null;
+    this.ripple = this.sweep = null;
     // 進むときは、紙がめくれて見えてきたころに、筆で囲む
     view.enter(sheet, isBack ? -Infinity : performance.now() + FLIP_TIME * 0.45);
     scroller.scrollTo(left, top);
@@ -1703,7 +1704,11 @@ class Input {
       if (!text.trim()) macro.write();
       return macro.tell(text.trim() ? `${line}行目は空です。動かす行を選んでください。` : '文を書いてから、動かしてください。例：4行目 を 黄色に する');
     }
+    const seen = this.view.motion.isOn ? this.view.seen() : null;
+    const before = seen && fillsIn(sheet, seen);
     const { steps, problem } = runMacro(this.history, text, { sheet, ...this.selection.active }, THEME.fills, line);
+    const plan = steps && seen && sweepOf(sheet, seen, before, steps);
+    this.sweep = plan && { plan, version: this.history.version };
     this.refresh();
     if (problem) return macro.tell(`${lineProblem(problem.line, problem.error)}${line ? '' : '（表は、何も変えていません）'}`, problem);
     const others = [...new Set(steps.filter((step) => step.ranges.length && step.sheet !== sheet.id).map((step) => `「${book.sheet(step.sheet).name}」`))];
@@ -1929,10 +1934,14 @@ class Input {
     // 動いている途中で表が変わったら、残りは見せない
     if (this.ripple?.version !== this.history.version) this.ripple = null;
     this.view.ripple = this.ripple;
+    if (this.sweep?.version !== this.history.version) this.sweep = null;
+    this.view.sweep = this.sweep;
     this.view.editing = this.mode ? this.selection.active : null;
     this.view.draw();
     if (!this.view.isRippling) this.ripple = null;
-    if (this.view.isStroking || this.view.isRippling || this.view.isCharting) this.paintNext();
+    if (!this.view.isSweeping) this.sweep = null;
+    this.macro.mark(this.view.sweepLine);
+    if (this.view.isStroking || this.view.isRippling || this.view.isSweeping || this.view.isCharting) this.paintNext();
   }
 
   /** 入力欄を、選んだセルに重ねる */

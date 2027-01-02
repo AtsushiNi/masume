@@ -28,6 +28,7 @@ const STEP_TIME = 130; // 次のセルへ移るまで
 const TRAIL_DELAY = 30; // 元のセルが動いてから、線を引き始めるまで
 const TRAIL_TIME = 120; // 線を引き終わるまで
 const TRAIL_STAY = 420; // 線を引き始めてから、消えるまで
+const SWEEP_WIDTH = 40; // 行を塗る筆の、一番太い幅
 const GRIP = 4; // 見出しの境目を、つかめる近さ
 const INTRO_TIME = 800; // 作ったグラフを、描き終わるまで
 const GROW_TIME = 350; // 数を変えて、棒が動き終わるまで
@@ -78,6 +79,9 @@ class View {
     this.copied = null; // コピー中の範囲。破線で囲む
     this.ripple = null; // 確定したときに動くセル。{ cells: rippleOf の答え, start: 始めた時刻 }
     this.isRippling = false; // まだ動いている途中か
+    this.sweep = null; // ますめ語の「塗る」文を見せる筆。{ plan: sweepOf の答え, start: 始めた時刻 }
+    this.isSweeping = false; // まだ塗っている途中か
+    this.sweepLine = null; // いま動いている文の行番号
     this.editing = null; // 編集中のセル。入力欄が重なるので、中身を描かない
     this.guide = null; // 幅や高さを変えている間の線。{ axis, at }
     this.filling = null; // 角を引っ張っている間の、中身が入る範囲
@@ -345,8 +349,10 @@ class View {
     const range = selection.range();
     const now = performance.now();
     const passed = this.ripplePassed(now);
+    const swept = this.sweepPassed(now);
+    if (this.isSweeping) this.spans = this.sweepSpans(panes);
     const shown = [];
-    this.inPanes(panes, ({ seen }, i) => (shown[i] = this.drawSheet(seen, range, passed)));
+    this.inPanes(panes, ({ seen }, i) => (shown[i] = this.drawSheet(seen, range, passed, swept)));
     if (this.isRippling) {
       g.save();
       g.beginPath();
@@ -375,11 +381,15 @@ class View {
   }
 
   /** 枠の1つの、文字より奥にあるもの。線、塗り、選んだ印、罫線 @param {Range} seen @param {Range} range 選んだ範囲 @returns {Shown[]} あとで描く文字 */
-  drawSheet(seen, range, passed) {
+  drawSheet(seen, range, passed, swept) {
     const { g, sheet, pane } = this;
     const first = { row: seen.top, col: seen.left };
     const last = { row: seen.bottom, col: seen.right };
     const merged = sheet.merges.touching(seen); // 画面の外から始まるものも入る
+    const fillAt = (row, col) => {
+      const { fill } = lookAt(sheet, row, col);
+      return this.isSweeping ? sweptFill(this.sweep.plan, swept, row, col, fill) : fill;
+    };
     g.fillStyle = THEME.grid;
     // 列を細くすると、表の外が見えることがある。そこには線を引かない
     const corner = this.rect(last.row, last.col);
@@ -389,7 +399,7 @@ class View {
     for (const c of cols) g.fillRect(this.rect(0, c + 1).x - 1, pane.top, 1, corner.y + corner.h - pane.top);
     for (const r of rows) {
       for (const c of cols) {
-        const { fill } = lookAt(sheet, r, c);
+        const fill = fillAt(r, c);
         if (!fill || (merged.length && sheet.merges.at(r, c))) continue;
         const { x, y, w, h } = this.rect(r, c);
         g.fillStyle = fill;
@@ -397,13 +407,14 @@ class View {
       }
     }
     for (const merge of merged) {
-      const { fill } = lookAt(sheet, merge.top, merge.left);
+      const fill = fillAt(merge.top, merge.left);
       const { x, y, w, h } = this.box(merge);
       if (!w || !h) continue;
       g.fillStyle = fill ?? THEME.paper;
       if (fill) g.fillRect(x - 1, y - 1, w + 1, h + 1);
       else g.fillRect(x, y, w - 1, h - 1); // 中の線だけを隠す
     }
+    if (this.isSweeping) this.drawSweeps(swept);
     const shown = this.shownValues(seen, merged, passed);
     for (const { row, spread } of shown) if (spread) this.clearLines(row, spread);
     this.drawSelectionFill(range);
@@ -596,6 +607,66 @@ class View {
     const passed = Math.max(0, now - ripple.start);
     this.isRippling = passed < steps * STEP_TIME + Math.max(BLOT_TIME, steps ? TRAIL_DELAY + TRAIL_STAY - STEP_TIME : 0);
     return passed;
+  }
+
+  /** 塗る筆が動き始めてからの時間。終わっていれば、isSweeping を偽にする */
+  sweepPassed(now) {
+    const { sweep } = this;
+    this.isSweeping = false;
+    this.sweepLine = null;
+    if (!sweep || !this.motion.isOn) return 0;
+    sweep.start ??= now;
+    const passed = Math.max(0, now - sweep.start);
+    this.isSweeping = passed < sweep.plan.time;
+    if (this.isSweeping) this.sweepLine = sweptLine(sweep.plan, passed);
+    return passed;
+  }
+
+  /** ひと塗りごとの、画面の左の端と右の端。見出しを固定していても、筆は途切れずに通る @param {Pane[]} panes @returns {Map<Sweep, number[]>} */
+  sweepSpans(panes) {
+    const spans = new Map();
+    for (const pane of panes) {
+      this.pane = pane;
+      for (const sweep of this.sweep.plan.sweeps) {
+        const { x, w } = this.box(sweep);
+        const [left, right] = [Math.max(x, pane.left), Math.min(x + w, pane.right)];
+        if (left >= right) continue;
+        const [from, to] = spans.get(sweep) ?? [left, right];
+        spans.set(sweep, [Math.min(from, left), Math.max(to, right)]);
+      }
+    }
+    this.pane = null;
+    return spans;
+  }
+
+  /** 塗っている途中の筆。濃い色で左から右へ通り、乾くと、ふつうの塗りになる */
+  drawSweeps(passed) {
+    const { g } = this;
+    for (const sweep of this.sweep.plan.sweeps) {
+      const age = passed - sweep.at;
+      const span = this.spans.get(sweep);
+      if (age <= 0 || age >= SWEEP_TIME + DRY_TIME || !span) continue;
+      const { x, y, w, h } = this.box(sweep);
+      if (w <= 0 || h <= 0) continue;
+      const dry = clamp((age - SWEEP_TIME) / DRY_TIME, 0, 1);
+      const progress = 1 - (1 - Math.min(1, age / SWEEP_TIME)) ** 2;
+      const color = sweep.color ?? THEME.paper;
+      g.save();
+      g.beginPath();
+      g.rect(x - 1, y - 1, w + 1, h + 1);
+      g.clip();
+      g.globalAlpha = dry;
+      g.fillStyle = color;
+      g.fillRect(x - 1, y - 1, w + 1, h + 1);
+      // 高い行や結合は、何本かの筆で塗る
+      const count = Math.ceil(h / SWEEP_WIDTH);
+      const width = h / count;
+      for (let i = 0; i < count && dry < 1; i++) {
+        const middle = y + width * (i + 0.5) - 1;
+        paintBrush(g, span[0] - 6, middle, span[1] + 12, middle, { width: width * 0.9, color: wetColor(color), seed: sweep.top + i + 5, alpha: 0.8 * (1 - dry), progress });
+      }
+      g.restore();
+    }
   }
 
   /** つられて変わったセルへ伝わる線。元のセルの下の罫線、次のセルの右の罫線に沿って、数字をよけて通る */
@@ -1892,6 +1963,9 @@ class MacroPanel {
     this.status = element.querySelector('p');
     /** 最後に動かした答え。文を直すと消える @type {{ message: string, problem: { line: number, error: MacroReadError }|null }|null} */
     this.result = null;
+    /** 筆が見せている文の行番号。文を直すと、番号が合わなくなるので、印を付けない @type {number|null} */
+    this.moving = null;
+    this.follows = false;
     /** 開いたか、閉じた。表の幅が変わる */
     this.changed = () => {};
     /** この欄を使い始めてよいか。打ちかけの式が読めなければ、そちらを続けてもらう @type {() => boolean} */
@@ -1912,6 +1986,8 @@ class MacroPanel {
     });
     area.addEventListener('input', () => {
       this.result = null;
+      this.mark(null);
+      this.follows = false;
       this.draw();
     });
     const compose = (isOn) => () => {
@@ -1981,8 +2057,18 @@ class MacroPanel {
   /** 動かした答えを見せる @param {string} message @param {{ line: number, error: MacroReadError }|null} problem */
   tell(message, problem = null) {
     this.result = { message, problem };
+    this.follows = true;
     this.draw();
     if (problem) this.reveal(problem.line);
+  }
+
+  /** 動いている行に印を付ける @param {number|null} line なければ null */
+  mark(line) {
+    if (!this.follows || line === this.moving) return;
+    this.list.children[this.moving - 1]?.classList.remove('moving');
+    this.moving = line;
+    this.list.children[line - 1]?.classList.add('moving');
+    if (line) this.reveal(line);
   }
 
   reveal(line) {
@@ -1999,7 +2085,8 @@ class MacroPanel {
     if (failed) marks.set(failed.line, failed.error);
     this.list.replaceChildren(...lines.map(({ line, text }) => {
       const item = document.createElement('li');
-      if (line === now) item.className = 'now';
+      item.classList.toggle('now', line === now);
+      item.classList.toggle('moving', line === this.moving);
       item.append(...macroWords(text, marks.get(line)));
       return item;
     }));

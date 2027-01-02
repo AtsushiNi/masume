@@ -134,6 +134,14 @@ function compareForSort(a, b, sign) {
   return sign * (isErrorA || isErrorB ? isErrorA - isErrorB : compareValues(a, b));
 }
 
+/** 並べ替えたあとの行（to）に、どの行（from）が来るか。隠れた行は入らない @returns {{ from: number, to: number }[]} */
+function sortedRows(sheet, range, col, descending) {
+  const places = Array.from({ length: range.bottom - range.top + 1 }, (_, i) => range.top + i).filter((row) => !sheet.rowInfo.isHidden(row));
+  const keys = places.map((row) => ({ row, value: sheet.get(row, col) }));
+  keys.sort((a, b) => compareForSort(a.value, b.value, descending ? -1 : 1));
+  return keys.map(({ row }, i) => ({ from: row, to: places[i] }));
+}
+
 /**
  * 並べ替えで変わるセル。setCells に渡す形。
  * 手で隠した行と、絞って隠れた行は、並びに入れず、動かさない（本家と同じ）。書式は値と一緒に動き、罫線は動かない（本家と同じ）。式の番地は、コピーしたときと同じようにずれる。ほかのシートの番地は、ずらさない
@@ -141,9 +149,6 @@ function compareForSort(a, b, sign) {
  */
 function sortedCells(sheet, range, col, descending) {
   const { styles } = sheet;
-  const places = Array.from({ length: range.bottom - range.top + 1 }, (_, i) => range.top + i).filter((row) => !sheet.rowInfo.isHidden(row));
-  const keys = places.map((row) => ({ row, value: sheet.get(row, col) }));
-  keys.sort((a, b) => compareForSort(a.value, b.value, descending ? -1 : 1));
   const known = new Map();
   /** 線だけを、いまの場所のものにした書式 */
   const inPlace = (style, here) => {
@@ -154,9 +159,8 @@ function sortedCells(sheet, range, col, descending) {
   };
   const isHere = (ref) => pointsTo(ref, sheet, sheet);
   const cells = [];
-  keys.forEach(({ row: from }, i) => {
-    const to = places[i];
-    if (from === to) return;
+  for (const { from, to } of sortedRows(sheet, range, col, descending)) {
+    if (from === to) continue;
     for (let c = range.left; c <= range.right; c++) {
       const cell = sheet.getCell(from, c);
       const under = sheet.lineStyle(to, c);
@@ -164,6 +168,6 @@ function sortedCells(sheet, range, col, descending) {
       const moved = cell?.formula ? withFormula(cell, shiftFormula(cell.formula, to - from, 0, isHere)) : cell;
       cells.push([to, c, withStyle(moved, inPlace(sheet.styleId(from, c), sheet.styleId(to, c)), under)]);
     }
-  });
+  }
   return cells;
 }

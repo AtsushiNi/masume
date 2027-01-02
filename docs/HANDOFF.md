@@ -2,7 +2,7 @@
 
 環境やアカウントを替えるときに読む。終えるたびに書き直し、古い内容は残さない。
 
-最終更新：2027-01-02（44-9 まで済。次は 44-10）
+最終更新：2027-01-03（44-10 まで済。次は 44-11）
 
 ## いまの状態
 
@@ -86,6 +86,7 @@
 - 44-7 済。1行を木にするのは `parseSentence(1行)`、全部の行は `readMacro(文字)`（`macro-parser.js`、画面に触らない）。木は `fill`（`color` は「黄」のような名前）、`bold`、`put`、`sort`、`use` の5つで、変える所は `target`（`row`、`cells`、`column`）。表は見ないので、見出しや行があるかは、動かすときに `tableColumn` などで調べる。読めない行は `problem`（`MacroReadError`）に理由が入り、`fix` は `start` から `end` までと入れ替える文字（`MacroError` の `fix` は名前だけなので、列なら「」で囲む）。`put` の `value` は、`typed` なら `enterCell` に渡し、`text` ならそのままの文字を入れる（`"001"` を数にしない）。文を足すときは `VERBS` と `statement` に書く。色の名前から色へは、`THEME.fills` の名前が同じだが、「白」だけない（塗りをなくす）
 - 44-8 済。動かすのは `runMacro(history, 文字, { sheet, row, col }, THEME.fills)`（`macro-run.js`、画面に触らない）。動けば `steps`（行番号、種類、シートの番号、変えた範囲。44-10 の筆はこれを見る）、だめなら何も変えずに `problem`（`line` と、`MacroReadError` の `error`。位置は、その行の文字の中）。見せる文は `lineProblem(line, error)`。「使う」は、その表の中のセルを選んでいるのと同じにするだけ。最後に行番号を渡すと、その行だけを動かす（上の一番近い「使う」は効く）
 - 44-9 済。右の欄は `MacroPanel`（`view.js`、`#macro`）、動かすのは `Input.runMacro(行番号か null)`。色の付いた文字（`ol`）の上に、透明な文字の `textarea` を重ねてある。折り返しを合わせるため、字の大きさ、余白、行の高さは必ず両方そろえる。太字は、全角だけの動詞にしか使わない（幅が変わらないため）。開くと `<html data-macro>` が `--side-w` を変え、`#scroller` が狭くなるだけで、表の位置は `view.js` が数え直す。画面の右端に何か置くときは `--side-w` を足す。答えと印は `macro.tell(文, problem)`。44-10 では、`Input.runMacro` の `steps` から塗る順を決め、動いている行は `MacroPanel.draw` の `li` に印を付ける（見本は `docs/look.html` の `li.now`）
+- 44-10 済。筆の順番は `sweepOf(シート, 見えている範囲, 動かす前の fillsIn, steps)`（`sweep.js`、画面に触らない）。文を後ろから順にたどり、並べ替えなら `steps` の `rows`（あとの行から、元の行）で元の場所へ戻る。描くのは `View.drawSweeps`、始めるのは `Input.runMacro` だけ。塗り終わっていないセルの色は `sweptFill`（塗る前の色）で、シートの中身はもう新しい。`history.version` が変わると、残りは捨てる。欄の印は `MacroPanel.mark`。塗る文を足したら、`steps` に `color` を入れる
 ## 次にやること
 
 37日目は、本人の確認に合格（2027-01-02）。ブランチ `day-44` で、`TASKS.md` の順に進める。道具の配置とますめ語の始めの文は、本人が決めた（2027-01-02、`SPEC.md` の「44日目に決めたこと」）。51日目は、44日目の本人の確認のあとで始める

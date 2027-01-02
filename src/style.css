@@ -337,8 +337,10 @@ body.dropping::after {
 #macro > :nth-child(2) > div { display: grid; min-height: 100%; }
 #macro ol, #macro textarea { grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; border: 0; padding: 0; font: inherit; line-height: 34px; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; line-break: auto; }
 #macro ol { counter-reset: line; list-style: none; }
-#macro li { position: relative; min-height: 34px; padding: 0 12px 0 46px; box-shadow: inset 0 -1px var(--line); }
+#macro li { position: relative; min-height: 34px; padding: 0 12px 0 46px; box-shadow: inset 0 -1px var(--line); background: linear-gradient(90deg, var(--accent-soft), transparent) no-repeat 36px 0 / 0 100%; transition: background-size 0.3s; }
 #macro li::before { content: counter(line); counter-increment: line; position: absolute; left: 0; width: 36px; font-size: var(--small); text-align: center; color: var(--ink-soft); }
+/* 筆が見せている文の行 */
+#macro .moving { background-size: 100% 100%; }
 #macro .now::before { font-weight: bold; color: var(--accent); }
 /* 行（li）より上に重ねるので、position が要る。ないと、押しても打てない */
 #macro textarea { position: relative; display: block; height: 100%; border-radius: 0; padding: 0 12px 0 46px; outline: 0; resize: none; overflow: hidden; color: transparent; caret-color: var(--ink); background: none; }

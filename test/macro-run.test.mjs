@@ -45,7 +45,7 @@ function refused(made, text, ...more) {
 
 test('4つの文が動く', () => {
   const { run, sheet, column, fills } = setup();
-  assert.deepEqual(run('4行目 を 黄色に する'), { steps: [{ line: 1, type: 'fill', sheet: 1, ranges: [R(3, 0, 3, 3)] }], problem: null });
+  assert.deepEqual(run('4行目 を 黄色に する'), { steps: [{ line: 1, type: 'fill', sheet: 1, ranges: [R(3, 0, 3, 3)], color: YELLOW }], problem: null });
   assert.deepEqual(fills(), ['......', '......', '......', '黄黄黄黄..', '......', '......', '......', '......']);
   run('B2 に 500 を 入れる');
   assert.deepEqual([sheet.get(1, 1), sheet.get(1, 3)], [500, 60000], '式の答えも変わる');

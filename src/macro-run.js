@@ -1,8 +1,8 @@
 // ますめ語の木を、ボタンと同じ命令にして動かす。取り消しは、まとめて1回分
 
 /**
- * 1つの文がしたこと。ranges は変えた所で、上から順。「使う」では空
- * @typedef {{ line: number, type: Statement['type'], sheet: number, ranges: Range[] }} MacroStep
+ * 1つの文がしたこと。ranges は変えた所で、上から順。「使う」では空。color は塗った色（なくしたら null）。rows は、並べ替えたあとの行から、元の行
+ * @typedef {{ line: number, type: Statement['type'], sheet: number, ranges: Range[], color?: string|null, rows?: Map<number, number> }} MacroStep
  */
 
 const MAX_PUT = 100000; // 1つの文で、一度に入れられるセルの数
@@ -16,7 +16,7 @@ class MacroRunner {
     this.fills = fills;
   }
 
-  /** @param {Statement} statement @returns {{ sheet: number, ranges: Range[] }} @throws {MacroError} */
+  /** @param {Statement} statement @returns {Omit<MacroStep, 'line'|'type'>} @throws {MacroError} */
   step(statement) {
     return { use: () => this.use(statement), fill: () => this.fill(statement), bold: () => this.style(statement, { bold: true }), put: () => this.put(statement), sort: () => this.sort(statement) }[statement.type]();
   }
@@ -52,10 +52,10 @@ class MacroRunner {
 
   fill(statement) {
     // 紙の色に戻すのと同じなので、塗りをなくす
-    if (statement.color === '白') return this.style(statement, { fill: null });
+    if (statement.color === '白') return { ...this.style(statement, { fill: null }), color: null };
     const fill = this.fills.find(({ label }) => label === statement.color);
     if (!fill) throw new MacroError(`「${statement.color}」は、塗る色にありません。`);
-    return this.style(statement, { fill: fill.color });
+    return { ...this.style(statement, { fill: fill.color }), color: fill.color };
   }
 
   style({ target }, style) {
@@ -98,13 +98,15 @@ class MacroRunner {
     const col = tableColumn(table, target.name);
     if (subtotal !== null) throw new MacroError(`${subtotal + 1}行目に小計などの行があり、並べ替えると混ざってしまいます。先にその行をなくしてください。`);
     if (body.bottom < body.top) throw new MacroError('見出しの下に、行がありません。');
+    const rows = new Map();
     // 1行だけなら、もう並んでいる
     if (body.bottom > body.top) {
       const problem = sortProblem(sheet, body);
       if (problem) throw new MacroError(problem);
+      for (const { from, to } of sortedRows(sheet, body, col, descending)) rows.set(to, from);
       this.history.run({ name: 'sortRows', sheet: sheet.id, range: body, col, descending });
     }
-    return { sheet: sheet.id, ranges: [body] };
+    return { sheet: sheet.id, ranges: [body], rows };
   }
 }
 

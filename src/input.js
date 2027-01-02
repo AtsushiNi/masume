@@ -59,8 +59,8 @@ const shapeFills = () => [{ label: '自動', color: null }, { label: 'なし', c
  * 数式バーでも編集できる。編集は1つだけで、2つの欄の文字をそろえる。field は、いま打っているほう。
  */
 class Input {
-  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, finder, leaf, sheet, history, view, selection }) {
-    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, finder, leaf, sheet, history, view, selection });
+  constructor(editor, { note, tools, seasons, motion, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, finder, macro, leaf, sheet, history, view, selection }) {
+    Object.assign(this, { note, editor, tools, scenery, bar, address, message, tip, tree, menu, tabs, door, stamp, notice, finder, macro, leaf, sheet, history, view, selection });
     this.field = editor;
     this.mode = null; // 'type' は打ち始めた入力、'edit' は F2 やダブルクリックの編集
     this.startText = '';
@@ -146,7 +146,14 @@ class Input {
     finder.opening = (part) => this.openFind(part);
     finder.changed = () => this.countFound();
     finder.on = { next: () => this.findNext(1), back: () => this.findNext(-1), one: () => this.replaceOne(), every: () => this.replaceAll(), close: () => this.closeFind() };
-    tools.changed = () => {
+    macro.mayEnter = () => {
+      menu.close();
+      return this.commit();
+    };
+    macro.running = (line) => this.runMacro(line);
+    macro.left = () => this.field.focus({ preventScroll: true });
+    macro.changed = tools.changed = () => {
+      leaf.stop(); // めくっている紙は、前の大きさのまま
       this.refresh();
       this.paint(); // 表の高さも、同じコマで直す
     };
@@ -195,7 +202,7 @@ class Input {
 
   /** 打つ所へフォーカスを戻す。シートの名前や、探す文字を打っている間は、その欄 */
   refocus() {
-    (this.tabs.naming?.field ?? this.note.field ?? this.finder.field ?? this.field).focus({ preventScroll: true });
+    (this.tabs.naming?.field ?? this.note.field ?? this.finder.field ?? this.macro.field ?? this.field).focus({ preventScroll: true });
   }
 
   // ---- 文字の入力 ----
@@ -1245,6 +1252,8 @@ class Input {
     if (tool === 'sum' && this.mode && this.typeSum()) return;
     if (!this.commit()) return;
     if (tool === 'report') return this.showReport();
+    if (tool === 'write') return this.macro.write();
+    if (tool === 'run') return this.runMacro();
     if (tool === 'copy' || tool === 'cut') return this.copyByTool(tool === 'cut');
     if (tool === 'paste') return this.pasteByTool();
     if (tool === 'undo' || tool === 'redo') {
@@ -1680,6 +1689,25 @@ class Input {
   closeFind() {
     this.finder.close();
     this.field.focus({ preventScroll: true });
+  }
+
+  // ---- ますめ語 ----
+
+  /** 欄の文を動かす。選んでいる所は変えない。次に動かしたとき、別の表に効くのを防ぐため @param {number|null} [line] この行だけ。1から */
+  runMacro(line = null) {
+    if (this.notice.isOpen || !this.commit()) return;
+    const { macro, sheet, book } = this;
+    macro.open();
+    const { text } = macro;
+    if (!(line ? text.split('\n')[line - 1] : text).trim()) {
+      if (!text.trim()) macro.write();
+      return macro.tell(text.trim() ? `${line}行目は空です。動かす行を選んでください。` : '文を書いてから、動かしてください。例：4行目 を 黄色に する');
+    }
+    const { steps, problem } = runMacro(this.history, text, { sheet, ...this.selection.active }, THEME.fills, line);
+    this.refresh();
+    if (problem) return macro.tell(`${lineProblem(problem.line, problem.error)}${line ? '' : '（表は、何も変えていません）'}`, problem);
+    const others = [...new Set(steps.filter((step) => step.ranges.length && step.sheet !== sheet.id).map((step) => `「${book.sheet(step.sheet).name}」`))];
+    macro.tell(`${line ? `${line}行目` : `${steps.length}個の文`}を動かしました。${others.length ? `${others.join('と')}シートが変わりました。` : ''}「元に戻す」で、まとめて戻せます。`);
   }
 
   /** 合うセルの全部。「全部のシート」なら、シートの並びの順 @returns {{ cells: FoundCell[], hidden: number }} */

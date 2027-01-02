@@ -180,3 +180,17 @@ test('1万行の表でも、待たせない', () => {
   assert.ok(sheet.get(1, 2) >= sheet.get(2, 2));
   assert.ok(ms < 3000, `${Math.round(ms)}ミリ秒`);
 });
+
+test('1行だけ動かす。ほかの行は読めなくてもよく、上の「使う」は効く', () => {
+  const { book, history, sheet, put, fills } = setup();
+  history.run({ name: 'addSheet', sheet: 2, title: '売上', at: 1 });
+  const other = book.named('売上');
+  put([['品', '数'], ['紙', '3']], other);
+  const run = (text, line) => runMacro(history, text, { sheet, row: 1, col: 1 }, FILLS, line);
+  const text = '1行目を黄色にする\nぴかぴか\n「売上」シートの表を使う\nB2を赤くする\n2行目を黄色にする';
+  assert.deepEqual(run(text, 1).steps.map(({ line }) => line), [1]);
+  assert.deepEqual(run(text, 5).steps.map(({ line, sheet: id }) => [line, id]), [[3, other.id], [5, other.id]]);
+  assert.deepEqual([fills()[0], fills(other)[1], other.styleAt(1, 1).fill], ['黄黄黄黄..', '黄黄....', YELLOW]);
+  assert.equal(run(text, 2).problem.line, 2);
+  assert.equal(run('「ない」シートを使う\n1行目を赤くする', 2).problem.line, 1);
+});

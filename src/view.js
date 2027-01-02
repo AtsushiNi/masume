@@ -1879,6 +1879,164 @@ class Finder {
 }
 
 /** ファイルの出入り口。開くのは、ボタン、Ctrl / Cmd + O、窓に落とす、の3つ。保存は、ボタンと Ctrl / Cmd + S。頼まれたことを伝えるだけで、読み書きするのは Input */
+/** 字句の種類ごとの、色の名前（style.css） */
+const WORD_CLASSES = { verb: 'verb', particle: 'particle', row: 'name', cell: 'name', range: 'name', quoted: 'name', number: 'value', string: 'value' };
+const MACRO_HINT = '「動かす」を押すと、文のとおりに表が変わります。表を書かなければ、選んでいるセルの表に効きます。';
+
+/** 右の「ますめ語」の欄。文を打ってもらい、色を付けて見せる。動かすのは Input */
+class MacroPanel {
+  constructor(element) {
+    this.element = element;
+    this.area = element.querySelector('textarea');
+    this.list = element.querySelector('ol');
+    this.status = element.querySelector('p');
+    /** 最後に動かした答え。文を直すと消える @type {{ message: string, problem: { line: number, error: MacroReadError }|null }|null} */
+    this.result = null;
+    /** 開いたか、閉じた。表の幅が変わる */
+    this.changed = () => {};
+    /** この欄を使い始めてよいか。打ちかけの式が読めなければ、そちらを続けてもらう @type {() => boolean} */
+    this.mayEnter = () => true;
+    /** @type {(line: number|null) => void} 行番号は1から。null なら全部 */
+    this.running = () => {};
+    /** 打つ所を、表へ戻す */
+    this.left = () => {};
+    const { area } = this;
+    element.addEventListener('mousedown', (e) => {
+      // ボタンを押しても、打つ所は変えない
+      if (!this.mayEnter() || e.target.closest('button')) e.preventDefault();
+    });
+    element.addEventListener('click', (e) => {
+      const name = e.target.dataset.macro;
+      if (name === 'close') this.close();
+      else if (name) this.running(name === 'line' ? this.line : null);
+    });
+    area.addEventListener('input', () => {
+      this.result = null;
+      this.draw();
+    });
+    const compose = (isOn) => () => {
+      area.parentElement.classList.toggle('composing', isOn);
+      this.draw();
+    };
+    area.addEventListener('compositionstart', compose(true));
+    area.addEventListener('compositionend', compose(false));
+    area.addEventListener('focus', () => this.draw());
+    area.addEventListener('blur', () => this.draw());
+    document.addEventListener('selectionchange', () => {
+      if (document.activeElement === area && this.drawnLine !== this.line) this.draw();
+    });
+    element.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 変換中の Enter は、確定に使う
+      if (e.key === 'Escape') this.left();
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) this.running(null);
+      else return;
+      e.preventDefault();
+    });
+  }
+
+  get isOpen() {
+    return !this.element.hidden;
+  }
+
+  /** この欄の中で打っている間だけ、その欄 */
+  get field() {
+    return this.isOpen && this.element.contains(document.activeElement) ? document.activeElement : null;
+  }
+
+  get text() {
+    return this.area.value;
+  }
+
+  /** いま打っている行の番号。1から */
+  get line() {
+    return this.text.slice(0, this.area.selectionStart).split('\n').length;
+  }
+
+  open() {
+    if (this.isOpen) return;
+    this.element.hidden = false;
+    document.documentElement.toggleAttribute('data-macro', true);
+    this.draw();
+    this.changed();
+  }
+
+  close() {
+    this.element.hidden = true;
+    document.documentElement.toggleAttribute('data-macro', false);
+    this.changed();
+    this.left();
+  }
+
+  /** 最後に、新しい行を足して打ち始める。前に書いた文は消さない */
+  write() {
+    const { area } = this;
+    this.open();
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(area.value.length, area.value.length);
+    // 欄の中の取り消しが効くように、打ったのと同じ形で入れる
+    if (area.value && !area.value.endsWith('\n')) document.execCommand('insertText', false, '\n');
+    this.reveal(this.line);
+  }
+
+  /** 動かした答えを見せる @param {string} message @param {{ line: number, error: MacroReadError }|null} problem */
+  tell(message, problem = null) {
+    this.result = { message, problem };
+    this.draw();
+    if (problem) this.reveal(problem.line);
+  }
+
+  reveal(line) {
+    this.list.children[line - 1]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  draw() {
+    const lines = readMacro(this.text);
+    const now = this.drawnLine = this.line;
+    const isTyping = document.activeElement === this.area && !this.result;
+    // 打っている途中の行は、まだ読めなくて当たり前なので、印を付けない
+    const marks = new Map(lines.filter(({ line, problem }) => problem && !(isTyping && line === now)).map(({ line, problem }) => [line, problem]));
+    const failed = this.result?.problem;
+    if (failed) marks.set(failed.line, failed.error);
+    this.list.replaceChildren(...lines.map(({ line, text }) => {
+      const item = document.createElement('li');
+      if (line === now) item.className = 'now';
+      item.append(...macroWords(text, marks.get(line)));
+      return item;
+    }));
+    const [first] = marks;
+    this.status.textContent = this.result?.message ?? (first ? lineProblem(...first) : MACRO_HINT);
+    this.status.classList.toggle('failed', Boolean(this.result ? failed : first));
+  }
+}
+
+/** 1行を、言葉ごとに色を付けた要素にする @param {string} text @param {MacroReadError} [problem] 読めない所 @returns {HTMLElement[]} */
+function macroWords(text, problem) {
+  const words = [];
+  const add = (start, end, className, color) => {
+    if (start >= end) return;
+    const word = textElement('span', text.slice(start, end));
+    word.className = className;
+    if (color) word.style.boxShadow = `inset 0 -5px ${color}`; // 色の名前には、その色の線を敷く
+    words.push(word);
+  };
+  // 場所のない理由は、その手前の文字に印を付ける
+  const from = problem ? Math.min(problem.start, Math.max(0, problem.end - 1)) : Infinity;
+  const to = problem?.end ?? Infinity;
+  /** 印の境目で分けて足す */
+  const split = (start, end, className, color) => {
+    const cuts = [start, ...[from, to].filter((at) => at > start && at < end), end];
+    for (let i = 1; i < cuts.length; i++) add(cuts[i - 1], cuts[i], [className, cuts[i - 1] >= from && cuts[i] <= to ? 'problem' : ''].join(' ').trim(), color);
+  };
+  let done = 0;
+  for (const { type, value, start, end } of macroTokens(text)) {
+    split(done, start, '');
+    split(start, end, WORD_CLASSES[type] ?? '', type === 'color' ? THEME.fills.find(({ label }) => label === value)?.color : undefined);
+    done = end;
+  }
+  split(done, text.length, '');
+  return words;
+}
+
 class FileDoor {
   constructor(picker) {
     this.picker = picker;
@@ -2154,7 +2312,7 @@ class TreePanel {
   /** 選んだセルに重ならないよう、左右の反対側へ寄る */
   avoid(x, width) {
     const onLeft = x > width / 2;
-    Object.assign(this.element.style, { left: onLeft ? `${HEAD_W + 12}px` : 'auto', right: onLeft ? 'auto' : '24px' });
+    Object.assign(this.element.style, { left: onLeft ? `${HEAD_W + 12}px` : 'auto', right: onLeft ? 'auto' : 'calc(24px + var(--side-w))' });
   }
 
   draw() {

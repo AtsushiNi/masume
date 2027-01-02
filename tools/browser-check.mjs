@@ -11,7 +11,7 @@ import { makeZip } from '../test/zip.mjs';
 // SCALE=1 か SCALE=2 を付けると、画面の細かさを決められる（なければ、つないである画面と同じ）
 // 使い方：node tools/browser-check.mjs　Chromeの場所が違うときは CHROME=/path/to/chrome を付ける
 // 本物のクリップボードには書かない。日本語変換は模擬なので、最後は人が確かめる
-const part=process.argv[2]; // 1〜4 なら、その部分だけ。4つを同時に動かすと、早く終わる。3 は浮かぶもの（グラフと図形）、4 はファイルと性能。なければ全部
+const part=process.argv[2]; // 1〜5 なら、その部分だけ。5つを同時に動かすと、早く終わる。3 は浮かぶもの（グラフと図形）、4 はファイルと性能、5 は「ますめ語」の欄。なければ全部
 const D=mkdtempSync(join(tmpdir(),'masume-'));
 const hook='new Input($(';
 const page=build();
@@ -63,6 +63,39 @@ const stepTo=async name=>{for(let i=0;i<9&&await at()!==name;i++)await key('Arro
 await key('F10');await key('ArrowDown');await stepTo('文字の大きさ');await press();ok('メニューも、キーで選べる',await ev(`[document.getElementById('menu').hidden,document.activeElement.id]`),[false,'editor']);await key('ArrowDown');await key('Enter');ok('選んだ大きさになる',await ev(`__i.sheet.styleAt(0,0).fontSize`),12);await key('F10');await key('ArrowDown');await key('ArrowUp');ok('上で、タブに戻る',await at(),'ホーム');await key('Escape');ok('Escで表へ',await ev('document.activeElement.id'),'editor');await key('F10');await key('Tab');ok('Tabでも表へ',[await ev('document.activeElement.id'),JSON.parse(await st()).a],['editor',[0,0]]);await key('F10');await click(3,1);await type('7');await key('Enter');ok('セルを押せば、そのまま打てる',await get(3,1),7);
 // 狭い窓
 const room=async w=>{await send('Emulation.setDeviceMetricsOverride',{width:w,height:900,deviceScaleFactor:0,mobile:false});await new Promise(r=>setTimeout(r,150));return ev(`(()=>{const p=document.querySelector('#panel-1'),n=s=>p.querySelectorAll(s).length;return[p.scrollWidth<=p.clientWidth,n('.tight:not(.tiny)'),n('.tiny')]})()`)};const sizes={};for(const w of[1700,1250,1000])sizes[w]=await room(w);ok('広ければ省かず、狭いほど省き、どれも全部入る',[sizes[1700],sizes[1250][0]&&sizes[1250][1]>0&&sizes[1250][2]===0,sizes[1000][0]&&sizes[1000][2]>0,await fits()],[[true,0,0],true,true,true]);await send('Emulation.clearDeviceMetricsOverride');await send('Page.reload');await new Promise(r=>setTimeout(r,500))}
+// 「ますめ語」の欄。自分で表を作り、最後に開き直すので、ほかの試験には響かない
+if(!part||part==='5'){
+const at=s=>ev(`(()=>{const q=document.querySelector('${s}').getBoundingClientRect();return[q.x+q.width/2,q.y+q.height/2]})()`),hit=async s=>{const q=await at(s);await mouse('mousePressed',...q);await mouse('mouseReleased',...q)},button=n=>hit(`#macro [data-macro=${n}]`),tool=async n=>{await ev(`(__tool('[data-tool=${n}]'),null)`);await hit(`[data-tool=${n}]`)};
+const cell=async(r,c)=>{const q=JSON.parse(await ev(`JSON.stringify(__i.view.rect(${r},${c}))`));await mouse('mousePressed',q.x+30,q.y+12);await mouse('mouseReleased',q.x+30,q.y+12)};
+const fits=()=>raw(`(()=>{const b=id=>document.getElementById(id).getBoundingClientRect(),v=__i.view,a=__s.active,q=v.rect(a.row,a.col),e=b('editor'),g=b('grid'),s=b('scroller'),m=document.getElementById('macro').hidden?{left:innerWidth,top:s.top,bottom:s.bottom}:b('macro');return[m.left===s.right,m.top===s.top,m.bottom===s.bottom,b('bar').bottom===s.top,b('tools').right===innerWidth,g.top===s.top&&g.left===0,Math.abs(g.width-v.scroller.clientWidth)<1,e.left===q.x&&e.top===q.y].every(Boolean)})()`);
+const say=()=>ev(`document.querySelector('#macro p').textContent`),active=()=>ev('document.activeElement.id||document.activeElement.ariaLabel'),fill=(r,c)=>ev(`__i.sheet.styleAt(${r},${c}).fill`),marks=()=>ev(`[...document.querySelectorAll('#macro .problem')].map(q=>q.textContent)`),words=()=>ev(`[...document.querySelectorAll('#macro li')].map(q=>[...q.children].map(s=>s.className).join())`);
+// 透明な入力欄の文字と、色の付いた文字が、同じ所で折り返すか
+const same=()=>raw(`(()=>{const t=document.querySelector('#macro textarea'),o=document.querySelector('#macro ol');const h=t.style.height;t.style.height='0';const a=t.scrollHeight,b=Math.round(o.lastChild.getBoundingClientRect().bottom-o.getBoundingClientRect().top);t.style.height=h;return[a===b||[a,b],t.offsetWidth===o.offsetWidth]})()`);
+const line=async()=>{await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})},write=t=>send('Input.insertText',{text:t});
+await ev(`(()=>{const c=[];[['顧客','単価','数量','金額'],['あおば商店',480,120,57600],['港デザイン',35,2000,70000],['北山工務店',2200,14,30800],['ひなた書房',160,750,120000]].forEach((l,r)=>l.forEach((v,k)=>c.push([r,k,makeCellX(v)])));__h.run({name:'setCells',sheet:1,cells:c});__i.refresh()})()`);
+await cell(1,1);ok('欄は、はじめは閉じている',[await ev(`document.getElementById('macro').hidden`),await fits()],[true,true]);
+await tool('write');ok('「新しく書く」で開き、打てる。表と道具はずれない',[await ev(`document.getElementById('macro').hidden`),await active(),await fits()],[false,'ますめ語の文',true]);
+await write('4行目 を 黄色に する');ok('言葉に色が付く',[await words(),await same()],[['name,,particle,,,particle,,verb'],[true,true]]);
+await button('run');ok('動かす。選んだ所と、打つ所は変わらない',[await fill(3,0),await fill(3,3),await fill(3,4),await active(),JSON.parse(await st()).a,(await say()).startsWith('1個の文を動かしました')],['#fbe8b0','#fbe8b0',null,'ますめ語の文',[1,1],true]);await shot('macro');
+let n=JSON.parse(await st()).n;await line();await write('ぴかぴか を 赤くする');ok('打っている途中の行には、印を付けない',await marks(),[]);await line();ok('次の行へ移ると、読めない所に印が付く',[await marks(),(await say()).startsWith('2行目：「ぴかぴか」')],[['ぴかぴか'],true]);await write('「金額」の列 を 大きい順に 並べる');await shot('macro-problem');
+await button('run');ok('読めない行があれば、何も変えない',[JSON.parse(await st()).n,await get(1,0),(await say()).includes('何も変えていません')],[n,'あおば商店',true]);
+await button('line');ok('「この行だけ」は、打っている行を動かす',[JSON.parse(await st()).n,await get(1,0),(await say()).startsWith('3行目を動かしました')],[n+1,'ひなた書房',true]);
+await key('z',4,['undo']);ok('欄の中の取り消しは、文に効く',[JSON.parse(await st()).n,await ev(`document.querySelector('#macro textarea').value.includes('並べる')`)],[n+1,false]);await tool('undo');ok('道具の「元に戻す」は、表に効く',[await get(1,0),await active()],['あおば商店','ますめ語の文']);
+const put=t=>raw(`(()=>{const q=document.querySelector('#macro textarea');q.focus();q.value=${JSON.stringify(t)};q.dispatchEvent(new Event('input'));q.setSelectionRange(q.value.length,q.value.length)})()`);
+await put('4行目を白くする\n「金学」の列 を 太字に する');await key('Enter',2);ok('Ctrl+Enter でも動く。ない見出しにも印が付く',[await marks(),await fill(3,0),(await say()).includes('「金額」のことですか')],[['「金学」'],'#fbe8b0',true]);
+// 日本語変換
+await put('');await send('Input.imeSetComposition',{text:'よんぎょうめ',selectionStart:6,selectionEnd:6});ok('変換中は、入力欄の文字をそのまま見せる',await ev(`[document.querySelector('#macro .composing')!==null,getComputedStyle(document.querySelector('#macro textarea')).color]`),[true,'rgb(43, 37, 39)']);await shot('macro-ime');await write('4行目');await write(' を 赤くする');ok('確定すると、色が付く',[await ev(`[document.querySelector('#macro .composing')===null,document.querySelector('#macro textarea').value]`),await words()],[[true,'4行目 を 赤くする'],['name,,particle,,,particle,verb']]);
+await key('Enter',2);ok('赤くなる',await fill(3,0),'#f5cbc6');
+// 長い文は折り返し、長いマクロは欄の中で送る
+await put('B2:B5 に "とても長い文字を入れると、欄の中で折り返して、行の番号は1つだけ出る abcdefghijklmnopqrstuvwxyz" を 入れる\n\n（かっこ）「ーー」、、。。 x x x x x x x x x x x x x x x x x x x x x x x\n'+'4行目 を 黄色に する\n'.repeat(40));ok('折り返しても、2つの文字が重なる',await same(),[true,true]);await shot('macro-long');ok('欄の中だけが送られる',await raw(`(()=>{const q=document.querySelector('#macro > :nth-child(2)');return[q.scrollHeight>q.clientHeight,document.scrollingElement.scrollTop,document.getElementById('macro').scrollTop]})()`),[true,0,0]);
+// 表との行き来
+await cell(2,2);await type('77');ok('表を押せば、そのまま打てる',[await active(),JSON.parse(await st()).mode],['editor','type']);await hit('#macro > :nth-child(2)');ok('欄を押すと、確定して移る',[await active(),await get(2,2)],['ますめ語の文',77]);await key('Escape');ok('Esc で表へ戻る',[await active(),JSON.parse(await st()).a],['editor',[2,2]]);
+await type('=1+');await hit('#macro > :nth-child(2)');ok('読めない式は、直すまで移らない',[await active(),JSON.parse(await st()).mode],['editor','edit']);await key('Escape');
+await put('消えない文');await tool('motion');await tool('motion');await button('close');ok('閉じると、表が元の幅に戻る',[await ev(`document.getElementById('macro').hidden`),await active(),await fits()],[true,'editor',true]);
+await ev(`(__i.addSheet(),null)`);await ev(`(__i.stepSheet(-1),null)`);await tool('run');ok('「動かす」でも開く。文は残っている',[await ev(`document.querySelector('#macro textarea').value`),await fits(),await marks()],['消えない文',true,['消えない文']]);
+await put('');await button('run');ok('空なら、書くように言う',(await say()).startsWith('文を書いてから'),true);
+await send('Emulation.setDeviceMetricsOverride',{width:600,height:700,deviceScaleFactor:0,mobile:false});await new Promise(r=>setTimeout(r,150));ok('窓が狭くても、半分は表',[await fits(),await ev(`document.getElementById('macro').offsetWidth`)],[true,300]);await send('Emulation.clearDeviceMetricsOverride');
+await send('Page.reload');await new Promise(r=>setTimeout(r,500))}
 const rows=[['顧客','単価','数量'],['あおば商店','480','120'],['港デザイン','35','2000'],['北山工務店','2200','14'],['ひなた書房','160','750'],['川辺印刷','28','1500'],['みどり園芸','650','40']];
 for(const r of rows){for(let c=0;c<3;c++){await type(r[c]);await key(c<2?'Tab':'Enter')}}
 ok('表の打ち込み',[await get(6,0),await get(6,2),JSON.parse(await st()).a],['みどり園芸',40,[7,0]]);
@@ -304,7 +337,7 @@ await ev(`(()=>{window.__board={text:'',refuses:false};const may=f=>async v=>{if
 await click(7,3);const total=await cell(7,3);await drag('1,1','2,2');await tool('copy');ok('コピーのボタン',await ev(`(__i.paint(),[__board.text,Object.values(__i.view.copied)])`),['480\t120\n35\t2000',[1,1,2,2]]);await click(11,1);await tool('paste');ok('貼り付けのボタン',[await cell(11,1),await cell(12,2),await range(),await count()-u],[480,2000,[11,1,12,2],1]);
 await tool('cut');await click(13,1);await tool('paste');ok('切り取りのボタンは、動かす',[await cell(11,1),await cell(13,1),await cell(14,2)],[null,480,2000]);await ev(`(__board.text='=1+1\\t外',null)`);await click(11,1);await tool('paste');ok('ほかのソフトの文字も貼れる',[await get(11,1),await get(11,2)],[2,'外']);await undo();
 const told=()=>raw(`(()=>{const d=document.querySelector('dialog');const t=d.open?d.textContent:null;if(d.open)d.close();return t})()`);await ev(`(__board.refuses=true,null)`);await click(11,1);await tool('paste');const no=await told();await tool('copy');const no2=await told();ok('ブラウザが断ったら、キーを案内する',[/\+ V なら、貼り付けができます/.test(no),/\+ C なら、コピーができます/.test(no2),await ev(`__i.clip`),await count()-u,await ev(`document.activeElement.id`)],[true,true,null,0,'editor']);await ev(`(delete navigator.clipboard,null)`);ok('表は元のまま',await cell(7,3),total)}
-ok('ますめ語は、まだ灰色',await ev(`[...document.querySelectorAll('#panel-6 button')].map(b=>b.title)`),['新しく書く（まだ動きません）','動かす（まだ動きません）','操作を記録（まだ動きません）','一覧（まだ動きません）']);
+ok('ますめ語は、できたものから使える',await ev(`[...document.querySelectorAll('#panel-6 button')].map(b=>b.title)`),['新しく書く','動かす','操作を記録（まだ動きません）','一覧（まだ動きません）']);
 const wide=[];for(const t of await ev(`[...document.querySelectorAll('#tools [role=tab]')].map(b=>b.textContent)`)){await openTab(t);wide.push(await ev(`(()=>{const p=document.querySelector('#tools [role=tabpanel]:not([hidden])');return p.scrollWidth<=p.clientWidth&&p.scrollHeight<=p.clientHeight})()`))}ok('幅1000で、どのタブも全部見える',wide.every(Boolean),true);await openTab('ホーム')}
 while(await count()>0)await key('z',4);ok('全部取り消せる',[await at(0,0),await shown(7,3),await tools()],[await ev('__b.styles.list[0]'),'346400',['標準']])}
 await click(9,1); // 表の下の、何もない所から始める

@@ -123,10 +123,13 @@ function placedProblem(text, statement, { message, fix }) {
  * @param {History} history @param {string} text
  * @param {{ sheet: Sheet, row: number, col: number }} active 見ているシートと、選んでいるセル
  * @param {{ label: string, color: string }[]} fills 塗れる色
+ * @param {number|null} [only] この番号の行だけを動かす。使う表が変わらないよう、上にある一番近い「使う」は効かせる
  * @returns {{ steps: MacroStep[], problem: null } | { steps: null, problem: { line: number, error: MacroReadError } }}
  */
-function runMacro(history, text, active, fills) {
-  const lines = readMacro(text);
+function runMacro(history, text, active, fills, only = null) {
+  const all = readMacro(text);
+  const used = only && all.findLast(({ line, statement }) => line < only && statement?.type === 'use');
+  const lines = only ? [used, all[only - 1]].filter(Boolean) : all;
   const unread = lines.find(({ problem }) => problem);
   if (unread) return { steps: null, problem: { line: unread.line, error: unread.problem } };
   const runner = new MacroRunner(history, active, fills);

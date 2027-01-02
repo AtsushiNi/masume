@@ -140,7 +140,7 @@ const RIBBON = [
       { name: '季節', parts: [['桜', '春', 'spring'], ['青楓', '夏', 'summer'], ['紅葉', '秋', 'autumn'], ['雪', '冬', 'winter']].map(([face, name, season]) => bigItem(face, name, undefined, { ...TOGGLE, season })) },
     ],
   },
-  { name: 'ますめ語', isSeal: true, groups: [{ name: 'ますめ語', parts: [bigItem('書', '新しく\n書く', undefined, LATER), bigItem('動', '動かす', undefined, LATER), bigItem('録', '操作を\n記録', undefined, LATER), bigItem('覧', '一覧', undefined, LATER)] }] },
+  { name: 'ますめ語', isSeal: true, groups: [{ name: 'ますめ語', parts: [bigItem('書', '新しく\n書く', 'write'), bigItem('動', '動かす', 'run'), bigItem('録', '操作を\n記録', undefined, LATER), bigItem('覧', '一覧', undefined, LATER)] }] },
 ];
 
 /** 枠の中のボタンを、段をほどいて並べる @param {RibbonGroup} group */

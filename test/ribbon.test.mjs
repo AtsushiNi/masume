@@ -21,7 +21,7 @@ test('ない機能は、乗せるとそう出る。あるものには、キー�
 
 test('前の道具は、どれかのタブに全部ある', () => {
   const tools = new Set([...QUICK, ...all].map(({ tool }) => tool));
-  for (const tool of ['open', 'save', 'report', 'bold', 'italic', 'underline', 'size', 'wrap', 'vertical', 'top', 'middle', 'bottom', 'color', 'fill', 'rules', 'lines', 'left', 'center', 'right', 'merge', 'sort', 'shapes', 'bar', 'line', 'pie', 'design', 'freeze', 'hide', 'find', 'toggleFilter', 'format', 'less', 'more', 'motion', 'undo', 'redo']) assert.ok(tools.has(tool), tool);
+  for (const tool of ['open', 'save', 'report', 'bold', 'italic', 'underline', 'size', 'wrap', 'vertical', 'top', 'middle', 'bottom', 'color', 'fill', 'rules', 'lines', 'left', 'center', 'right', 'merge', 'sort', 'shapes', 'bar', 'line', 'pie', 'design', 'freeze', 'hide', 'find', 'toggleFilter', 'format', 'less', 'more', 'motion', 'undo', 'redo', 'copy', 'cut', 'paste', 'larger', 'smaller', 'yen', 'percent', 'comma', 'lineSize', 'sum', 'extend', 'clear']) assert.ok(tools.has(tool), tool);
   assert.deepEqual(all.flatMap(({ season }) => season ?? []), ['spring', 'summer', 'autumn', 'winter']);
 });
 
@@ -31,6 +31,6 @@ test('線の絵の名前は、全部にある', () => {
 
 test('タブの並びと、全部が灰色の枠を出さないこと', () => {
   assert.deepEqual(RIBBON.map(({ name }) => name), ['ファイル', 'ホーム', '挿入', '数式', 'データ', '表示', 'ますめ語']);
-  const soon = ['クリップボード', '関数ライブラリ', 'ますめ語']; // 44日目のうちに動く枠
+  const soon = ['ますめ語']; // 44日目のうちに動く枠
   for (const { groups } of RIBBON) for (const group of groups) assert.ok(soon.includes(group.name) || ribbonItems(group).some(isReady), group.name);
 });

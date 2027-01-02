@@ -72,6 +72,7 @@ class Input {
     this.pen = 'thin'; // 次に引く罫線の、種類と色
     this.openTool = null; // 最後にメニューを開いた道具
     this.pressedOpen = null;
+    this.summing = null; // オートSUMで、確かめてもらっている式（text）と、足す範囲
     this.told = {}; // いま説明を出しているセル
     this.places = new WeakMap(); // ほかのシートで選んでいた所と、スクロールの位置
     this.savedVersion = history.version; // 開いたときの history.version。違えば、保存していない変更がある
@@ -211,7 +212,7 @@ class Input {
   }
 
   end() {
-    this.mode = null;
+    this.mode = this.summing = null;
     if (this.field === this.bar) {
       this.field = this.editor;
       this.editor.focus({ preventScroll: true }); // 変換が残っていても、ここで終わる
@@ -357,8 +358,7 @@ class Input {
     } else if (e.key === 'F2') {
       this.editCurrent();
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      // フィルターで隠れた行は、消さない
-      this.setCells([...sheet.cellsIn(selection.range())].filter(([row]) => !sheet.rowInfo.filtered.has(row)).map(([row, col, cell]) => [row, col, withStyle(null, cell.style)]));
+      this.clearContents();
     } else if (command && key === 'z') {
       this.show(e.shiftKey ? this.history.redo() : this.history.undo());
     } else if (e.ctrlKey && key === 'y') {
@@ -609,10 +609,7 @@ class Input {
     if (this.view.inBody(e.clientX, e.clientY)) return this.editCurrent();
     const grip = this.view.gripAt(e.clientX, e.clientY);
     if (!grip || this.mode) return;
-    // 行は、決めた高さをなくせば、文字の大きさに合う
-    if (grip.axis === 'row') this.setSizes('row', this.linesToSize(grip).map((n) => [n, null]));
-    else this.setSizes('col', this.linesToSize(grip).map((n) => [n, this.view.fitWidth(n)]).filter(([, width]) => width));
-    this.refresh();
+    this.fitLines(grip.axis, this.linesToSize(grip));
   }
 
   onDrag(e) {
@@ -972,13 +969,15 @@ class Input {
     this.fill({ source, range: { ...source, bottom: fillEnd(this.sheet, source) } });
   }
 
-  /** 選んだ範囲の1行目（1列目）を、残りへ写す。1行だけなら、すぐ上の行を写す。フィルターで隠れた行は、ないものとする @param {'row'|'col'} axis */
-  fillByKey(axis) {
-    const [low, high] = axis === 'row' ? ['top', 'bottom'] : ['left', 'right'];
+  /** 選んだ範囲の1行目（1列目）を、残りへ写す。1行だけなら、すぐ上の行を写す。isBack なら、反対の端から。フィルターで隠れた行は、ないものとする @param {'row'|'col'} axis */
+  fillByKey(axis, isBack = false) {
+    const ends = axis === 'row' ? ['top', 'bottom'] : ['left', 'right'];
+    const [low, high] = isBack ? ends.toReversed() : ends;
+    const step = isBack ? 1 : -1;
     const range = this.selection.range();
-    let before = range[low] - 1;
-    while (axis === 'row' && this.sheet.rowInfo.filtered.has(before)) before--;
-    if (range[low] === range[high] && before >= 0) this.fillFrom({ ...range, [low]: before }, low, high, range);
+    let before = range[low] + step;
+    while (axis === 'row' && this.sheet.rowInfo.filtered.has(before)) before += step;
+    if (range[low] === range[high] && before >= 0 && before < this.sheet.linesOf(axis).count) this.fillFrom({ ...range, [low]: before }, low, high, range);
     else this.fillFrom(range, low, high, range);
   }
 
@@ -986,6 +985,17 @@ class Input {
   fillFrom(range, low, high, selected) {
     this.fill({ source: { ...range, [high]: range[low] }, range, series: false });
     this.selection.select(selected);
+  }
+
+  /** となりの列に合わせて続ける項目は、続く先があるときだけ出す */
+  openExtend(x, y) {
+    const source = this.selection.range();
+    const end = fillEnd(this.sheet, source);
+    const copies = [['下', 'row'], ['右', 'col'], ['上', 'row', true], ['左', 'col', true]];
+    this.menu.open('フィル', [
+      ...copies.map(([to, axis, isBack]) => ({ label: `${to}へ写す`, run: () => this.fillByKey(axis, isBack) })),
+      ...(end > source.bottom ? [{ label: `${end + 1}行目まで続ける（となりの列に合わせる）`, run: () => this.fillDown() }] : []),
+    ], x, y, 0);
   }
 
   // ---- 行の高さと列の幅 ----
@@ -1026,6 +1036,36 @@ class Input {
 
   setSizes(axis, sizes) {
     this.history.run({ name: axis === 'row' ? 'setRowInfo' : 'setColInfo', sheet: this.sheet.id, sizes });
+  }
+
+  /** 中身に合う大きさにする @param {'row'|'col'} axis @param {number[]} lines */
+  fitLines(axis, lines) {
+    // 行は、決めた高さをなくせば、文字の大きさに合う
+    this.setSizes(axis, axis === 'row' ? lines.map((n) => [n, null]) : lines.map((n) => [n, this.view.fitWidth(n)]).filter(([, width]) => width));
+    this.refresh();
+  }
+
+  openLineSize(x, y) {
+    const items = [['row', '行の高さ'], ['col', '列の幅']].flatMap(([axis, name]) => {
+      const { at, count } = this.selectedLines(axis);
+      const lines = this.sheet.linesOf(axis).shownIn(at, at + count - 1);
+      return [
+        { label: `${name}…`, run: () => this.typeSize(axis, name, lines) },
+        { label: `${name}を中身に合わせる`, run: () => this.fitLines(axis, lines) },
+      ];
+    });
+    this.menu.open('高さと幅', items, x, y, 0);
+  }
+
+  /** 大きさを数で決める @param {'row'|'col'} axis @param {number[]} lines */
+  async typeSize(axis, name, lines) {
+    const now = this.sheet.linesOf(axis).sizeOf(this.selection.active[axis]);
+    const sizeOf = ({ size }) => Number(toHalf(size.trim()) || NaN);
+    const check = (values) => (Number.isInteger(sizeOf(values)) && sizeOf(values) >= MIN_SIZE && sizeOf(values) <= MAX_SIZE ? null : `${MIN_SIZE}から${MAX_SIZE}までの、小数のない数を入れてください。`);
+    const answer = await this.notice.form(name, [{ name: 'size', label: 'ピクセル', value: String(now) }], '決める', check);
+    if (!answer) return;
+    this.setSizes(axis, lines.map((n) => [n, sizeOf(answer)]));
+    this.refresh();
   }
 
   // ---- 行と列の追加と削除 ----
@@ -1202,8 +1242,11 @@ class Input {
     if (tool === 'save') return this.save();
     if (tool === 'motion') return this.view.motion.toggle();
     if (tool === 'tree') return this.tree.toggle();
+    if (tool === 'sum' && this.mode && this.typeSum()) return;
     if (!this.commit()) return;
     if (tool === 'report') return this.showReport();
+    if (tool === 'copy' || tool === 'cut') return this.copyByTool(tool === 'cut');
+    if (tool === 'paste') return this.pasteByTool();
     if (tool === 'undo' || tool === 'redo') {
       this.show(this.history[tool]());
       return this.refresh();
@@ -1231,12 +1274,18 @@ class Input {
     else if (tool === 'text') this.openText(style, x, y);
     else if (tool === 'size') this.openSize(style, x, y);
     else if (tool === 'valign') this.openValign(style, x, y);
+    else if (tool === 'larger' || tool === 'smaller') this.setStyle({ fontSize: steppedPoint(style.fontSize, tool === 'larger' ? 1 : -1) });
+    else if (['yen', 'percent', 'comma'].includes(tool)) this.setStyle({ format: FORMATS[tool] });
     else if (tool === 'less' || tool === 'more') this.setStyle({ format: shiftDigits(style.format, this.sheet.get(row, col), tool === 'more' ? 1 : -1) });
     else if (ALIGNS.includes(tool)) this.setStyle({ align: style.align === tool ? null : tool });
     else if (VALIGNS.some((each) => each.tool === tool)) this.setStyle({ valign: VALIGNS.find((each) => each.tool === tool && each.value !== style.valign)?.value ?? null });
     else if (tool === 'lines') this.openLines(x, y);
     else if (tool === 'insert') this.openInsert(x, y);
     else if (tool === 'delete') this.openDelete(x, y);
+    else if (tool === 'lineSize') this.openLineSize(x, y);
+    else if (tool === 'sum') this.sum();
+    else if (tool === 'extend') this.openExtend(x, y);
+    else if (tool === 'clear') this.openClear(x, y);
     else if (tool === 'sort') this.openSort(x, y);
     else if (tool === 'ascending' || tool === 'descending') this.sortBy(this.sortTarget(), tool === 'descending');
     else if (tool === 'toggleFilter') this.toggleFilter();
@@ -1252,6 +1301,77 @@ class Input {
       this.openTool = tool;
       this.menu.open(name, items, x, y, items.findIndex(({ checked }) => checked));
     }
+  }
+
+  // ---- オートSUM ----
+
+  /** 1つのセルなら、式を見せて、確かめてから確定してもらう。何個も選んでいれば、すぐに入れる（どちらも本家と同じ） */
+  sum() {
+    const { sheet, selection } = this;
+    const { row, col } = selection.active;
+    if (selection.isSingle) {
+      const range = sumRange(sheet, row, col);
+      const text = sumText(range);
+      this.editor.value = this.bar.value = text;
+      this.startText = null; // 直さなくても、確定すれば入る
+      this.begin('edit');
+      this.summing = { text, range };
+      // 範囲が違えば、そのまま打つか、選び直せるように
+      this.editor.setSelectionRange('=SUM('.length, text.length - 1);
+      return this.refresh();
+    }
+    const range = selection.range();
+    const plan = sumPlan(sheet, range);
+    const taken = plan.find((place) => isFilled(sheet, place.row, place.col));
+    if (!plan.length || taken) {
+      alert(taken ? `合計を入れる ${placeText([taken.row, taken.col])} に、もう中身があります。合計を入れたいセルを選んでください。` : '足す数が見つかりません。数か、そのすぐ下か右のセルを選んでください。');
+      return;
+    }
+    this.setCells(plan.map((place) => [place.row, place.col, enterCell(sheet, place.row, place.col, sumText(place.range))]));
+    if (!isWholeCols(range) && !isWholeRows(range)) selection.select(boundsOf([range, ...plan.map((place) => ({ top: place.row, left: place.col, bottom: place.row, right: place.col }))]));
+    this.refresh();
+  }
+
+  /** 打っている途中のオートSUM。見せた式のままなら確定し、ほかの式なら、打つ所に SUM() を足す @returns {boolean} 済んだか。式でなければ、確定してから始める */
+  typeSum() {
+    const { field } = this;
+    if (this.summing?.text === field.value) {
+      this.commit();
+      return true;
+    }
+    if (!/^[=＝]/.test(field.value)) return false;
+    field.setRangeText('SUM()', field.selectionStart, field.selectionEnd, 'end');
+    field.setSelectionRange(field.selectionEnd - 1, field.selectionEnd - 1);
+    field.dispatchEvent(new Event('input'));
+    return true;
+  }
+
+  // ---- クリア ----
+
+  /** フィルターで隠れた行は、消さない */
+  clearContents() {
+    const { sheet } = this;
+    this.setCells([...sheet.cellsIn(this.selection.range())].filter(([row]) => !sheet.rowInfo.filtered.has(row)).map(([row, col, cell]) => [row, col, withStyle(null, cell.style)]));
+  }
+
+  /** 隠れた行の扱いは、setStyle と同じ */
+  clearStyles() {
+    const range = this.selection.range();
+    for (const part of isWholeCols(range) ? [range] : shownRanges(this.sheet, range)) this.history.run({ name: 'clearStyles', sheet: this.sheet.id, range: part });
+  }
+
+  openClear(x, y) {
+    const clear = (...parts) => () => {
+      this.history.begin();
+      for (const part of parts) this[part]();
+      this.history.end();
+      this.refresh();
+    };
+    this.menu.open('クリア', [
+      { label: '全部', run: clear('clearContents', 'clearStyles') },
+      { label: '書式だけ（色、罫線、結合など）', run: clear('clearStyles') },
+      { label: '中身だけ', run: clear('clearContents') },
+    ], x, y, 0);
   }
 
   /** 文字の大きさと、斜体、下線、折り返し、上下の寄せ @param {Style} style 入力するセルの、いまの書式 */
@@ -1634,25 +1754,68 @@ class Input {
   onCopy(e, cut) {
     if (this.mode) return;
     e.preventDefault();
-    if (this.view.pickedFloat) return; // 浮かぶもののコピーは、まだない。後ろのセルを写すと、気づかない
+    const text = this.take(cut);
+    if (text !== null) e.clipboardData.setData('text/plain', text);
+  }
+
+  /** 選んだ範囲を覚える @param {boolean} cut @returns {string|null} ほかのソフトにも渡す文字。写せなければ null */
+  take(cut) {
+    if (this.view.pickedFloat) return null; // 浮かぶもののコピーは、まだない。後ろのセルを写すと、気づかない
     const range = this.selection.range();
     const problem = cut ? cutProblem(this.sheet, range) : null;
     if (problem) {
       alert(problem);
-      return;
+      return null;
     }
     const block = copyBlock(this.sheet, range);
     const text = blockToText(this.sheet, range);
-    e.clipboardData.setData('text/plain', text);
     this.clip = { text, block, sheet: this.sheet, range, cut, version: this.history.version };
     this.refresh();
+    return text;
+  }
+
+  /** ボタンからのコピーと切り取り。ブラウザが断ったら、キーを案内する */
+  async copyByTool(cut) {
+    const text = this.take(cut);
+    if (text === null) return;
+    const { clip } = this;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      if (this.clip === clip) this.clip = null; // 写せていないのに、破線を残さない
+      this.refresh();
+      this.guideKey(cut ? '切り取り' : 'コピー', cut ? 'X' : 'C');
+    }
+  }
+
+  /** ボタンからの貼り付け。読んでよいかは、ブラウザが本人に聞く */
+  async pasteByTool() {
+    const { sheet } = this;
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      return this.guideKey('貼り付け', 'V');
+    }
+    if (this.mode || this.notice.isOpen || this.sheet !== sheet) return; // 待っている間に、ほかのことを始めた
+    if (text) this.paste(text);
+    else alert('貼り付けられる文字がありません。');
+  }
+
+  guideKey(name, key) {
+    if (!this.notice.isOpen) this.notice.say(`ボタンでは${name}ができませんでした`, `ブラウザが、ボタンからのクリップボードの利用を許していません。${IS_MAC ? 'Cmd' : 'Ctrl'} + ${key} なら、${name}ができます。`);
   }
 
   onPaste(e) {
     if (this.mode) return;
     e.preventDefault();
+    this.paste(e.clipboardData.getData('text/plain'));
+  }
+
+  /** @param {string} source クリップボードの文字 */
+  paste(source) {
     this.pick(null);
-    const text = normalizeNewlines(e.clipboardData.getData('text/plain'));
+    const text = normalizeNewlines(source);
     // 中身が自分のコピーと同じなら、セルをそのまま使う。違えば、ほかのソフトの文字として読む
     const own = this.clip && normalizeNewlines(this.clip.text) === text ? this.clip : null;
     const block = own ? own.block : textToBlock(text);
@@ -1711,6 +1874,7 @@ class Input {
     tools.enable('showAll', narrowed || hides, '絞り込んでいません');
     tools.enable('refilter', narrowed, '絞り込んでいません');
     tools.enable('design', float, 'グラフか図形を選ぶと使えます');
+    for (const tool of ['copy', 'cut']) tools.enable(tool, !float, 'グラフと図形は、まだ写せません');
   }
 
   /** 次のコマで1回だけ描く */
@@ -1732,7 +1896,8 @@ class Input {
     this.view.layout();
     this.place();
     const { clip } = this;
-    this.view.copied = clip && clip.sheet === this.sheet && clip.version === this.history.version ? clip.range : null;
+    const summed = this.summing?.text === this.field.value ? this.summing?.range : null; // 確かめてもらう間は、足す範囲を囲む
+    this.view.copied = summed ?? (clip && clip.sheet === this.sheet && clip.version === this.history.version ? clip.range : null);
     // 動いている途中で表が変わったら、残りは見せない
     if (this.ripple?.version !== this.history.version) this.ripple = null;
     this.view.ripple = this.ripple;

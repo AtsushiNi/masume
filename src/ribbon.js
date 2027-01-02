@@ -62,11 +62,11 @@ const RIBBON = [
   {
     name: 'ホーム',
     groups: [
-      { name: 'クリップボード', parts: [bigItem('貼', '貼り付け'), [[namedItem('切', '切り取り')], [namedItem('写', 'コピー')], [namedItem('刷', '書式のコピー')]]] },
+      { name: 'クリップボード', parts: [bigItem('貼', '貼り付け', 'paste', { key: 'V' }), [[namedItem('切', '切り取り', 'cut', { key: 'X' })], [namedItem('写', 'コピー', 'copy', { key: 'C' })], [namedItem('刷', '書式のコピー')]]] },
       {
         name: 'フォント',
         parts: [[
-          [pickItem('游ゴシック', '文字の種類', undefined, { width: 100 }), pickItem('11', '文字の大きさ', 'size', { width: 54 }), iconItem('大', '大きくする'), iconItem('小', '小さくする')],
+          [pickItem('游ゴシック', '文字の種類', undefined, { width: 100 }), pickItem('11', '文字の大きさ', 'size', { width: 54 }), iconItem('大', '大きくする', 'larger'), iconItem('小', '小さくする', 'smaller')],
           [
             iconItem('太', '太字', 'bold', { ...TOGGLE, key: 'B' }), iconItem('斜', '斜体', 'italic', { ...TOGGLE, key: 'I' }), iconItem('下', '下線', 'underline', { ...TOGGLE, key: 'U' }),
             iconItem('grid', '罫線', 'lines', { ...MORE, bar: true }), iconItem('塗', '塗りつぶしの色', 'fill', { ...MORE, bar: true }), iconItem('字', '文字の色', 'color', { ...MORE, bar: true }), iconItem('仮', 'ふりがな', undefined, MORE),
@@ -84,15 +84,15 @@ const RIBBON = [
         name: '数値',
         parts: [[
           [pickItem('標準', '表示形式', 'format', { width: 136 })],
-          [iconItem('円', '通貨'), iconItem('％', 'パーセント'), iconItem('，', '桁区切り'), iconItem('.00', '小数の桁を増やす', 'more'), iconItem('.0', '小数の桁を減らす', 'less')],
+          [iconItem('円', '通貨', 'yen', { key: 'Shift + 4' }), iconItem('％', 'パーセント', 'percent', { key: 'Shift + 5' }), iconItem('，', '桁区切り', 'comma', { key: 'Shift + 1' }), iconItem('.00', '小数の桁を増やす', 'more'), iconItem('.0', '小数の桁を減らす', 'less')],
         ]],
       },
       { name: 'スタイル', parts: [bigItem('条', '条件付き\n書式', 'rules', MORE), bigItem('表', 'テーブルの\n書式', undefined, MORE), bigItem('型', 'セルの\nスタイル', undefined, MORE)] },
-      { name: 'セル', parts: [[[namedItem('挿', '挿入', 'insert', MORE)], [namedItem('削', '削除', 'delete', MORE)], [namedItem('幅', '高さと幅', undefined, MORE)]]] },
+      { name: 'セル', parts: [[[namedItem('挿', '挿入', 'insert', MORE)], [namedItem('削', '削除', 'delete', MORE)], [namedItem('幅', '高さと幅', 'lineSize', MORE)]]] },
       {
         name: '編集',
         parts: [
-          [[namedItem('計', 'オートSUM')], [namedItem('続', 'フィル', undefined, MORE)], [namedItem('消', 'クリア', undefined, MORE)]],
+          [[namedItem('計', 'オートSUM', 'sum')], [namedItem('続', 'フィル', 'extend', MORE)], [namedItem('消', 'クリア', 'clear', MORE)]],
           bigItem('並', '並べ替えと\nフィルター', 'sort', MORE), FIND,
         ],
       },
@@ -111,7 +111,7 @@ const RIBBON = [
       {
         name: '関数ライブラリ',
         parts: [
-          bigItem('関', '関数の\n挿入'), bigItem('計', 'オート\nSUM'),
+          bigItem('関', '関数の\n挿入'), bigItem('計', 'オート\nSUM', 'sum'),
           ...[['財', '財務'], ['論', '論理'], ['文', '文字列'], ['日', '日付'], ['探', '検索と\n行列'], ['数', '数学']].map(([face, name]) => bigItem(face, name, undefined, MORE)),
         ],
       },

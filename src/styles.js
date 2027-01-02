@@ -17,6 +17,16 @@ const MAX_POINT = 409; // 本家と同じ
 /** 選べる大きさ。本家の一覧と同じ */
 const FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
+/** 1段大きいか、小さい大きさ。一覧の外では、大きいほうは10、小さいほうは1ずつ（本家と同じ） @param {number|null} fontSize @param {1|-1} step */
+function steppedPoint(fontSize, step) {
+  const now = fontSize ?? NORMAL_POINT;
+  const [least, most] = [FONT_SIZES[0], FONT_SIZES.at(-1)];
+  if (step > 0 ? now < least : now <= least) return Math.max(1, step > 0 ? Math.floor(now) + 1 : Math.ceil(now) - 1);
+  if (step > 0 && now >= most) return Math.min(MAX_POINT, (Math.floor(now / 10) + 1) * 10);
+  if (step < 0 && now > most) return Math.max(most, (Math.ceil(now / 10) - 1) * 10);
+  return step > 0 ? FONT_SIZES.find((size) => size > now) : FONT_SIZES.findLast((size) => size < now);
+}
+
 /** 画面での文字の大きさ。ピクセル @param {number|null} fontSize */
 const fontPixel = (fontSize) => ((fontSize ?? NORMAL_POINT) * NORMAL_PIXEL) / NORMAL_POINT;
 

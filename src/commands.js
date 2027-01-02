@@ -45,6 +45,14 @@ const COMMANDS = {
     return COMMANDS.setCells(book, { sheet: id, ...restyle(book.sheet(id), range, book.styles.changer(style)) });
   },
 
+  /** 範囲の書式を、ふつうに戻す。中身は残る。結合と条件付き書式も、書式としてなくす（本家と同じ） */
+  clearStyles(book, { sheet: id, range }) {
+    if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');
+    const sheet = book.sheet(id);
+    const remove = sheet.merges.touching(range).filter((merge) => contains(range, merge));
+    return COMMANDS.changeMerges(book, { sheet: id, remove, add: [], ...restyle(sheet, range, () => 0), rules: clearedRules(sheet, range) });
+  },
+
   /** 範囲に罫線を引く。lines は、変える辺だけ。例：{ bottom: 'double', across: null }。隣のセルが持つ、同じ所の線も替わる @param {{ sheet: number, range: Range, lines: RangeLines }} command */
   setLines(book, { sheet: id, range, lines }) {
     if (!inTable(range.top, range.left) || !inTable(range.bottom, range.right)) throw new RangeError('表の外です');

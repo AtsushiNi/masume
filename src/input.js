@@ -144,6 +144,8 @@ class Input {
     finder.opening = (part) => this.openFind(part);
     finder.changed = () => this.countFound();
     finder.on = { next: () => this.findNext(1), back: () => this.findNext(-1), one: () => this.replaceOne(), every: () => this.replaceAll(), close: () => this.closeFind() };
+    tools.enable('report', false, '入らなかったものは、ありません');
+    tree.changed = () => tools.press('tree', tree.isOpen);
     seasons.changed = motion.changed = () => this.refresh();
     editor.addEventListener('compositionstart', () => this.begin('type'));
     editor.addEventListener('compositionend', () => {
@@ -420,7 +422,7 @@ class Input {
     this.showBook(opened.book, file.name, opened.book.sheets[opened.first]);
     this.opened = opened;
     this.report = reportOf(opened);
-    this.tools.enable('report', this.report.length > 0);
+    this.tools.enable('report', this.report.length > 0, '入らなかったものは、ありません');
     if (this.report.length) this.showReport();
   }
 
@@ -691,8 +693,18 @@ class Input {
   /** 足すものを選ぶ */
   openAdding(x, y) {
     this.pick(null);
-    const shapes = Object.entries(SHAPES).map(([kind, { label }]) => ({ label, picture: designPicture('fude', { kind }), run: () => this.addShape(kind) }));
-    this.menu.open('グラフと図形を足す', [...this.chartItems(null, x, y), ...shapes], x, y, 0);
+    this.menu.open('グラフと図形を足す', [...this.chartItems(null, x, y), ...this.newShapes()], x, y, 0);
+  }
+
+  /** 図形を足す。図形を選んでいれば、その設定も */
+  openShapes(x, y) {
+    const { pickedFloat } = this.view;
+    const own = pickedFloat && pickedFloat.kind !== 'chart' ? this.shapeItems(pickedFloat, x, y) : [];
+    this.menu.open('図形', [...own, ...this.newShapes()], x, y, 0);
+  }
+
+  newShapes() {
+    return Object.entries(SHAPES).map(([kind, { label }]) => ({ label, picture: designPicture('fude', { kind }), run: () => this.addShape(kind) }));
   }
 
   /** 種類ごとの設定の項目 @param {Float} float */
@@ -754,8 +766,8 @@ class Input {
     ];
   }
 
-  /** デザインを、小さな絵から選ぶ @param {Float} float */
-  openDesigns(float, x, y) {
+  /** デザインを、小さな絵から選ぶ @param {Float} float @param {object[]} [more] 下に足す項目 */
+  openDesigns(float, x, y, more = []) {
     const now = designOf(float);
     const names = Object.keys(DESIGNS);
     const choose = (design) => {
@@ -763,7 +775,7 @@ class Input {
       if (float.kind === 'chart') this.view.introduce(float.id);
       this.changeFloat({ id: float.id, design });
     };
-    this.menu.open('デザイン', names.map((name) => ({ label: DESIGNS[name], picture: designPicture(name, float), checked: name === now, run: () => choose(name) })), x, y, names.indexOf(now));
+    this.menu.open('デザイン', [...names.map((name) => ({ label: DESIGNS[name], picture: designPicture(name, float), checked: name === now, run: () => choose(name) })), ...more], x, y, names.indexOf(now));
   }
 
   /** 題と、読む所を直す。題を空にすると、見出しから作る題に戻る @param {Chart} chart */
@@ -1180,10 +1192,22 @@ class Input {
     if (tool === 'open') return this.door.pick();
     if (tool === 'save') return this.save();
     if (tool === 'motion') return this.view.motion.toggle();
+    if (tool === 'tree') return this.tree.toggle();
     if (!this.commit()) return;
     if (tool === 'report') return this.showReport();
+    if (tool === 'undo' || tool === 'redo') {
+      this.show(this.history[tool]());
+      return this.refresh();
+    }
     if (tool === 'chart') return this.openFigures(x, y);
     const { pickedFloat } = this.view;
+    if (tool === 'shapes') return this.openShapes(x, y);
+    if (tool === 'design') {
+      if (!pickedFloat) return;
+      const more = pickedFloat.kind === 'chart' ? [{ label: '題と範囲…', run: () => this.editChart(pickedFloat) }] : [];
+      return this.openDesigns(pickedFloat, x, y, more);
+    }
+    if (Object.hasOwn(CHART_TYPES, tool)) return pickedFloat?.kind === 'chart' ? this.changeChartType(pickedFloat, tool) : this.addChart(tool);
     if (pickedFloat && pickedFloat.kind !== 'chart' && (tool === 'lines' || (tool === 'fill' && !isLineShape(pickedFloat)))) {
       this.openTool = tool;
       return this.openShapeColors(pickedFloat, tool === 'fill' ? 'fill' : 'stroke', x, y);
@@ -1205,6 +1229,10 @@ class Input {
     else if (tool === 'insert') this.openInsert(x, y);
     else if (tool === 'delete') this.openDelete(x, y);
     else if (tool === 'sort') this.openSort(x, y);
+    else if (tool === 'ascending' || tool === 'descending') this.sortBy(this.sortTarget(), tool === 'descending');
+    else if (tool === 'toggleFilter') this.toggleFilter();
+    else if (tool === 'showAll') this.refilter([]);
+    else if (tool === 'refilter') this.refilter(this.sheet.filter.columns);
     else if (tool === 'filter') this.openFilter(col, x, y);
     else if (tool === 'rules') this.openRules(x, y);
     else if (tool === 'freeze') this.openFreeze(x, y);
@@ -1309,6 +1337,24 @@ class Input {
 
   /** 並べ替えのメニュー。並べる範囲と基準の列を、文で見せてから選ばせる @param {boolean} [hasHeader] 1行目を動かさないか。なければ、表の形から決める */
   openSort(x, y, hasHeader) {
+    const target = this.sortTarget(hasHeader);
+    if (!target) return;
+    const { sheet } = this;
+    const { top, body, col, keeps } = target;
+    const place = `${placeText([body.top, body.left])}:${placeText([body.bottom, body.right])}`;
+    const title = keeps ? sheet.textAt(top, col).trim() : '';
+    const key = title ? `「${shortText(title, 12)}」` : `${colName(col)}列`;
+    this.openTool = 'sort';
+    this.menu.open('並べ替え', [
+      { label: `${place} を、${key}の昇順（小さい順）`, run: () => this.sortBy(target, false) },
+      { label: `${place} を、${key}の降順（大きい順）`, run: () => this.sortBy(target, true) },
+      { label: `${top + 1}行目は見出し（動かさない）`, checked: keeps, run: () => this.openSort(x, y, !keeps) },
+      { label: 'フィルター（見出しの印から絞る）', checked: sheet.filter !== null, run: () => this.toggleFilter() },
+    ], x, y, 0);
+  }
+
+  /** 並べる範囲（body）と基準の列。並べられなければ、理由を出して null @param {boolean} [hasHeader] */
+  sortTarget(hasHeader) {
     const { sheet } = this;
     const plan = sortPlan(sheet, this.selection.range(), this.selection.active);
     const { range, col } = plan;
@@ -1316,23 +1362,16 @@ class Input {
     const problem = sortProblem(sheet, range, keeps);
     if (problem) {
       alert(problem);
-      return;
+      return null;
     }
-    const body = { ...range, top: range.top + (keeps ? 1 : 0) };
-    const place = `${placeText([body.top, body.left])}:${placeText([body.bottom, body.right])}`;
-    const title = keeps ? sheet.textAt(range.top, col).trim() : '';
-    const key = title ? `「${shortText(title, 12)}」` : `${colName(col)}列`;
-    const sort = (descending) => () => {
-      this.history.run({ name: 'sortRows', sheet: sheet.id, range: body, col, descending });
-      this.refresh();
-    };
-    this.openTool = 'sort';
-    this.menu.open('並べ替え', [
-      { label: `${place} を、${key}の昇順（小さい順）`, run: sort(false) },
-      { label: `${place} を、${key}の降順（大きい順）`, run: sort(true) },
-      { label: `${range.top + 1}行目は見出し（動かさない）`, checked: keeps, run: () => this.openSort(x, y, !keeps) },
-      { label: 'フィルター（見出しの印から絞る）', checked: sheet.filter !== null, run: () => this.toggleFilter() },
-    ], x, y, 0);
+    return { top: range.top, body: { ...range, top: range.top + (keeps ? 1 : 0) }, col, keeps };
+  }
+
+  /** @param {{ body: Range, col: number }|null} target sortTarget の答え */
+  sortBy(target, descending) {
+    if (!target) return;
+    this.history.run({ name: 'sortRows', sheet: this.sheet.id, range: target.body, col: target.col, descending });
+    this.refresh();
   }
 
   // ---- フィルター ----
@@ -1348,6 +1387,12 @@ class Input {
       return;
     }
     this.setFilter({ range, columns: [] });
+  }
+
+  /** 書き足した行も範囲へ入れて、絞り直す @param {readonly FilterColumn[]} columns */
+  refilter(columns) {
+    const { sheet } = this;
+    this.setFilter({ range: grownRange(sheet, sheet.filter.range), columns });
   }
 
   /** @param {Filter|{ range: Range, columns: FilterColumn[] }|null} filter */
@@ -1384,7 +1429,7 @@ class Input {
     const own = columns.find((column) => column.col === col);
     const rest = columns.filter((column) => column !== own);
     // 書き足した行も、絞る前に範囲へ入れる
-    const narrow = (next) => this.setFilter({ range: grownRange(sheet, range), columns: next });
+    const narrow = (next) => this.refilter(next);
     const body = { ...range, top: range.top + 1 };
     const sort = (descending) => () => {
       const problem = sortProblem(sheet, body);
@@ -1639,8 +1684,24 @@ class Input {
     this.shown = { scrollLeft, scrollTop };
     this.scenery.follow(scrollTop);
     this.tell();
+    this.showTools();
     this.place();
     this.paintNext();
+  }
+
+  /** 道具のうち、選んだセルの書式のほかで変わるもの。スクロールのたびに呼ばれるので、変わったときだけ直す */
+  showTools() {
+    const { tools, history, sheet, view } = this;
+    const now = [history.undos.length > 0, history.redos.length > 0, sheet.filter !== null, Boolean(sheet.filter?.columns.length), Boolean(sheet.filter?.rows.length), Boolean(view.pickedFloat)];
+    if (String(now) === this.shownTools) return;
+    this.shownTools = String(now);
+    const [undo, redo, filter, narrowed, hides, float] = now;
+    tools.enable('undo', undo, '戻すものがありません');
+    tools.enable('redo', redo, 'やり直すものがありません');
+    tools.press('toggleFilter', filter);
+    tools.enable('showAll', narrowed || hides, '絞り込んでいません');
+    tools.enable('refilter', narrowed, '絞り込んでいません');
+    tools.enable('design', float, 'グラフか図形を選ぶと使えます');
   }
 
   /** 次のコマで1回だけ描く */

@@ -73,6 +73,7 @@
 - 37-25 済。「縮めて表示」は書式の `shrink`。大きさを決めるのは `shrunkPoint`（`styles.js`、画面に触らない）、描くときに当てはめるのは `View.shrunkStyle`。入り切りは「大」のメニューと、Ctrl/Cmd + 1
 - 37-26 済。縦書きは書式の `vertical`。行の分け方、文字の向き、行の高さは `vertical.js`（画面に触らない）、描くのは `View.drawVertical`。本人の合格のあとに足したもので、`main` にはまだ入っていない
 - 44-1 済。道具の並びは `RIBBON`（`ribbon.js`、画面に触らない）に書き、`Toolbar`（`view.js`）がボタンにする。`tool` のない項目は、自動で灰色になり「ますめにはありません」と出る。機能を作ったら、`tool` の名前を書いて `Input.useTool` に足すだけでつながる。同じ道具が、いくつかのタブにあってよい（`tools.buttons.get(名前)` は配列）。押した印は `tools.press`、使えるかは `tools.enable`。灰色は `aria-disabled` で、`disabled` は使わない（押すと入力欄からフォーカスが外れるため）。窓が狭いときは `Toolbar.fit` が枠を詰める
+- 44-2 済。タブは7つ。「元に戻す」「やり直す」は `QUICK`。選んだセルの書式のほかで変わる道具（戻せるか、絞っているか、図形を選んでいるか）は、`Input.showTools` がまとめて直す。並べ替えは `sortTarget`（範囲と列、だめなら理由）と `sortBy`、絞り直しは `refilter`。「ますめ語」の4つは `later: true` で灰色。動くようにするときは、`tool` を書いて `later` を外す
 - エラーのセルを選ぶと説明が出る。式のセルを選ぶと、画面の下の角に「式の木」のパネルが出る。中身は `inspectFormula`、`explainError`、`layoutTree`（`explain.js`）、描くのは `TreePanel`（`view.js`）
 - 答えは LibreOffice と比べた。わざと違えたものは `SPEC.md` の仮決めにあり、Web版のExcelで確かめるとよい
 - 残した版は `releases/`（1、7、12、18、24、30、37日目）

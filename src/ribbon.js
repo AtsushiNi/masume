@@ -5,7 +5,8 @@
  * face は絵。PICTURES の名前か、そのまま出す文字。name の改行は、そこで折る
  * tool は押したときの道具の名前（Input.useTool）。なければ「ますめにはありません」と出して、灰色にする
  * more は、押すとメニューが開くか。toggle は、押した印が付くか。bar は、絵の下に色を見せるか。key は Ctrl / Cmd と押すキー
- * @typedef {{ kind: 'big'|'named'|'icon'|'pick', face: string, name: string, tool?: string, season?: string, more?: boolean, toggle?: boolean, bar?: boolean, key?: string, width?: number }} RibbonItem
+ * later は、これから作るものか。灰色で「まだ動きません」と出す
+ * @typedef {{ kind: 'big'|'named'|'icon'|'pick', face: string, name: string, tool?: string, season?: string, more?: boolean, toggle?: boolean, bar?: boolean, key?: string, width?: number, later?: boolean }} RibbonItem
  * parts の中の配列は、縦に積む段。その中の配列が、1段に並ぶボタン
  * @typedef {{ name: string, parts: (RibbonItem|RibbonItem[][])[] }} RibbonGroup
  */
@@ -24,6 +25,16 @@ const PICTURES = {
   merge: 'M3 4h14v12H3zM3 10h3m11 0h-3M6 8l2 2-2 2M14 8l-2 2 2 2',
   grid: 'M3 3h14v14H3zM10 3v14M3 10h14',
   shapes: 'M3 3h8v8H3zM13 8a4.5 4.5 0 11-4.5 5',
+  undo: 'M8 4L4 8l4 4M4 8h8a4 4 0 010 8H8',
+  redo: 'M12 4l4 4-4 4M16 8H8a4 4 0 000 8h4',
+  bars: 'M3 17h14M5.5 17V9M10 17V4M14.5 17v-6',
+  polyline: 'M3 15l4-6 4 3 6-8',
+  pie: 'M10 3a7 7 0 107 7h-7zM13 2.5A6 6 0 0117.5 7H13z',
+  up: 'M6 16V4m-3 3l3-3 3 3M12 6h5l-5 8h5',
+  down: 'M6 4v12m-3-3l3 3 3-3M12 6h5l-5 8h5',
+  funnel: 'M3 4h14l-5.5 7v6l-3-2v-4z',
+  freeze: 'M3 3h14v14H3zM3 7h14M7 3v14',
+  tree: 'M10 4v4M10 8L5 12M10 8l5 4M5 12v4M15 12v4',
 };
 
 const itemOf = (kind) => (face, name, tool, more = {}) => ({ kind, face, name, tool, ...more });
@@ -33,8 +44,13 @@ const iconItem = itemOf('icon');
 const pickItem = itemOf('pick');
 const MORE = { more: true };
 const TOGGLE = { toggle: true };
+const LATER = { later: true };
+const FIND = bigItem('探', '検索と\n置き換え', 'find', { key: 'F' });
 
-/** @type {{ name: string, groups: RibbonGroup[] }[]} */
+/** タブの左に、いつも出ているもの */
+const QUICK = [iconItem('undo', '元に戻す', 'undo', { key: 'Z' }), iconItem('redo', 'やり直す', 'redo', { key: 'Shift + Z' })];
+
+/** isSeal は、朱色で見せるタブか @type {{ name: string, isSeal?: boolean, groups: RibbonGroup[] }[]} */
 const RIBBON = [
   {
     name: 'ファイル',
@@ -77,19 +93,54 @@ const RIBBON = [
         name: '編集',
         parts: [
           [[namedItem('計', 'オートSUM')], [namedItem('続', 'フィル', undefined, MORE)], [namedItem('消', 'クリア', undefined, MORE)]],
-          bigItem('並', '並べ替えと\nフィルター', 'sort', MORE), bigItem('探', '検索と\n置き換え', 'find', { key: 'F' }),
+          bigItem('並', '並べ替えと\nフィルター', 'sort', MORE), FIND,
         ],
       },
     ],
   },
-  { name: '挿入', groups: [{ name: '図', parts: [bigItem('shapes', 'グラフと\n図形', 'chart', MORE)] }] },
+  {
+    name: '挿入',
+    groups: [
+      { name: '図', parts: [bigItem('画', '画像'), bigItem('shapes', '図形', 'shapes', MORE), bigItem('印', 'アイコン')] },
+      { name: 'グラフ', parts: [bigItem('bars', '棒', 'bar'), bigItem('polyline', '折れ線', 'line'), bigItem('pie', '円', 'pie'), bigItem('柄', 'デザイン', 'design', MORE)] },
+    ],
+  },
+  {
+    name: '数式',
+    groups: [
+      {
+        name: '関数ライブラリ',
+        parts: [
+          bigItem('関', '関数の\n挿入'), bigItem('計', 'オート\nSUM'),
+          ...[['財', '財務'], ['論', '論理'], ['文', '文字列'], ['日', '日付'], ['探', '検索と\n行列'], ['数', '数学']].map(([face, name]) => bigItem(face, name, undefined, MORE)),
+        ],
+      },
+      { name: '式を調べる', parts: [bigItem('tree', '式の木', 'tree', TOGGLE), bigItem('元', '参照元の\nトレース'), bigItem('先', '参照先の\nトレース')] },
+    ],
+  },
+  {
+    name: 'データ',
+    groups: [
+      {
+        name: '並べ替えとフィルター',
+        parts: [
+          [[iconItem('up', '昇順', 'ascending')], [iconItem('down', '降順', 'descending')]],
+          bigItem('並', '並べ替え', 'sort', MORE), bigItem('funnel', 'フィルター', 'toggleFilter', { ...TOGGLE, key: 'Shift + L' }),
+          [[namedItem('消', 'クリア', 'showAll')], [namedItem('再', '再適用', 'refilter')]],
+        ],
+      },
+      { name: '検索', parts: [FIND] },
+    ],
+  },
   {
     name: '表示',
     groups: [
+      { name: 'ウィンドウ', parts: [bigItem('freeze', '見出しの\n固定', 'freeze', MORE), bigItem('隠', '行と列を\n隠す', 'hide', MORE), bigItem('割', '分割')] },
       { name: '動き', parts: [bigItem('演', '演出', 'motion', TOGGLE)] },
       { name: '季節', parts: [['桜', '春', 'spring'], ['青楓', '夏', 'summer'], ['紅葉', '秋', 'autumn'], ['雪', '冬', 'winter']].map(([face, name, season]) => bigItem(face, name, undefined, { ...TOGGLE, season })) },
     ],
   },
+  { name: 'ますめ語', isSeal: true, groups: [{ name: 'ますめ語', parts: [bigItem('書', '新しく\n書く', undefined, LATER), bigItem('動', '動かす', undefined, LATER), bigItem('録', '操作を\n記録', undefined, LATER), bigItem('覧', '一覧', undefined, LATER)] }] },
 ];
 
 /** 枠の中のボタンを、段をほどいて並べる @param {RibbonGroup} group */
@@ -99,8 +150,8 @@ const ribbonItems = ({ parts }) => parts.flat(2);
 const isReady = ({ tool, season }) => Boolean(tool ?? season);
 
 /** 乗せたときに出る文 @param {RibbonItem} each */
-function ribbonTitle({ name, key, ...rest }) {
+function ribbonTitle({ name, key, later, ...rest }) {
   const label = name.replace('\n', '');
-  if (!isReady(rest)) return `${label}（ますめにはありません）`;
+  if (!isReady(rest)) return `${label}（${later ? 'まだ動きません' : 'ますめにはありません'}）`;
   return key ? `${label}（Ctrl / Cmd + ${key}）` : label;
 }

@@ -1143,9 +1143,9 @@ const TIGHTEN = ['セル', 'クリップボード', '配置', '編集']; // 窓�
 class Toolbar {
   constructor(element) {
     this.element = element;
-    this.tabs = RIBBON.map(({ name, groups }, i) => {
+    this.tabs = RIBBON.map(({ name, isSeal, groups }, i) => {
       const tab = document.createElement('button');
-      Object.assign(tab, { type: 'button', tabIndex: -1, id: `tab-${i}`, textContent: name });
+      Object.assign(tab, { type: 'button', tabIndex: -1, id: `tab-${i}`, textContent: name, className: isSeal ? 'seal' : '' });
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', `panel-${i}`);
       tab.addEventListener('click', () => this.open(name));
@@ -1160,9 +1160,13 @@ class Toolbar {
     list.setAttribute('role', 'tablist');
     list.setAttribute('aria-label', '道具の種類');
     list.append(...this.tabs.map(({ tab }) => tab));
-    element.replaceChildren(list, ...this.tabs.map(({ panel }) => panel));
+    const head = document.createElement('div');
+    head.className = 'head';
+    head.append(...QUICK.map(toolButton), list);
+    element.replaceChildren(head, ...this.tabs.map(({ panel }) => panel));
     /** 道具の名前ごとのボタン。同じ道具が、いくつかのタブにあってもよい @type {Map<string, HTMLButtonElement[]>} */
     this.buttons = Map.groupBy(element.querySelectorAll('[data-tool]'), (button) => button.dataset.tool);
+    this.titles = new Map([...this.buttons.values()].flat().map((button) => [button, button.title]));
     this.seasons = [...element.querySelectorAll('[data-season]')];
     this.open('ホーム');
     addEventListener('resize', () => this.fit());
@@ -1225,9 +1229,12 @@ class Toolbar {
     }
   }
 
-  /** いま使えるか。使えない間は灰色にする */
-  enable(tool, isOn) {
-    for (const button of this.buttons.get(tool)) button.setAttribute('aria-disabled', String(!isOn));
+  /** いま使えるか。使えない間は灰色にして、乗せると理由を出す @param {string} reason */
+  enable(tool, isOn, reason) {
+    for (const button of this.buttons.get(tool)) {
+      button.setAttribute('aria-disabled', String(!isOn));
+      button.title = isOn ? this.titles.get(button) : `${button.ariaLabel}（${reason}）`;
+    }
   }
 
   /** 押した印 */
@@ -2056,11 +2063,19 @@ class TreePanel {
     [this.button, this.body] = element.children;
     this.report = null;
     element.addEventListener('mousedown', (e) => e.preventDefault()); // 入力欄からフォーカスを外さない
-    this.button.addEventListener('click', () => {
-      this.body.hidden = !this.body.hidden;
-      this.button.setAttribute('aria-expanded', String(!this.body.hidden));
-      this.draw();
-    });
+    this.changed = () => {};
+    this.button.addEventListener('click', () => this.toggle());
+  }
+
+  get isOpen() {
+    return !this.body.hidden;
+  }
+
+  toggle() {
+    this.body.hidden = this.isOpen;
+    this.button.setAttribute('aria-expanded', String(this.isOpen));
+    this.draw();
+    this.changed();
   }
 
   /** @param {Report|null} report 式のセルでなければ null */

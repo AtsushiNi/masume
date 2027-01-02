@@ -271,6 +271,10 @@ class View {
       if (sheet.get(row, col) === null || (merge && merge.left !== merge.right)) continue;
       const style = lookAt(sheet, row, col);
       const value = sheet.get(row, col);
+      if (style.vertical) { // 横書きのすき間の分は、あとで足す
+        widest = Math.max(widest, verticalLines(sheet.textAt(row, col), lettersIn(style, sheet.rowInfo.sizeOf(row))).length * lineHeight(style.fontSize) - PADDING + 2);
+        continue;
+      }
       g.font = fontOf(style);
       // 折り返すセルは、いまの幅での一番長い行に合わせる。広げない
       const lines = style.wrap && typeof value === 'string' ? wrappedLines(sheet.textAt(row, col), sheet.colInfo.sizeOf(col), style) : [oneLine(sheet.textAt(row, col))];
@@ -875,6 +879,7 @@ class View {
   /** t は、にじみの進み具合。1 でくっきりする @param {Shown} shown */
   drawValue({ row, col, value, style: own, spread, t, color }) {
     const { g } = this;
+    if (own.vertical) return this.drawVertical({ row, col, value, style: own, t, color });
     const { x, y, w, h } = this.area(row, col);
     g.save();
     const style = own.shrink && !own.wrap ? this.shrunkStyle(value, own, w - PADDING) : own;
@@ -899,11 +904,7 @@ class View {
     const at = this.textAt(align, x, w);
     if (t < 1) {
       const width = Math.min(Math.max(...lines.map((line) => g.measureText(line).width)), room);
-      paintBlot(g, at + { right: -width / 2, left: width / 2, center: 0 }[align], top + Math.min(lines.length * lineH, h) / 2, t, { width, color: g.fillStyle, seed: keyOf(row, col) });
-      const clear = 1 - (1 - t) ** 2;
-      g.shadowColor = g.fillStyle;
-      g.shadowBlur = (1 - clear) * 12;
-      g.globalAlpha = 0.3 + 0.7 * clear;
+      this.blot(at + { right: -width / 2, left: width / 2, center: 0 }[align], top + Math.min(lines.length * lineH, h) / 2, t, width, keyOf(row, col));
     }
     // 会計の形では、円の記号などを左の端に、数を右の端に書く
     const parts = fill < 0 ? lines.map((line, i) => ({ line, i, side: align })) : [{ line: text.slice(0, fill), i: 0, side: 'left' }, { line: text.slice(fill), i: 0, side: 'right' }];
@@ -918,6 +919,62 @@ class View {
       const pixel = fontPixel(style.fontSize);
       g.fillRect(at - { left: 0, center: width / 2, right: width }[side], Math.round(middle + pixel * 0.5), width, Math.max(1, Math.round(pixel / 14)));
     }
+    g.restore();
+  }
+
+  /** にじみを描き、続けて書く文字を、まだくっきりさせない */
+  blot(x, y, t, width, seed) {
+    const { g } = this;
+    paintBlot(g, x, y, t, { width, color: g.fillStyle, seed });
+    const clear = 1 - (1 - t) ** 2;
+    g.shadowColor = g.fillStyle;
+    g.shadowBlur = (1 - clear) * 12;
+    g.globalAlpha = 0.3 + 0.7 * clear;
+  }
+
+  /** 縦書き。1文字ずつ下へ積む。寄せを決めていなければ、左右は真ん中 @param {Shown} shown */
+  drawVertical({ row, col, value, style, t, color }) {
+    const { g } = this;
+    const { x, y, w, h } = this.area(row, col);
+    const isNumber = typeof value === 'number';
+    const look = isNumber ? numberIn(value, style.format, () => true) : { text: toText(value), color };
+    const layout = (fontSize) => {
+      const size = { ...style, fontSize };
+      const lines = verticalLines(look.text, lettersIn(size, h));
+      return { size, lines, step: letterHeight(fontSize), wide: lineHeight(fontSize), tall: Math.max(...lines.map((line) => line.length)) * letterHeight(fontSize) };
+    };
+    const point = style.fontSize ?? NORMAL_POINT;
+    // はみ出している割合が1以下なら、入っている
+    const over = (fontSize) => (({ lines, wide, tall }) => Math.max(tall / Math.max(1, h - LINE_PAD * 2), (lines.length * fontPixel(fontSize)) / Math.max(1, w - 2)))(layout(fontSize));
+    const fitted = style.shrink && !style.wrap ? shrunkPoint(point, over, 1) ?? 1 : point;
+    const { size, lines, step, wide, tall } = layout(fitted);
+    // 途中で切れた数字は、別の数字に見えてしまう
+    if (isNumber && tall > h - LINE_PAD * 2) lines.splice(0, lines.length, Array(Math.max(1, Math.floor((h - LINE_PAD * 2) / step))).fill('#'));
+    const total = Math.max(...lines.map((line) => line.length)) * step;
+    const top = y + textTop(style.valign, h, total, step);
+    const width = lines.length * wide;
+    const right = { left: x + 1 + width, center: x + (w - 1 + width) / 2, right: x + w - 2 }[style.align ?? 'center'];
+    const pixel = fontPixel(fitted);
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w - 1, h - 1);
+    g.clip();
+    g.font = fontOf(size);
+    g.fillStyle = look.color ?? style.color ?? THEME.ink;
+    g.textAlign = 'center';
+    if (t < 1) this.blot(right - width / 2, top + Math.min(total, h) / 2, t, Math.min(Math.max(width, total), 80), keyOf(row, col));
+    lines.forEach((line, i) => line.forEach((letter, k) => {
+      const { isTurned, dx, dy } = verticalForm(letter);
+      const cx = right - (i + 0.5) * wide;
+      const cy = top + (k + 0.5) * step;
+      if (cy - step > y + h) return;
+      g.save();
+      g.translate(cx + dx * pixel, cy + dy * pixel);
+      if (isTurned) g.rotate(Math.PI / 2);
+      g.fillText(letter, 0, 0.5);
+      g.restore();
+      if (style.underline) g.fillRect(cx - pixel / 2, Math.round(cy + step / 2) - 1, pixel, 1);
+    }));
     g.restore();
   }
 

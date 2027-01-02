@@ -123,7 +123,7 @@ class Sheet {
     // 書式だけの変化では、計算し直さない
     const isNew = (old?.value ?? null) !== (cell?.value ?? null) || (old?.formula ?? null) !== (cell?.formula ?? null);
     if (isNew) this.answers.mark(this.keyOf(row, col), cell);
-    if (this.styles.hasTall && ((old?.style ?? null) !== (cell?.style ?? null) || (isNew && this.styleAt(row, col).wrap))) this.forgetHeight(row);
+    if (this.styles.hasTall && ((old?.style ?? null) !== (cell?.style ?? null) || (isNew && (({ wrap, vertical }) => wrap || vertical)(this.styleAt(row, col))))) this.forgetHeight(row);
     let line = this.rows.get(row);
     if (cell) {
       if (!line) this.rows.set(row, (line = new Map()));
@@ -153,9 +153,15 @@ class Sheet {
     const add = (col, id, cell) => {
       const style = list[id];
       const wraps = style.wrap && cell && (cell.formula || typeof cell.value === 'string');
-      if (!wraps && heightFor(style.fontSize) <= tallest) return;
+      const stands = style.vertical && cell && (cell.formula || cell.value !== null);
+      if (!wraps && !stands && heightFor(style.fontSize) <= tallest) return;
       const merge = this.merges.at(row, col);
       if (merge && merge.top !== merge.bottom) return;
+      if (stands) {
+        if (cell.formula) this.answerRows.add(row);
+        tallest = Math.max(tallest, verticalHeight(this.textAt(row, col), style.fontSize));
+        return;
+      }
       tallest = Math.max(tallest, heightFor(style.fontSize, wraps ? this.lineCount(row, col, style, merge) : 1));
     };
     if (own === null) for (const [col, { style }] of this.colInfo) if (style !== null && (line?.get(col)?.style ?? null) === null) add(col, style, line?.get(col));

@@ -134,7 +134,7 @@ class StyleSheetWriter {
 
   /** @param {Style} style */
   xf(style) {
-    const { bold, italic, underline, fontSize, color, fill, align, wrap, shrink, valign, format } = style;
+    const { bold, italic, underline, fontSize, color, fill, align, wrap, shrink, vertical, valign, format } = style;
     const add = (map, xml) => {
       if (!map.has(xml)) map.set(xml, map.size);
       return map.get(xml);
@@ -144,7 +144,7 @@ class StyleSheetWriter {
     const paint = fill ? add(this.fills, `<patternFill patternType="solid"><fgColor ${argb(fill)}/><bgColor indexed="64"/></patternFill>`) : 0;
     const border = add(this.borders, this.border(style));
     const number = format === null ? 0 : FIXED_FORMATS[format] ?? 164 + add(this.formats, format); // 164番からが、自分で決める番号
-    const place = `${align ? ` horizontal="${align}"` : ''}${valign ? ` vertical="${{ top: 'top', middle: 'center' }[valign]}"` : ''}${wrap ? ' wrapText="1"' : ''}${shrink ? ' shrinkToFit="1"' : ''}`;
+    const place = `${align ? ` horizontal="${align}"` : ''}${valign ? ` vertical="${{ top: 'top', middle: 'center' }[valign]}"` : ''}${vertical ? ' textRotation="255"' : ''}${wrap ? ' wrapText="1"' : ''}${shrink ? ' shrinkToFit="1"' : ''}`;
     const applies = [[number, 'NumberFormat'], [font, 'Font'], [paint, 'Fill'], [border, 'Border'], [place, 'Alignment']].filter(([on]) => on).map(([, name]) => ` apply${name}="1"`).join('');
     const head = `<xf numFmtId="${number}" fontId="${font}" fillId="${paint}" borderId="${border}" xfId="0"${applies}`;
     return place ? `${head}><alignment${place}/></xf>` : `${head}/>`;

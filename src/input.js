@@ -1178,7 +1178,7 @@ class Input {
     const { row, col } = this.selection.active;
     const style = this.sheet.styleAt(row, col);
     if (tool === 'merge') this.toggleMerge();
-    else if (['bold', 'italic', 'underline'].includes(tool)) this.setStyle({ [tool]: !style[tool] });
+    else if (['bold', 'italic', 'underline', 'vertical'].includes(tool)) this.setStyle({ [tool]: !style[tool] });
     else if (tool === 'wrap') this.setStyle({ wrap: !style.wrap, ...(style.wrap ? {} : { shrink: false }) }); // 2つを一緒には使えない（本家と同じ）
     else if (tool === 'shrink') this.setStyle(style.shrink && !style.wrap ? { shrink: false } : { shrink: true, wrap: false });
     else if (tool === 'text') this.openText(style, x, y);
@@ -1208,6 +1208,7 @@ class Input {
       { label: '下線', checked: style.underline, run: () => this.useTool('underline') },
       { label: '折り返す', checked: style.wrap, run: () => this.useTool('wrap') },
       { label: '縮めて表示', checked: style.shrink && !style.wrap, run: () => this.useTool('shrink') },
+      { label: '縦書き', checked: style.vertical, run: () => this.useTool('vertical') },
       { label: `上下の寄せ：${VALIGNS.find(({ value }) => value === style.valign).name}…`, run: () => this.openValign(style, x, y) },
       ...sizes.map((size) => ({ label: `大きさ ${size}`, checked: size === now, run: () => this.setStyle({ fontSize: size === NORMAL_POINT ? null : size }) })),
     ];
@@ -1448,7 +1449,7 @@ class Input {
 
   /** 書式の道具を全部並べたメニュー。マウスがなくても、どの書式も変えられる */
   openStyleMenu() {
-    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', shrink: '縮めて表示', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', filter: this.sheet.filter ? '列の絞り込み…' : 'フィルターを付ける', freeze: '見出しの固定…', hide: '行と列を隠す…', find: '検索と置き換え…', chart: 'グラフと図形…' };
+    const labels = { bold: '太字', italic: '斜体', underline: '下線', text: '文字の大きさ…', color: '文字の色…', fill: '塗り…', rules: '条件付き書式…', lines: '罫線…', left: '左に寄せる', center: '中央に寄せる', right: '右に寄せる', valign: '上下の寄せ…', wrap: '折り返す', shrink: '縮めて表示', vertical: '縦書き', format: '表示形式…', less: '小数の桁を減らす', more: '小数の桁を増やす', merge: this.hasMerge ? 'セルの結合を解除' : 'セルを結合…', sort: '並べ替え…', filter: this.sheet.filter ? '列の絞り込み…' : 'フィルターを付ける', freeze: '見出しの固定…', hide: '行と列を隠す…', find: '検索と置き換え…', chart: 'グラフと図形…' };
     this.openAtCell('書式', (x, y) => Object.entries(labels).map(([tool, label]) => ({ label, run: () => this.useTool(tool, x, y) })));
   }
 

@@ -6,8 +6,9 @@
  * fontSize は文字の大きさ（ポイント）。null なら、ふつうの大きさ（NORMAL_POINT）
  * wrap は、幅に合わせて折り返し、中の改行も見せるか。valign は上下の寄せで、null なら下（本家と同じ）
  * shrink は、幅に入らない文字を小さくして見せるか。折り返すセルでは効かない（本家と同じ）
+ * vertical は縦書き（vertical.js）
  * line… は上下左右の罫線（borders.js）
- * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, italic: boolean, underline: boolean, fontSize: number|null, wrap: boolean, shrink: boolean, valign: 'top'|'middle'|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
+ * @typedef {{ bold: boolean, color: string|null, fill: string|null, align: 'left'|'center'|'right'|null, format: string|null, italic: boolean, underline: boolean, fontSize: number|null, wrap: boolean, shrink: boolean, vertical: boolean, valign: 'top'|'middle'|null, lineTop: string|null, lineRight: string|null, lineBottom: string|null, lineLeft: string|null }} Style
  */
 
 const NORMAL_POINT = 11; // 本家の、ふつうの文字の大きさ
@@ -48,6 +49,7 @@ const STYLE_ITEMS = {
   fontSize: { normal: null, allows: (v) => v === null || (Number.isFinite(v) && v >= 1 && v <= MAX_POINT) },
   wrap: { normal: false, allows: (v) => typeof v === 'boolean' },
   shrink: { normal: false, allows: (v) => typeof v === 'boolean' },
+  vertical: { normal: false, allows: (v) => typeof v === 'boolean' },
   valign: { normal: null, allows: (v) => [null, 'top', 'middle'].includes(v) },
   ...Object.fromEntries(LINE_ITEMS.map((name) => [name, { normal: null, allows: isLine }])),
 };
@@ -59,7 +61,7 @@ class Styles {
     this.list = [];
     this.ids = new Map(); // 書式の中身から番号を引く
     this.hasLines = false; // 罫線のある書式が、1つでもあるか。なければ、描くときに探さない
-    this.hasTall = false; // 行を高くする書式（大きい文字か、折り返し）が、1つでもあるか
+    this.hasTall = false; // 行を高くする書式（大きい文字、折り返し、縦書き）が、1つでもあるか
     this.idOf({});
   }
 
@@ -71,7 +73,7 @@ class Styles {
     if (!this.ids.has(key)) {
       this.ids.set(key, this.list.push(Object.freeze(whole)) - 1);
       this.hasLines ||= hasLines(whole);
-      this.hasTall ||= whole.wrap || heightFor(whole.fontSize) > ROW_H;
+      this.hasTall ||= whole.wrap || whole.vertical || heightFor(whole.fontSize) > ROW_H;
     }
     return this.ids.get(key);
   }

@@ -14,7 +14,7 @@ function isOpen(sheet, row, col) {
 
 /** はみ出せるセルか。文字の幅を測る前に、ほとんどのセルをここで除く。数は途中で切れると読み違えるので、はみ出さない */
 function canSpread(sheet, row, col, value = sheet.get(row, col), style = sheet.styleAt(row, col)) {
-  if (typeof value !== 'string' || value === '' || style.wrap || style.shrink) return false; // 折り返す文字は下へ伸び、縮める文字は中に収まる
+  if (typeof value !== 'string' || value === '' || style.wrap || style.shrink || style.vertical) return false; // 折り返す文字と縦書きは下へ伸び、縮める文字は中に収まる
   const align = alignOf(value, style);
   const hasRoom = (align !== 'right' && isOpen(sheet, row, col + 1)) || (align !== 'left' && isOpen(sheet, row, col - 1));
   return hasRoom && !sheet.merges.at(row, col);

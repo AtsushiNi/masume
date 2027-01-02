@@ -179,7 +179,7 @@ class XlsxStyles {
       const lost = names.map((name) => `書式「${name}」`);
       if (!isSame) lost.push(`表示形式「${code}」`);
       this.formats.push(code);
-      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, wrap: place.wrap, shrink: place.shrink, valign: place.valign, format, italic: font.italic, underline: font.underline, fontSize: scaledSize(font.size, usual.size), ...border.lines }, lost });
+      this.looks.push({ style: { bold: font.bold, color: font.color, fill: fill.color, align: place.align, wrap: place.wrap, shrink: place.shrink, vertical: place.vertical, valign: place.valign, format, italic: font.italic, underline: font.underline, fontSize: scaledSize(font.size, usual.size), ...border.lines }, lost });
     }
   }
 
@@ -284,19 +284,20 @@ function readRule(node, values) {
   return known ? { rule: { ...known } } : { rule: null, problem: SKIPPED_RULES[type] ?? '読めない条件' };
 }
 
-/** @param {Element|null} node @returns {{ align: Style['align'], wrap: boolean, shrink: boolean, valign: Style['valign'], lost: string[] }} */
+/** @param {Element|null} node @returns {{ align: Style['align'], wrap: boolean, shrink: boolean, vertical: boolean, valign: Style['valign'], lost: string[] }} */
 function readAlignment(node) {
   const get = (name) => node?.getAttribute(name) ?? '';
   const across = get('horizontal');
   const align = ['left', 'center', 'right'].includes(across) ? across : null;
+  const isVertical = get('textRotation') === '255'; // ほかの数は、傾ける角度
   const lost = [
     [across && across !== 'general' && !align, '左右の特別な寄せ'],
     [['justify', 'distributed'].includes(get('vertical')), '上下の特別な寄せ'],
-    [Number(get('textRotation')), '文字の向き'],
+    [Number(get('textRotation')) && !isVertical, '文字の向き'],
     [Number(get('indent')), '字下げ'],
   ].filter(([on]) => on).map(([, word]) => word);
   const valign = { top: 'top', justify: 'top', center: 'middle', distributed: 'middle' }[get('vertical')] ?? null;
-  return { align, wrap: isOn(get('wrapText')), shrink: isOn(get('shrinkToFit')), valign, lost };
+  return { align, wrap: isOn(get('wrapText')), shrink: isOn(get('shrinkToFit')), vertical: isVertical, valign, lost };
 }
 
 const POINT = 96 / 72; // 1ポイントは何ピクセルか

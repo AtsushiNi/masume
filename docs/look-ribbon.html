@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ますめ タブ付きの道具</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--ink:#2b2527;--sub:#64585b;--seal:#bd2f1b;--min:'Hiragino Mincho ProN','Yu Mincho',serif;--acc:#34465c;--on:#dbe1e9;--wash:#eef0f3;--line:#ccd2da}
+:root[data-season=spring]{--acc:#a83c60;--on:#f0dde2;--wash:#f8f1f0;--line:#dccfd0}
+:root[data-season=summer]{--acc:#17656d;--on:#d5e7e2;--wash:#eff5f2;--line:#c8d6d1}
+:root[data-season=autumn]{--acc:#a03a14;--on:#f1dfc6;--wash:#f8f2e8;--line:#dfd1bd}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--wash) var(--washi);color:var(--ink);font:13px/1.4 'Hiragino Sans','Yu Gothic UI','Yu Gothic',sans-serif}
+header{position:relative;flex:none;height:116px;overflow:hidden;transition:height .25s}header.slim{height:58px}
+header canvas{position:absolute;bottom:0;left:0;width:100%;height:116px}
+header div{position:relative;display:flex;align-items:center;gap:12px;height:calc(100% - 8px);padding:0 18px}
+header svg{width:40px;height:40px}h1{margin:0;font:700 32px/1 var(--min);letter-spacing:5px}
+button,select{font:inherit;color:inherit;background:none;border:0;border-radius:4px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+#top{flex:none;display:flex;align-items:flex-end;background:linear-gradient(#ffffff90,#ffffff90) var(--wash);padding:0 10px}
+#tabs{display:flex;gap:1px}#tabs button{height:32px;padding:0 13px;border-radius:5px 5px 0 0;font-size:13.5px;white-space:nowrap}
+#tabs button:hover{background:var(--on)}#tabs [aria-selected=true]{background:#fff;font-weight:700;box-shadow:inset 0 3px var(--acc)}
+#tabs [data-tab=ますめ語]{font:700 15px var(--min);color:var(--seal)}#tabs [data-tab=ますめ語][aria-selected=true]{box-shadow:inset 0 3px var(--seal)}
+#quick{display:flex;margin-right:8px;padding-bottom:1px}#quick button{width:30px;height:30px;padding:5px}#quick button:hover{background:var(--on)}
+#fold{margin-left:auto;height:30px;padding:0 8px;color:var(--sub)}#fold:hover{background:var(--on)}
+#body{flex:none;display:flex;height:98px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:0 4px}
+#body[hidden]{display:none}
+.group{flex:none;display:flex;flex-direction:column;padding:4px 7px 0;border-right:1px solid var(--line)}.group:last-child{border:0}
+.group>div{flex:1;display:flex;gap:3px;align-items:stretch;height:72px}.group>small{height:19px;text-align:center;font-size:11.5px;color:var(--sub);white-space:nowrap}
+.rows{display:flex;flex-direction:column;justify-content:space-evenly}.rows>div{display:flex;align-items:center;gap:1px}
+.b{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:50px;padding:5px 5px 0;font-size:12px;line-height:1.25;text-align:center;white-space:pre-line}
+.b .k{font:700 25px/30px var(--min)}.b svg{width:30px;height:30px}
+.s{display:flex;align-items:center;gap:5px;height:23px;padding:0 6px;font-size:12px;white-space:nowrap}.s .k{font:700 15px/1 var(--min)}.s svg{width:17px;height:17px}
+.i{display:grid;place-items:center;position:relative;min-width:29px;height:29px;padding:0 5px;font-size:13px}.i .k{font:700 17px/1 var(--min)}.i svg{width:19px;height:19px}
+.pick{display:flex;justify-content:space-between;align-items:center;height:27px;padding:0 7px;border:1px solid var(--line);border-radius:3px}
+.more::after{content:'';border:4px solid transparent;border-top-color:currentColor;margin:4px 0 0 3px;opacity:.65}.i.more{display:flex;align-items:center}.b.more::after{display:none}.b.more span:last-child::after{content:'';display:inline-block;border:3.5px solid transparent;border-top-color:currentColor;margin:0 0 -2px 3px;opacity:.65}
+/* 狭い画面では、小さいボタンの名前を省く。名前は、マウスを乗せると出る */
+.tight .s>span:last-child{display:none}#body .tight{padding-inline:4px}.tight .b{min-width:42px;padding-inline:3px}
+.bar{border-bottom:3px solid var(--bar);padding-bottom:1px}
+#body button:not(:disabled):hover{background:var(--on)}#body button[aria-pressed=true]{background:var(--on)}
+#body button:disabled{color:#a9a2a4;cursor:default}#body button:disabled .bar{border-color:#d8d3d4}
+.seal .k{color:var(--seal)}
+#bar{flex:none;display:flex;align-items:center;height:34px;background:#fff;border-bottom:1px solid var(--line)}#bar b{width:84px;text-align:center}#bar span{font:700 17px var(--min);color:var(--acc);padding-right:14px}
+#wrap{flex:1;min-height:0;overflow:auto;background:#fff}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:1510px;font-size:14px}
+th{position:sticky;background:var(--wash);font-weight:400;font-size:12px;color:var(--sub);z-index:1}thead th{top:0;height:24px;z-index:2}tbody th{left:0;width:46px}
+td,th{border-right:1px solid #dfdcdc;border-bottom:1px solid #dfdcdc;height:26px;padding:0 6px;white-space:nowrap}td.n{text-align:right}.h td{font-weight:700}
+#say{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:#fff;border:1px solid var(--line);border-radius:5px;box-shadow:0 4px 14px #2b252730;padding:8px 16px;z-index:5}#say:empty{display:none}
+footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 14px;border-top:1px solid var(--line)}footer button{height:34px;padding:0 14px;border:1px solid var(--line);background:#ffffffc0}footer button[aria-pressed=true]{background:var(--on);border-color:var(--acc);font-weight:700}#count{color:var(--sub)}
+</style></head><body>
+<header id="head"><canvas id="scene" aria-hidden="true"></canvas><div><svg viewBox="0 0 44 44" aria-hidden="true"><rect x="3" y="3" width="38" height="38" rx="4" fill="#bd2f1b"/><path d="M10 10h24v24H10zM22 10v24M10 22h24" fill="none" stroke="#fff" stroke-width="2.6"/></svg><h1>ますめ</h1></div></header>
+<div id="top"><div id="quick"></div><div id="tabs" role="tablist" aria-label="道具の種類"></div><button id="fold" aria-expanded="true">たたむ</button></div>
+<div id="body" role="tabpanel"></div>
+<div id="bar"><b>B2</b><span>式</span>480</div>
+<div id="wrap" tabindex="0" aria-label="売上の表"><table><thead></thead><tbody></tbody></table></div>
+<div id="say" role="status"></div>
+<footer><strong>見本の切り替え</strong><span id="modes" role="group" aria-label="見せ方"></span><span id="count"></span></footer>
+<script>
+// 季節と和紙。どちらも画面には触らない。季節ごとの色は style.css にある
+
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+
+/** その月の季節。3〜5月が春 @param {number} month 1〜12 */
+const seasonOf = (month) => SEASONS[Math.floor(((month + 9) % 12) / 3)];
+
+/** いつも同じ順に出る、0以上1未満のばらばらな数。開くたびに模様が変わらないように使う */
+function randomFrom(seed) {
+  let s = seed;
+  return () => {
+    s = Math.imul(s ^ (s >>> 15), s | 1);
+    s ^= s + Math.imul(s ^ (s >>> 7), s | 61);
+    return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 和紙のむら、繊維、木の皮のかけらを、透きとおった四角に描く。地の色は、下に敷いた季節の色が見える
+ * @param {CanvasRenderingContext2D} g @param {number} size 四角の一辺
+ */
+function paintWashi(g, size) {
+  const random = randomFrom(42);
+  // 端をまたぐものは反対側にも描く。並べても、継ぎ目が出ない
+  const stamp = (reach, draw) => {
+    const x = random() * size;
+    const y = random() * size;
+    for (const left of [x, x - size, x + size]) {
+      for (const top of [y, y - size, y + size]) {
+        if (left <= -reach || left >= size + reach || top <= -reach || top >= size + reach) continue;
+        g.save();
+        g.translate(left, top);
+        draw();
+        g.restore();
+      }
+    }
+  };
+
+  for (let i = 0; i < 90; i++) {
+    const r = 30 + random() * 80;
+    const [color, alpha] = i % 2 ? ['255 255 255', 0.3] : ['110 84 56', 0.045];
+    stamp(r, () => {
+      const cloud = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      cloud.addColorStop(0, `rgb(${color} / ${alpha})`);
+      cloud.addColorStop(1, `rgb(${color} / 0)`);
+      g.fillStyle = cloud;
+      g.fillRect(-r, -r, 2 * r, 2 * r);
+    });
+  }
+
+  g.lineCap = 'round';
+  for (let i = 0; i < 900; i++) {
+    const long = i % 9 === 0;
+    const length = 14 + random() * (long ? 90 : 34);
+    const angle = random() * Math.PI * 2;
+    const bend = (random() - 0.5) * length * 0.7;
+    const bend2 = (random() - 0.5) * length * 0.5;
+    g.lineWidth = 0.5 + random() * (long ? 1.3 : 0.8);
+    g.strokeStyle = i % 3 ? `rgb(255 255 255 / ${0.4 + random() * 0.45})` : `rgb(120 92 62 / ${0.09 + random() * 0.14})`;
+    stamp(length, () => {
+      g.rotate(angle);
+      g.beginPath();
+      g.moveTo(-length / 2, 0);
+      g.bezierCurveTo(-length / 6, bend, length / 6, bend2, length / 2, 0);
+      g.stroke();
+    });
+  }
+
+  for (let i = 0; i < 70; i++) {
+    const r = 0.6 + random() * 1.1;
+    g.fillStyle = `rgb(104 74 44 / ${0.18 + random() * 0.22})`;
+    stamp(4, () => {
+      g.beginPath();
+      g.ellipse(0, 0, r * 1.9, r * 0.7, i, 0, Math.PI * 2);
+      g.fill();
+    });
+  }
+}
+// 季節の風景と、筆の線。渡された場所に描くだけで、画面には触らない
+
+/** 季節ごとの、山の色、葉や花びらの色、日や月の色 */
+const SCENES = {
+  spring: { hill: '120 96 110', leaves: ['#eeb2c4', '#f6cdd8', '#e294ac'], sun: 'rgb(243 185 200 / 60%)', branch: '#43342f' },
+  summer: { hill: '52 96 98', leaves: ['#5c9a63', '#7fb37a', '#3f7f58'], sun: null, branch: '#43342f' },
+  autumn: { hill: '112 84 66', leaves: ['#c4401d', '#dd7a26', '#a32a18'], sun: 'rgb(232 160 74 / 40%)', branch: '#43342f' },
+  winter: { hill: '62 72 88', leaves: [], sun: 'rgb(255 255 255 / 80%)', branch: '#39404b' },
+};
+
+/**
+ * 筆の線。細い毛を束ねて引き、終わりに近いほどかすれさせる
+ * progress は、どこまで引いたか（0〜1）。seen は、線の始まりから数えて、画面に見える所。長い線では、ここだけを描く
+ * @param {{ width: number, color: string, seed: number, alpha?: number, progress?: number, seen?: number[] }} style
+ */
+function paintBrush(g, x1, y1, x2, y2, { width, color, seed, alpha = 0.8, progress = 1, seen }) {
+  const random = randomFrom(seed * 7919 + 13);
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (!length) return;
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  const [seenFrom, seenTo] = seen ?? [0, length];
+  if (seenFrom >= seenTo) return;
+  const drawn = progress < 1 ? seenFrom + (seenTo - seenFrom) * progress : length;
+  const hairs = Math.max(4, Math.floor(width * 1.3));
+  g.save();
+  g.strokeStyle = color;
+  g.lineCap = 'round';
+  for (let i = 0; i < hairs; i++) {
+    const side = (i / (hairs - 1) - 0.5) * width;
+    const start = random() * width * 0.35;
+    const end = Math.min(drawn - random() * width * 0.5, seenTo);
+    const dry = length * (0.55 + random() * 0.5); // ここから先は、かすれる
+    g.globalAlpha = alpha * (0.55 + random() * 0.45);
+    g.lineWidth = (width / hairs) * (1.1 + random() * 0.9);
+    if (end <= start) continue;
+    const stroke = (a, to) => {
+      const from = Math.max(a, seenFrom);
+      if (from >= to) return;
+      g.moveTo(x1 + ux * from - uy * side, y1 + uy * from + ux * side);
+      g.lineTo(x1 + ux * to - uy * side, y1 + uy * to + ux * side);
+    };
+    g.beginPath();
+    stroke(start, Math.min(end, dry));
+    let at = dry;
+    while (at < end) {
+      at += 4 + random() * 14;
+      const next = at + 5 + random() * 22;
+      if (at < end) stroke(at, Math.min(next, end));
+      at = next;
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
+/**
+ * 筆の線を、楕円に沿って引く。毛ごとに半径を少しずつ変え、終わりをかすれさせる。from と to は角度
+ * @param {{ width: number, color: string, seed: number, alpha?: number }} style
+ */
+function paintBrushArc(g, cx, cy, rx, ry, from, to, { width, color, seed, alpha = 0.8 }) {
+  const random = randomFrom(seed * 7919 + 13);
+  const hairs = Math.max(4, Math.floor(width * 1.3));
+  const span = to - from;
+  const reach = Math.max(rx, ry);
+  g.save();
+  g.strokeStyle = color;
+  g.lineCap = 'butt';
+  for (let i = 0; i < hairs; i++) {
+    const side = (i / (hairs - 1) - 0.5) * width;
+    const start = from + random() * Math.min(0.03, span * 0.1);
+    const end = to - random() * Math.min(0.04, span * 0.1);
+    let at = from + span * (0.6 + random() * 0.45); // ここから先は、かすれる
+    g.globalAlpha = alpha * (0.55 + random() * 0.45);
+    g.lineWidth = (width / hairs) * (1.1 + random() * 0.9);
+    const stroke = (a, b) => {
+      if (b <= a) return;
+      g.beginPath();
+      g.ellipse(cx, cy, Math.max(1, rx + side), Math.max(1, ry + side), 0, a, b);
+      g.stroke();
+    };
+    stroke(start, Math.min(at, end));
+    while (at < end) {
+      at += (4 + random() * 12) / reach;
+      const next = at + (6 + random() * 22) / reach;
+      stroke(at, Math.min(next, end));
+      at = next;
+    }
+  }
+  g.restore();
+}
+
+/** 紙に染みていく墨。t は 0 から 1 で、広がりながら消える。color は #rrggbb @param {{ width: number, color: string, seed: number }} style 文字の幅、色、模様の番号 */
+function paintBlot(g, x, y, t, { width, color, seed }) {
+  const random = randomFrom(seed);
+  const reach = 10 + (width * 0.62 + 12) * (1 - (1 - t) ** 2);
+  const ink = g.createRadialGradient(0, 0, 0, 0, 0, reach);
+  for (const [at, alpha] of [[0, 'ff'], [0.62, '8c'], [0.86, 'bf'], [1, '00']]) ink.addColorStop(at, color + alpha); // ふちが少し濃い
+  g.save();
+  g.translate(x, y);
+  g.scale(1, 0.6);
+  g.fillStyle = ink;
+  for (let i = 0; i < 7; i++) {
+    const size = 0.38 + random() * 0.42;
+    const angle = random() * 6.3;
+    const away = i ? reach * 0.62 : 0;
+    g.save();
+    g.translate(Math.cos(angle) * away, Math.sin(angle) * away);
+    g.scale(size, size);
+    g.globalAlpha = 0.42 * (1 - t) ** 1.3 * (i ? 0.6 : 0.9);
+    g.fillRect(-reach, -reach, reach * 2, reach * 2);
+    g.restore();
+  }
+  g.restore();
+}
+
+/** 桜の花びら1枚 */
+function paintPetal(g, x, y, r, angle, color) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(0, r);
+  g.bezierCurveTo(-r, r * 0.2, -r * 0.7, -r, -r * 0.15, -r * 0.8);
+  g.lineTo(0, -r * 0.55);
+  g.lineTo(r * 0.15, -r * 0.8);
+  g.bezierCurveTo(r * 0.7, -r, r, r * 0.2, 0, r);
+  g.fill();
+  g.restore();
+}
+
+/** 楓の葉1枚。7つに分かれた先と、短い柄 */
+function paintMaple(g, x, y, r, angle, color) {
+  const tips = [[-2.3, 0.55], [-1.45, 0.85], [-0.7, 1.05], [0, 1.2], [0.7, 1.05], [1.45, 0.85], [2.3, 0.55]];
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = g.strokeStyle = color;
+  g.beginPath();
+  tips.forEach(([turn, reach], i) => {
+    g.lineTo(Math.sin(turn) * r * reach, -Math.cos(turn) * r * reach);
+    const notch = turn + 0.36;
+    if (i < tips.length - 1) g.lineTo(Math.sin(notch) * r * 0.36, -Math.cos(notch) * r * 0.36);
+  });
+  g.lineTo(0, r * 0.25);
+  g.fill();
+  g.lineWidth = r * 0.1;
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(0, r);
+  g.stroke();
+  g.restore();
+}
+
+/** 遠い山を3つ重ねる。左は、名前が読めるように消していく */
+function paintHills(g, w, h, hill) {
+  const left = w * 0.2;
+  [[0.34, 0.2, 34], [0.52, 0.28, 46], [0.74, 0.4, 60]].forEach(([base, alpha, tall], k) => {
+    const mist = g.createLinearGradient(0, h * base - 20, 0, h);
+    mist.addColorStop(0, `rgb(${hill} / ${alpha})`);
+    mist.addColorStop(1, `rgb(${hill} / 0)`);
+    g.fillStyle = mist;
+    g.beginPath();
+    g.moveTo(left, h);
+    for (let x = left; x <= w; x += 3) {
+      const rise = Math.min(1, (x - left) / (w * 0.22));
+      const wave = 0.5 + 0.32 * Math.sin(x / (130 - k * 22) + k * 2.1) + 0.13 * Math.sin(x / 37 + k) + 0.04 * Math.sin(x / 9);
+      g.lineTo(x, h * base + 18 - rise * tall * wave);
+    }
+    g.lineTo(w, h);
+    g.fill();
+  });
+  const fade = g.createLinearGradient(left, 0, w * 0.42, 0);
+  fade.addColorStop(0, 'rgb(0 0 0)');
+  fade.addColorStop(1, 'rgb(0 0 0 / 0)');
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = fade;
+  g.fillRect(0, 0, w * 0.42, h);
+  g.restore();
+}
+
+/** 雪をかぶる前の、遠くの木立 */
+function paintFirs(g, w, h, random) {
+  g.lineWidth = 2.4;
+  for (let i = 0; i < 9; i++) {
+    const x = w * (0.45 + i * 0.045);
+    const foot = h - 6 - random() * 8;
+    const tall = 16 + random() * 22;
+    for (let j = 0; j < 4; j++) {
+      const y = foot - tall + (j * tall) / 4;
+      const half = 3 + j * 3;
+      g.strokeStyle = `rgb(50 60 74 / ${0.5 - j * 0.06})`;
+      g.beginPath();
+      g.moveTo(x - half, y + 5);
+      g.lineTo(x, y);
+      g.lineTo(x + half, y + 5);
+      g.stroke();
+    }
+  }
+}
+
+/** 右上から伸びる枝 @returns {number[][]} 花や葉を付ける場所 */
+function paintBranch(g, w, season, random) {
+  const spots = [];
+  const color = SCENES[season].branch;
+  const grow = (x, y, angle, length, width, depth) => {
+    const x2 = x + Math.cos(angle) * length;
+    const y2 = y + Math.sin(angle) * length;
+    paintBrush(g, x, y, x2, y2, { width, color, seed: depth * 31 + Math.floor(x), alpha: 0.75 });
+    if (season === 'winter' && width > 1.6) { // 枝に積もった雪
+      const up = width * 0.7;
+      paintBrush(g, x, y - up, x2, y2 - up, { width: width * 0.6, color: '#ffffff', seed: depth + Math.floor(y) + 2, alpha: 0.95 });
+    }
+    spots.push([x2, y2], [(x + x2) / 2, (y + y2) / 2]);
+    if (depth === 4) return;
+    grow(x2, y2, angle + 0.12 + random() * 0.32, length * 0.8, width * 0.66, depth + 1);
+    grow(x2, y2, angle - 0.25 - random() * 0.35, length * 0.68, width * 0.55, depth + 1);
+  };
+  grow(w + 8, 14, Math.PI - 0.24, Math.min(92, w * 0.13), 8, 0);
+  return spots;
+}
+
+/** 手でちぎった和紙の端。風景の紙の上に、手前の紙が重なって見える @param {string[]} colors 手前の紙に塗る色。順に重ねる */
+function paintTornEdge(g, w, h, colors) {
+  const random = randomFrom(77);
+  const edge = [];
+  for (let x = 0; x <= w + 4; x += 4) edge.push([x, h - 8 + Math.sin(x / 47) * 1.8 + Math.sin(x / 13) * 1.1 + (random() - 0.5) * 2.6]);
+  const sheet = (down) => {
+    g.beginPath();
+    g.moveTo(0, h + 9);
+    for (const [x, y] of edge) g.lineTo(x, y + down);
+    g.lineTo(w + 4, h + 9);
+    g.closePath();
+  };
+  g.save();
+  g.shadowColor = 'rgb(60 40 30 / 38%)';
+  g.shadowBlur = 6;
+  g.shadowOffsetY = -2;
+  g.fillStyle = '#fffdf9';
+  sheet(0);
+  g.fill();
+  g.restore();
+  // ちぎれ目から出た繊維
+  g.strokeStyle = 'rgb(255 255 255 / 95%)';
+  g.lineWidth = 0.7;
+  g.beginPath();
+  for (const [x, y] of edge) {
+    for (let i = 0; i < 2; i++) {
+      g.moveTo(x + random() * 4, y + 1);
+      g.lineTo(x + random() * 8 - 2, y - 1 - random() * 4);
+    }
+  }
+  g.stroke();
+  sheet(3.5);
+  for (const color of colors) {
+    g.fillStyle = color;
+    g.fill();
+  }
+}
+
+/** 風景の全部。地は透きとおったままで、下の和紙が見える */
+function paintScene(g, w, h, season, edgeColors) {
+  const { hill, leaves, sun } = SCENES[season];
+  const random = randomFrom(9);
+  const pick = () => leaves[Math.floor(random() * leaves.length)];
+  g.clearRect(0, 0, w, h);
+  if (sun) {
+    g.fillStyle = sun;
+    g.beginPath();
+    g.arc(w * 0.56, 40, 24, 0, Math.PI * 2);
+    g.fill();
+  }
+  paintHills(g, w, h, hill);
+  if (season === 'winter') paintFirs(g, w, h, random);
+  if (season === 'summer') { // 水の面
+    for (let i = 0; i < 16; i++) {
+      const x = w * (0.35 + random() * 0.6);
+      const y = h - 26 + random() * 24;
+      paintBrush(g, x, y, x + 30 + random() * 90, y, { width: 1.8, color: '#2c7f88', seed: i + 3, alpha: 0.35 });
+    }
+  }
+  for (const [x, y] of paintBranch(g, w, season, random)) {
+    for (let i = 0; i < 2; i++) {
+      if (season === 'spring') {
+        const cx = x + (random() - 0.5) * 18;
+        const cy = y + (random() - 0.5) * 14;
+        const r = 3.4 + random() * 2.4;
+        const turn = random() * 6;
+        for (let petal = 0; petal < 5; petal++) {
+          const angle = turn + (petal * Math.PI * 2) / 5;
+          paintPetal(g, cx + Math.sin(angle) * r, cy - Math.cos(angle) * r, r * 0.8, angle, pick());
+        }
+        g.fillStyle = '#a83c60';
+        g.beginPath();
+        g.arc(cx, cy, 1.1, 0, Math.PI * 2);
+        g.fill();
+      } else if (leaves.length) {
+        g.save();
+        g.globalAlpha = 0.85;
+        paintMaple(g, x + (random() - 0.5) * 22, y + (random() - 0.5) * 18, 6 + random() * 5, 2 + random() * 2.4, pick());
+        g.restore();
+      }
+    }
+  }
+  paintTornEdge(g, w, h, edgeColors);
+}
+
+
+const $=id=>document.getElementById(id),root=document.documentElement;
+/* 線の絵は、全部このために描いたもの */
+const P={left:'M3 5h14M3 9h9M3 13h14M3 17h9',center:'M3 5h14M5.5 9h9M3 13h14M5.5 17h9',right:'M3 5h14M8 9h9M3 13h14M8 17h9',top:'M3 3h14M6 7h8M6 11h8',middle:'M6 6h8M3 10h14M6 14h8',bottom:'M6 9h8M6 13h8M3 17h14',
+ out:'M9 5h8M9 10h8M9 15h8M6 7l-3 3 3 3',in:'M9 5h8M9 10h8M9 15h8M3 7l3 3-3 3',wrap:'M3 5h14M3 10h11a3 3 0 010 6h-3m2-2l-2 2 2 2M3 16h4',merge:'M3 4h14v12H3zM3 10h3m11 0h-3M6 8l2 2-2 2M14 8l-2 2 2 2',grid:'M3 3h14v14H3zM10 3v14M3 10h14',
+ undo:'M8 4L4 8l4 4M4 8h8a4 4 0 010 8H8',redo:'M12 4l4 4-4 4M16 8H8a4 4 0 000 8h4',bars:'M3 17h14M5.5 17V9M10 17V4M14.5 17v-6',line:'M3 15l4-6 4 3 6-8',pie:'M10 3a7 7 0 107 7h-7zM13 2.5A6 6 0 0117.5 7H13z',shapes:'M3 3h8v8H3zM13 8a4.5 4.5 0 11-4.5 5',
+ up:'M6 16V4m-3 3l3-3 3 3M12 6h5l-5 8h5',down:'M6 4v12m-3-3l3 3 3-3M12 6h5l-5 8h5',funnel:'M3 4h14l-5.5 7v6l-3-2v-4z',freeze:'M3 3h14v14H3zM3 7h14M7 3v14',tree:'M10 4v4M10 8L5 12M10 8l5 4M5 12v4M15 12v4'};
+const svg=n=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const face=f=>P[f]?svg(f):`<span class="k">${f}</span>`;
+/* ボタン：[形, 絵, 名前, 使えるか, そのほか]。形は b（大）、s（名前つき）、i（絵だけ）、p（選ぶ欄） */
+const b=(f,n,on=1,o={})=>({k:'b',f,n,on,...o}),s=(f,n,on=1,o={})=>({k:'s',f,n,on,...o}),i=(f,n,on=1,o={})=>({k:'i',f,n,on,...o}),p=(f,n,w,on=1)=>({k:'p',f,n,w,on});
+const M={more:1},T={toggle:1};
+const SEASON=[['spring','春'],['summer','夏'],['autumn','秋'],['winter','冬']];
+const season={name:'季節',parts:[...SEASON.map(([v,n])=>b(n,{spring:'桜',summer:'青楓',autumn:'紅葉',winter:'雪'}[v],1,{season:v}))]};
+const TABS={
+ ファイル:[{name:'ファイル',parts:[b('開','開く'),b('保','保存'),b('新','新しい表',0),b('刷','印刷',0)]},{name:'知らせ',parts:[b('知','入らなかった\nもの')]}],
+ ホーム:[
+  {name:'クリップボード',parts:[b('貼','貼り付け'),[[s('切','切り取り')],[s('写','コピー')],[s('刷','書式のコピー',0)]]]},
+  {name:'フォント',parts:[[[p('游ゴシック','文字の種類',100,0),p('11','文字の大きさ',54),i('大','大きくする'),i('小','小さくする')],[i('太','太字',1,T),i('斜','斜体',1,T),i('下','下線',1,T),i('grid','罫線',1,M),i('塗','塗りつぶしの色',1,{...M,bar:'#fbe8b0'}),i('字','文字の色',1,{...M,bar:'#b52a1f'}),i('仮','ふりがな',0,M)]]]},
+  {name:'配置',parts:[[[i('top','上に寄せる',1,T),i('middle','上下の真ん中',1,T),i('bottom','下に寄せる',1,{toggle:1,down:1}),i('縦','縦書き',1,T),s('wrap','折り返す',1,T)],[i('left','左に寄せる',1,T),i('center','中央に寄せる',1,T),i('right','右に寄せる',1,{toggle:1,down:1}),i('out','字下げを減らす',0),i('in','字下げを増やす',0),s('merge','結合',1,M)]]]},
+  {name:'数値',parts:[[[p('標準','表示形式',136)],[i('円','通貨'),i('％','パーセント'),i('，','桁区切り'),i('.00','小数の桁を増やす'),i('.0','小数の桁を減らす')]]]},
+  {name:'スタイル',parts:[b('条','条件付き\n書式',1,M),b('表','テーブルの\n書式',0,M),b('型','セルの\nスタイル',0,M)]},
+  {name:'セル',parts:[[[s('挿','挿入',1,M)],[s('削','削除',1,M)],[s('幅','高さと幅',1,M)]]]},
+  {name:'編集',parts:[[[s('計','オートSUM',1)],[s('続','フィル',1,M)],[s('消','クリア',1,M)]],b('並','並べ替えと\nフィルター',1,M),b('探','検索と\n置き換え',1)]}],
+ 挿入:[{name:'テーブル',parts:[b('軸','ピボット\nテーブル',0),b('表','テーブル',0)]},{name:'図',parts:[b('画','画像',0),b('shapes','図形',1,M),b('印','アイコン',0)]},{name:'グラフ',parts:[b('bars','棒'),b('line','折れ線'),b('pie','円'),b('柄','デザイン',1,M)]},{name:'スパークライン',parts:[b('line','折れ線',0),b('bars','縦棒',0)]},{name:'リンク',parts:[b('繋','リンク',0)]},{name:'コメント',parts:[b('言','コメント',0)]},{name:'テキスト',parts:[b('文','テキスト\nボックス',0),b('頭','ヘッダーと\nフッター',0)]}],
+ ページレイアウト:[{name:'テーマ（季節）',parts:season.parts},{name:'ページ設定',parts:['余白','印刷の向き','サイズ','印刷範囲','改ページ','背景'].map((n,k)=>b('余向寸範改背'[k],n,0,M))},{name:'拡大縮小印刷',parts:[[[s('幅','横',0,M)],[s('高','縦',0,M)],[s('倍','拡大と縮小',0)]]]}],
+ 数式:[{name:'関数ライブラリ',parts:[b('関','関数の\n挿入',0),b('計','オート\nSUM',1),...[['財','財務'],['論','論理'],['文','文字列'],['日','日付'],['探','検索と\n行列'],['数','数学']].map(([f,n])=>b(f,n,0,M))]},{name:'名前',parts:[b('名','名前の\n管理',0)]},{name:'式を調べる',parts:[b('tree','式の木',1,T),b('元','参照元の\nトレース',0),b('先','参照先の\nトレース',0)]},{name:'計算方法',parts:[b('算','計算方法の\n設定',0,M)]}],
+ データ:[{name:'データの取得',parts:[b('取','データの\n取得',0,M),b('更','すべて\n更新',0,M)]},{name:'並べ替えとフィルター',parts:[[[i('up','昇順')],[i('down','降順')]],b('並','並べ替え'),b('funnel','フィルター',1,T),[[s('消','クリア')],[s('再','再適用',0)]]]},{name:'検索',parts:[b('探','検索と\n置き換え')],mine:1},{name:'データツール',parts:[b('区','区切り位置',0),b('重','重複の\n削除',0),b('規','入力規則',0,M)]},{name:'予測',parts:[b('予','予測\nシート',0)]},{name:'アウトライン',parts:[b('束','グループ化',0,M),b('小','小計',0)]}],
+ 校閲:[{name:'文章校正',parts:[b('校','スペル\nチェック',0)]},{name:'言語',parts:[b('訳','翻訳',0)]},{name:'コメント',parts:[b('言','新しい\nコメント',0),b('消','削除',0)]},{name:'保護',parts:[b('守','シートの\n保護',0),b('鍵','ブックの\n保護',0)]}],
+ 表示:[{name:'ブックの表示',parts:[b('標','標準',0),b('改','改ページ\nプレビュー',0)]},{name:'ズーム',parts:[b('倍','ズーム',0)]},{name:'ウィンドウ',parts:[b('freeze','見出しの\n固定',1,M),b('隠','行と列を\n隠す',1,M),b('割','分割',0)]},{name:'動き',parts:[b('演','演出',1,{toggle:1,down:1})],mine:1},{...season,mine:1,only:1}],
+ ますめ語:[{name:'ますめ語（44日目から）',parts:[b('書','新しく\n書く',1,{seal:1}),b('動','動かす',1,{seal:1}),b('録','操作を\n記録',1,{seal:1}),b('覧','一覧',1,{seal:1})]}]};
+let tab='ホーム',mode='mid',now='winter',folded=false;
+const flat=g=>g.parts.flatMap(x=>Array.isArray(x)?x.flat():[x]);
+/* 全部が灰色のタブと枠は、A のときだけ出す */
+const alive=g=>flat(g).some(x=>x.on),shownTabs=()=>Object.keys(TABS).filter(t=>mode==='all'||(t!=='ページレイアウト'&&TABS[t].some(alive))),groupsOf=t=>TABS[t].filter(g=>mode==='all'?!g.only:alive(g));
+function button(x){const e=document.createElement('button');e.type='button';e.className=x.k==='p'?'pick':x.k;if(x.more)e.classList.add('more');if(x.seal)e.classList.add('seal');
+ if(x.k==='p'){e.textContent=x.f;e.style.width=x.w+'px';e.classList.add('more')}
+ else{const f=x.bar?`<span class="k bar" style="--bar:${x.bar}">${x.f}</span>`:/^[.\d％，]/.test(x.f)?`<b>${x.f}</b>`:face(x.f);e.innerHTML=f+(x.k==='i'?'':`<span>${x.n}</span>`)}
+ const name=x.n.replace('\n','');e.title=x.on?name:name+'（ますめにはありません）';e.setAttribute('aria-label',name);e.disabled=!x.on;
+ if(x.season){e.setAttribute('aria-pressed',x.season===now);e.onclick=()=>{now=x.season;paint();show()}}
+ else if(x.toggle){e.setAttribute('aria-pressed',!!x.down);e.onclick=()=>{x.down=!x.down;e.setAttribute('aria-pressed',x.down)}}
+ else e.onclick=()=>say(`「${name}」${x.more||x.k==='p'?'の一覧が開きます':'が動きます'}（見本なので、ここまで）`);
+ return e}
+function part(x){if(!Array.isArray(x))return mode!=='only'||x.on?button(x):null;const d=document.createElement('div');d.className='rows';for(const row of x){const r=document.createElement('div');for(const y of row)if(mode!=='only'||y.on)r.append(button(y));if(r.children.length)d.append(r)}return d.children.length?d:null}
+function show(){const tabs=shownTabs();if(!tabs.includes(tab))tab='ホーム';$('tabs').replaceChildren(...tabs.map(t=>{const e=document.createElement('button');e.type='button';e.textContent=t;e.dataset.tab=t;e.setAttribute('role','tab');e.setAttribute('aria-selected',t===tab);e.tabIndex=t===tab?0:-1;e.onclick=()=>{if(folded)folded=false;tab=t;show()};e.ondblclick=()=>{folded=!folded;show()};return e}));
+ $('body').hidden=folded;$('fold').textContent=folded?'ひらく':'たたむ';$('fold').setAttribute('aria-expanded',!folded);
+ $('body').replaceChildren(...groupsOf(tab).map(g=>{const parts=g.parts.map(part).filter(Boolean);if(!parts.length)return null;const e=document.createElement('div');e.className='group';e.setAttribute('role','group');e.setAttribute('aria-label',g.name);const d=document.createElement('div');d.append(...parts);const n=document.createElement('small');n.textContent=g.name;e.append(d,n);return e}).filter(Boolean));
+ for(const name of['セル','クリップボード','配置','編集',...groupsOf(tab).map(g=>g.name)]){if($('body').scrollWidth<=$('body').clientWidth)break;$('body').querySelector(`[aria-label="${name}"]`)?.classList.add('tight')}
+ const all=groupsOf(tab).flatMap(flat),on=all.filter(x=>x.on).length;$('count').textContent=mode!=='only'?`このタブ：使える ${on}個、灰色 ${all.length-on}個`:`このタブ：${on}個`;
+ for(const e of $('modes').children)e.setAttribute('aria-pressed',e.dataset.v===mode)}
+let timer;function say(t){$('say').textContent=t;clearTimeout(timer);timer=setTimeout(()=>{$('say').textContent=''},2200)}
+function paint(){root.dataset.season=now;const w=document.createElement('canvas');w.width=w.height=640;paintWashi(w.getContext('2d'),640);root.style.setProperty('--washi',`url(${w.toDataURL()})`);const c=$('scene'),d=devicePixelRatio||1,W=innerWidth;c.width=W*d;c.height=116*d;const g=c.getContext('2d');g.scale(d,d);paintScene(g,W,116,now,[getComputedStyle(root).getPropertyValue('--wash').trim(),'#ffffff90'])}
+for(const[v,n]of[['all','A 本物と全部同じ（ない機能は灰色）'],['mid','B 本物と同じ配置で、全部灰色のタブと枠は省く'],['only','C 使える機能だけ']]){const e=document.createElement('button');e.type='button';e.textContent=n;e.dataset.v=v;e.onclick=()=>{mode=v;show()};$('modes').append(e)}
+for(const[f,n]of[['undo','元に戻す'],['redo','やり直す']]){const e=document.createElement('button');e.type='button';e.innerHTML=svg(f);e.title=n;e.setAttribute('aria-label',n);e.onclick=()=>say(`「${n}」が動きます（見本なので、ここまで）`);$('quick').append(e)}
+$('fold').onclick=()=>{folded=!folded;show()};
+$('tabs').onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d)return;const t=shownTabs();tab=t[(t.indexOf(tab)+d+t.length)%t.length];show();$('tabs').querySelector('[aria-selected=true]').focus()};
+$('wrap').onscroll=()=>{const y=$('wrap').scrollTop,h=$('head');h.classList.toggle('slim',h.classList.contains('slim')?y>0:y>24)};
+const data=[['顧客','単価','数量','金額'],['あおば商店',480,120],['港デザイン',35,2000],['北山工務店',2200,14],['ひなた書房',160,750],['川辺印刷',28,1500],['みどり園芸',650,40]].map((r,k)=>k?[...r,r[1]*r[2]]:r);data.push(['合計','','',346400]);
+document.querySelector('thead').innerHTML='<tr><th style="width:46px;left:0;z-index:3"></th>'+[...'ABCDEFGHIJKLMN'].map(c=>`<th style="width:104px">${c}</th>`).join('')+'</tr>';
+document.querySelector('tbody').innerHTML=Array.from({length:60},(_,r)=>`<tr${r===0||r===7?' class="h"':''}><th>${r+1}</th>${Array.from({length:14},(_,c)=>{const v=data[r]?.[c]??'';return`<td${typeof v==='number'?' class="n"':''}>${typeof v==='number'?v.toLocaleString('ja-JP'):v}</td>`}).join('')}</tr>`).join('');
+addEventListener('resize',()=>{paint();show()});paint();show();
+</script></body></html>

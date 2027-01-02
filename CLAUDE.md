@@ -92,7 +92,7 @@ Excelのような表計算ソフトを、HTML + CSS + JavaScript だけで1か�
 - `docs/LAUNCH.md`：お披露目の構成と、「使っていないもの」の約束
 - `docs/HOW.md`：仕組みの説明
 - `docs/IDEAS.md`：思いつき置き場
-- `docs/look.html`、`docs/look-input.html`、`docs/look-chart.html`：見た目、確定したときの動き、グラフと図形の見本（本人と決めたもの）。ブラウザで開く。完成品ではない
+- `docs/look.html`、`docs/look-input.html`、`docs/look-chart.html`、`docs/look-ribbon.html`：見た目、確定したときの動き、グラフと図形、道具の見本（本人と決めたもの）。ブラウザで開く。完成品ではない
 - `docs/growth.html`、`releases/`：映像用。完成品ではないので、ルールの対象外。変更しない
 
 ## コマンド
